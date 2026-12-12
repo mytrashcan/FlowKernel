@@ -63,7 +63,7 @@ func TestMissingDockerFailsClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = executeDocker(t.Context(), dir, filepath.Join(t.TempDir(), "out"), w, io.Discard); err == nil || !strings.Contains(err.Error(), "start Docker") {
+	if err = executeDocker(t.Context(), dir, filepath.Join(t.TempDir(), "out"), t.TempDir(), w, io.Discard); err == nil || !strings.Contains(err.Error(), "start Docker") {
 		t.Fatal(err)
 	}
 }
@@ -169,7 +169,7 @@ test "$(cat /sys/fs/cgroup/pids.max)" = 128
 test "$(cat /sys/fs/cgroup/memory.max)" = 1610612736`
 	var log bytes.Buffer
 	run := func(ctx context.Context) error {
-		return executeDocker(ctx, input, filepath.Join(t.TempDir(), "out"), w, &log)
+		return executeDocker(ctx, input, filepath.Join(t.TempDir(), "out"), t.TempDir(), w, &log)
 	}
 	if err = run(t.Context()); err != nil {
 		t.Fatalf("%v %s", err, log.String())

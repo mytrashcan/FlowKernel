@@ -11,3 +11,15 @@
 .buildDetail{min-width:0;overflow-wrap:anywhere}.buildDetail pre{min-height:175px;max-height:340px;overflow:auto;font:13px/1.65 Consolas,monospace;white-space:pre-wrap}
 .download{margin-top:14px;color:#2054be;text-decoration:none;border:1px solid #bbcefa;padding:9px 14px;border-radius:8px;background:#f5f9ff}
 @media(max-width:720px){.buildLayout{grid-template-columns:minmax(0,1fr)}.buildLayout aside{display:flex;gap:10px}.buildLayout aside button{flex:0 0 205px}.builds{padding:14px}.buildActions code{margin-left:0}.tabs{flex-wrap:wrap}}
+.workflowSteps{margin:14px 0;border:1px solid #dbe4ef;border-radius:10px;overflow:hidden;background:white}
+.stepSummary,.workflowSteps li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px}
+.stepSummary{background:#f5f8fc;font-size:13px;color:#395375}
+.workflowSteps ol{list-style:none;margin:0;padding:0;max-height:320px;overflow:auto}
+.workflowSteps li{border-top:1px solid #edf1f6;scroll-margin:12px}
+.workflowSteps li:target{background:#ecf4ff}
+.workflowSteps li>div{flex:1;min-width:0}
+.workflowSteps li>small{white-space:nowrap}
+.workflowSteps code{color:#526989;font-size:12px}
+.stepNeeds{font-size:12px;color:#62748b;margin-top:3px}
+.stepNeeds a{color:#2155b3;margin-left:6px}
+@media(max-width:480px){.workflowSteps li,.stepSummary{gap:7px;padding:9px 7px}.workflowSteps li{font-size:13px}}

@@ -1,0 +1,18 @@
+version: 2
+image: python:3.13-slim
+steps:
+  - id: prepare
+    run: mkdir results
+  - id: unit
+    name: Test arithmetic
+    needs: [prepare]
+    run: python check.py unit
+  - id: format
+    name: Test formatting
+    needs: [prepare]
+    run: python check.py format
+  - id: publish
+    name: Package results
+    needs: [unit, format]
+    run: cat results/unit.txt results/format.txt > report.txt
+artifact: report.txt

@@ -20,6 +20,7 @@ const sources=[
  {id:'reports',origin:join(temp,'reports'),branch:'release/v2',module:'cmd/reports'}
 ]
 const workflows=docker?[
+ {id:'dag',image:'python:3.13-slim',artifact:'report.txt'},
  {id:'c',image:'gcc:14-bookworm',artifact:'line-count'},
  {id:'cpp',image:'gcc:14-bookworm',artifact:'unique-words'},
  {id:'java',image:'eclipse-temurin:21-jdk-jammy',artifact:'app.jar'},
@@ -55,7 +56,7 @@ async function build(source){
  const events=await (await request('builds/'+id+'/events')).text()
  const log=await readFile(join(temp,'builds',String(id),'build.log'),'utf8')
  assert.match(events,/^data: ?SUCCEEDED$/m,log)
- assert.ok(log.includes(revision)&&log.includes(source.image?'[step] Test':'TestBuild'))
+ assert.ok(log.includes(revision)&&log.includes(source.image?'[step]':'TestBuild'))
  const list=await json('builds'+query)
  assert.equal(list.length,1)
  const [row]=list
@@ -64,6 +65,13 @@ async function build(source){
  assert.equal(row.revision,revision)
  assert.equal(row.branch,source.branch)
  assert.equal(row.module_dir,source.module)
+ const steps=await json('builds/'+id+'/steps')
+ if(source.id==='dag'){
+  assert.deepEqual(steps.map(s=>s.id),['prepare','unit','format','publish'])
+  assert.deepEqual(steps.at(-1).needs,['unit','format'])
+  assert(steps.every(s=>s.status==='SUCCEEDED'&&s.elapsedMs>=0&&!('run' in s)))
+  console.log('Verified step states, dependencies and timing',steps.map(s=>s.elapsedMs))
+ }else assert.deepEqual(steps,[])
  assert.equal(row.image,source.image??'')
  if(source.image){
   assert.equal(row.artifact_name,source.artifact)
@@ -79,6 +87,7 @@ async function build(source){
  const bytes=Buffer.from(await res.arrayBuffer())
  assert.equal(bytes.length,row.artifact_size)
  if(!source.image)assert.equal(bytes.readUInt16LE(18),183)
+ if(source.id==='dag')assert.equal(bytes.toString(),'unit passed\nformat passed\n')
  if(source.id==='node')assert.equal(bytes.toString(),'<h1>FlowKernel Node</h1>')
  if(['c','cpp'].includes(source.id))assert.equal(bytes.subarray(0,4).toString('hex'),'7f454c46')
  if(source.id==='java')assert.equal(bytes.subarray(0,2).toString(),'PK')
@@ -113,7 +122,7 @@ try {
   FLOWKERNEL_TOKEN:randomBytes(32).toString('hex'),FLOWKERNEL_WORKER:join(tools,windows?'worker.exe':'worker'),
   GOCACHE:join(tools,'go-cache'),GOPATH:join(tools,'gopath'),PATH:windows?join(tools,'go/bin')+';'+process.env.PATH:process.env.PATH}
  delete env.FLOWKERNEL_WEBHOOK_SECRET
- child=spawn(windows?join(tools,'jdk/bin/java.exe'):'java',['-jar',join(root,'server/target/server-0.11.0-SNAPSHOT.jar'),
+ child=spawn(windows?join(tools,'jdk/bin/java.exe'):'java',['-jar',join(root,'server/target/server-0.12.0-SNAPSHOT.jar'),
   '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/'+db,'--server.address=127.0.0.1','--server.port=0',
   '--flowkernel.grpc-port=0','--flowkernel.local-workers=true'],{cwd:root,env,windowsHide:true,stdio:['ignore','pipe','pipe']})
  exited=new Promise(resolve=>child.once('exit',resolve))

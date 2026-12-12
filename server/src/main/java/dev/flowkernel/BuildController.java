@@ -65,6 +65,25 @@ class BuildController {
         return Map.of("id",builds.submit(root.path("after").asString(""),delivery));
     }
 
+    record Step(String id, String name, List<String> needs, String status, long elapsedMs) {}
+
+    @GetMapping("/{id}/steps")
+    List<Step> steps(@PathVariable long id) throws IOException {
+        String runStatus = builds.status(id);
+        Path path = builds.logs(id).resolveSibling("steps.json");
+        if (!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)) return List.of();
+        if (Files.size(path)>65536) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        var states = JsonMapper.shared().readValue(Files.readAllBytes(path),Step[].class);
+        if (states.length>24) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        boolean ended = !Set.of("RUNNING","QUEUED").contains(runStatus);
+        return Arrays.stream(states).map(step -> {
+            if (!ended || !Set.of("WAITING","RUNNING").contains(step.status())) return step;
+            // A worker may die before it can flush its final snapshot.
+            return new Step(step.id(),step.name(),step.needs(),
+                step.status().equals("RUNNING") ? "INTERRUPTED" : "SKIPPED",step.elapsedMs());
+        }).toList();
+    }
+
     @GetMapping(value="/{id}/events",produces=MediaType.TEXT_EVENT_STREAM_VALUE)
     SseEmitter stream(@PathVariable long id,@RequestHeader(value="Last-Event-ID",defaultValue="0") int offset) {
         builds.status(id);

@@ -18,6 +18,53 @@ async function get<T>(path:string):Promise<T>{
  return response.json()
 }
 
+interface Step {
+ id:string
+ name:string
+ needs:string[]
+ status:string
+ elapsedMs:number
+}
+
+function WorkflowSteps({run,labels}:{run:Build;labels:Record<string,string>}){
+ const [steps,setSteps]=useState<Step[]>([])
+ const [failed,setFailed]=useState(false)
+ const {run_id:id,status}=run
+ useEffect(()=>{
+  let closed=false,timer:number
+  async function poll(){
+   try{
+    const next=await get<Step[]>('/'+id+'/steps')
+    if(!closed){setSteps(next);setFailed(false)}
+   }catch{if(!closed)setFailed(true)}
+   finally{
+    if(!closed&&(status==='QUEUED'||status==='RUNNING'))timer=window.setTimeout(poll,850)
+   }
+  }
+  poll()
+  return ()=>{closed=true;clearTimeout(timer)}
+ },[id,status])
+ if(failed)return <p role="alert">단계 상태를 불러오지 못했습니다.</p>
+ if(!steps.length)return null
+ return <section className="workflowSteps" aria-label="워크플로 단계">
+  <div className="stepSummary">
+   <strong><GitBranch size={16}/>워크플로 단계</strong>
+   <span>{steps.filter(s=>s.status==='SUCCEEDED').length} / {steps.length} 성공</span>
+  </div>
+  <ol>
+   {steps.map(s=><li key={s.id} id={'step-'+id+'-'+s.id}>
+    <span className={'badge '+s.status}>{labels[s.status]??s.status}</span>
+    <div>
+     <b>{s.name}</b> {s.id!==s.name&&<code>{s.id}</code>}
+     {!!s.needs.length&&<div className="stepNeeds">선행 {s.needs.map(dep=>
+      <a key={dep} href={'#step-'+id+'-'+dep}>{dep}</a>)}</div>}
+    </div>
+    <small>{s.elapsedMs>0?s.elapsedMs.toLocaleString()+' ms':'—'}</small>
+   </li>)}
+  </ol>
+ </section>
+}
+
 export function Builds(props:Props){
  const [sources,setSources]=useState<Source[]>([])
  const [name,setName]=useState('flowkernel')
@@ -132,6 +179,7 @@ function BuildPanel({labels,writable,sources,current,change}:Props & {
    <div className="buildDetail">
     <div className="line"><strong><Terminal size={16}/> #{id} · {active.worker_name??'배정 대기'}</strong>
      <small>{reconnecting?'로그 재연결 중':active.elapsed_ms==null?labels[active.status]:active.elapsed_ms+' ms'}</small></div>
+    {active.image&&<WorkflowSteps key={active.run_id} run={active} labels={labels}/> }
     <pre tabIndex={0} aria-label="빌드 로그">{log||'출력 대기 중'}</pre>
     <p>{active.output}</p>
     <small>{active.source_id} · {active.branch} · {active.module_dir} · {active.image||'Go · Linux ARM64'}</small>

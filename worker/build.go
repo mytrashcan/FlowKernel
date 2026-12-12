@@ -186,7 +186,7 @@ func buildWorker(ctx context.Context, a *rpc.Assignment, report *rpc.Report) err
 		if err != nil {
 			return err
 		}
-		if err = executeDocker(ctx, work, dest, w, log); err != nil {
+		if err = executeDocker(ctx, work, dest, dir, w, log); err != nil {
 			return err
 		}
 		report.Output = "Docker workflow passed"

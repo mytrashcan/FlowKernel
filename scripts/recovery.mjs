@@ -52,14 +52,15 @@ async function backup(){
    assert(Number.isSafeInteger(id))
    const path='builds/'+id
    await mkdir(join(stage,path),{recursive:true})
-   for(const file of ['build.log',artifact]){
+   for(const file of ['build.log','steps.json',artifact]){
     const relative=path+'/'+file
     const origin=join(data,relative)
-    if(file!=='build.log'&&!hash)continue
+    if(file===artifact&&!hash)continue
+    if(file==='steps.json'&&!(await stat(origin).catch(()=>null)))continue
     if(file==='build.log'&&!hash&&!(await stat(origin).catch(()=>null)))continue
     const dest=join(stage,relative)
     await copyFile(origin,dest)
-    if(file!=='build.log'){
+    if(file===artifact){
      assert.equal((await stat(dest)).size,size)
      assert.equal(await digest(dest),hash)
     }
@@ -77,7 +78,7 @@ async function backup(){
 }
 async function smoke(db,temp,restored,binary){
  const child=spawn(join(root,'.tools/jdk/bin/java.exe'),[
-  '-jar',join(root,'server/target/server-0.11.0-SNAPSHOT.jar'),'--server.port=0',
+  '-jar',join(root,'server/target/server-0.12.0-SNAPSHOT.jar'),'--server.port=0',
   '--server.address=127.0.0.1','--flowkernel.dispatch=false','--flowkernel.local-workers=false',
   '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/'+db
  ],{cwd:root,windowsHide:true,stdio:['ignore','pipe','ignore'],env:{...env,
@@ -130,7 +131,7 @@ async function drill(key){
  assert(manifest.checksums['database.dump'])
  const paths=Object.keys(manifest.checksums)
  for(const p of paths){
-  assert(/^(database\.dump|builds\/[0-9]+\/(build\.log|artifact\.bin|flowkernel-worker-linux-arm64))$/.test(p))
+  assert(/^(database\.dump|builds\/[0-9]+\/(build\.log|steps\.json|artifact\.bin|flowkernel-worker-linux-arm64))$/.test(p))
   assert.equal(await digest(join(from,p)),manifest.checksums[p],'Backup checksum mismatch: '+p)
  }
  const db='fk_restore_'+randomBytes(12).toString('hex')

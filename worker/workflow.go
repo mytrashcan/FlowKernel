@@ -22,13 +22,17 @@ import (
 const maxArtifact = 64 << 20
 const workflowFile = ".flowkernel.yml"
 
+type step struct {
+	ID    string   `yaml:"id"`
+	Name  string   `yaml:"name"`
+	Run   string   `yaml:"run"`
+	Needs []string `yaml:"needs"`
+}
+
 type workflow struct {
-	Version int    `yaml:"version"`
-	Image   string `yaml:"image"`
-	Steps   []struct {
-		Name string `yaml:"name"`
-		Run  string `yaml:"run"`
-	} `yaml:"steps"`
+	Version  int    `yaml:"version"`
+	Image    string `yaml:"image"`
+	Steps    []step `yaml:"steps"`
 	Artifact string `yaml:"artifact"`
 }
 
@@ -48,14 +52,17 @@ func loadWorkflow(work, allowed string) (workflow, error) {
 	}
 	decoder := yaml.NewDecoder(file)
 	decoder.KnownFields(true)
-	if decoder.Decode(&w) != nil || decoder.Decode(new(any)) != io.EOF || w.Version != 1 {
-		return w, errors.New("expected a single version 1 workflow with known fields")
+	if decoder.Decode(&w) != nil || decoder.Decode(new(any)) != io.EOF || (w.Version != 1 && w.Version != 2) {
+		return w, errors.New("expected a single version 1 or 2 workflow with known fields")
 	}
 	if w.Image != allowed || !imageRef.MatchString(w.Image) || len(w.Image) > 255 {
 		return w, errors.New("workflow image does not match the registered image")
 	}
 	if len(w.Steps) < 1 || len(w.Steps) > 24 {
 		return w, errors.New("expected 1 to 24 steps")
+	}
+	if err := validateGraph(&w); err != nil {
+		return w, err
 	}
 	var size int
 	for _, step := range w.Steps {
@@ -99,14 +106,18 @@ if [ -n "$artifact" ]; then
   cat "$artifact"
 fi`
 
-func (w workflow) args(name string) []string {
-	args := []string{"run", "--rm", "--interactive", "--pull=never", "--name", name,
+func (w workflow) limits(name string) []string {
+	return []string{"run", "--rm", "--pull=never", "--name", name,
 		"--label=dev.flowkernel.build=true", "--network=none", "--read-only", "--user=10001:10001",
 		"--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=128",
 		"--cpus=1", "--memory=1536m", "--memory-swap=1536m", "--log-driver=none",
 		"--tmpfs=/tmp:rw,exec,nosuid,nodev,size=1024m,mode=1777", "--workdir=/tmp",
-		"--env=HOME=/tmp/home", "--entrypoint=/bin/sh", w.Image,
-		"-ec", `exec timeout -s KILL 175 /bin/sh -ec "$@"`, "flowkernel", launch, "flowkernel", w.Artifact}
+		"--env=HOME=/tmp/home", "--entrypoint=/bin/sh"}
+}
+
+func (w workflow) args(name string) []string {
+	args := append(w.limits(name), "--interactive", w.Image,
+		"-ec", `exec timeout -s KILL 175 /bin/sh -ec "$@"`, "flowkernel", launch, "flowkernel", w.Artifact)
 	for _, step := range w.Steps {
 		args = append(args, step.Name, step.Run)
 	}
@@ -139,7 +150,7 @@ func dockerCLI(ctx context.Context, args ...string) *exec.Cmd {
 	return cmd
 }
 
-func executeDocker(ctx context.Context, work, dest string, w workflow, log io.Writer) error {
+func executeDocker(ctx context.Context, work, dest, dir string, w workflow, log io.Writer) error {
 	// Stream a validated snapshot instead of exposing a host directory or the Docker socket.
 	input, err := os.CreateTemp(filepath.Dir(dest), "input-*.tar")
 	if err != nil {
@@ -168,6 +179,9 @@ func executeDocker(ctx context.Context, work, dest string, w workflow, log io.Wr
 	}
 	name := "flowkernel-" + hex.EncodeToString(nonce[:])
 	fmt.Fprintln(log, "[docker]", w.Image, name)
+	if w.Version == 2 {
+		return executeGraph(ctx, w, name, input, out, dir, log)
+	}
 	cmd := dockerCLI(ctx, w.args(name)...)
 	output := &artifactWriter{output: out}
 	cmd.Stdin = input
