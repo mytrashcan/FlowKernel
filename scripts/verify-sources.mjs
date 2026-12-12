@@ -1,14 +1,16 @@
-// Requires a successful scripts/dev.ps1 build and scripts/pg-tools.ps1 on Windows.
+// Windows dev tools or a Linux CI checkout with Java, Go, psql and .tools/worker.
 import assert from 'node:assert/strict'
 import {execFileSync,spawn} from 'node:child_process'
 import {randomBytes,createHash} from 'node:crypto'
-import {readFile,writeFile,mkdir,rm,mkdtemp} from 'node:fs/promises'
+import {cp,readFile,writeFile,mkdir,rm,mkdtemp} from 'node:fs/promises'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {setTimeout as delay} from 'node:timers/promises'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
 const tools=join(root,'.tools')
+const windows=process.platform==='win32'
+const docker=process.env.FLOWKERNEL_TEST_DOCKER==='1'
 const password=(await readFile(join(root,'.data/password'),'utf8')).trim()
 const temp=await mkdtemp(join(root,'.data','multi-'))
 const db='fk_sources_'+randomBytes(10).toString('hex')
@@ -17,8 +19,13 @@ const sources=[
  {id:'ledger',origin:join(temp,'ledger'),branch:'main',module:'.'},
  {id:'reports',origin:join(temp,'reports'),branch:'release/v2',module:'cmd/reports'}
 ]
+const workflows=docker?[
+ {id:'java',image:'eclipse-temurin:21-jdk-jammy',artifact:'app.jar'},
+ {id:'node',image:'node:22-bookworm-slim',artifact:'index.html'},
+ {id:'python',image:'python:3.13-slim',artifact:null}
+].map(s=>({...s,origin:join(temp,s.id),branch:'main',module:'.'})):[]
 const config=join(temp,'sources.json')
-const sql=statement=>execFileSync(join(tools,'pgcli/psql.exe'),['-X','-w','-v','ON_ERROR_STOP=1',
+const sql=statement=>execFileSync(windows?join(tools,'pgcli/psql.exe'):'psql',['-X','-w','-v','ON_ERROR_STOP=1',
  '-h','127.0.0.1','-p','55432','-U','flowkernel','-d','postgres','-c',statement],
  {env:{...process.env,PGPASSWORD:password},timeout:20000})
 function git(source,...args){
@@ -46,7 +53,7 @@ async function build(source){
  const events=await (await request('builds/'+id+'/events')).text()
  const log=await readFile(join(temp,'builds',String(id),'build.log'),'utf8')
  assert.match(events,/^data: ?SUCCEEDED$/m,log)
- assert.ok(log.includes(revision)&&log.includes('TestBuild'))
+ assert.ok(log.includes(revision)&&log.includes(source.image?'[step] Test':'TestBuild'))
  const list=await json('builds'+query)
  assert.equal(list.length,1)
  const [row]=list
@@ -55,11 +62,23 @@ async function build(source){
  assert.equal(row.revision,revision)
  assert.equal(row.branch,source.branch)
  assert.equal(row.module_dir,source.module)
+ assert.equal(row.image,source.image??'')
+ if(source.image){
+  assert.equal(row.artifact_name,source.artifact)
+  if(!source.artifact){
+   assert.equal(row.sha256,null)
+   await request('builds/'+id+'/artifact',404)
+   console.log('Test-only workflow passed',source.id)
+   return
+  }
+ }
  const res=await request('builds/'+id+'/artifact')
- assert.ok(res.headers.get('content-disposition').endsWith(source.id+'-linux-arm64-'+id))
+ assert.ok(res.headers.get('content-disposition').endsWith(source.image?source.id+'-'+id+'-'+source.artifact:source.id+'-linux-arm64-'+id))
  const bytes=Buffer.from(await res.arrayBuffer())
  assert.equal(bytes.length,row.artifact_size)
- assert.equal(bytes.readUInt16LE(18),183)
+ if(!source.image)assert.equal(bytes.readUInt16LE(18),183)
+ if(source.id==='node')assert.equal(bytes.toString(),'<h1>FlowKernel Node</h1>')
+ if(source.id==='java')assert.equal(bytes.subarray(0,2).toString(),'PK')
  assert.equal(createHash('sha256').update(bytes).digest('hex'),row.sha256)
  console.log(source.id,ref,revision,row.worker_name,row.sha256)
  return row.sha256
@@ -77,15 +96,21 @@ try {
   git(source,'add','.')
   git(source,'commit','-qm','fixture')
  }
- await writeFile(config,JSON.stringify(sources))
+ for(const source of workflows){
+  await cp(join(root,'examples/ci',source.id),source.origin,{recursive:true})
+  git(source,'init','-q','-b',source.branch)
+  git(source,'add','.')
+  git(source,'commit','-qm','workflow')
+ }
+ await writeFile(config,JSON.stringify([...sources,...workflows.map(({artifact,...entry})=>entry)]))
  sql('CREATE DATABASE '+db+' TEMPLATE template0')
  created=true
  const env={...process.env,SPRING_DATASOURCE_PASSWORD:password,FLOWKERNEL_REPO:root,
   FLOWKERNEL_BUILDS:join(temp,'builds'),FLOWKERNEL_SOURCES:config,FLOWKERNEL_ADMIN_PASSWORD:admin,
-  FLOWKERNEL_TOKEN:randomBytes(32).toString('hex'),FLOWKERNEL_WORKER:join(tools,'worker.exe'),
-  GOCACHE:join(tools,'go-cache'),GOPATH:join(tools,'gopath'),PATH:join(tools,'go/bin')+';'+process.env.PATH}
+  FLOWKERNEL_TOKEN:randomBytes(32).toString('hex'),FLOWKERNEL_WORKER:join(tools,windows?'worker.exe':'worker'),
+  GOCACHE:join(tools,'go-cache'),GOPATH:join(tools,'gopath'),PATH:windows?join(tools,'go/bin')+';'+process.env.PATH:process.env.PATH}
  delete env.FLOWKERNEL_WEBHOOK_SECRET
- child=spawn(join(tools,'jdk/bin/java.exe'),['-jar',join(root,'server/target/server-0.10.0-SNAPSHOT.jar'),
+ child=spawn(windows?join(tools,'jdk/bin/java.exe'):'java',['-jar',join(root,'server/target/server-0.11.0-SNAPSHOT.jar'),
   '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/'+db,'--server.address=127.0.0.1','--server.port=0',
   '--flowkernel.grpc-port=0','--flowkernel.local-workers=true'],{cwd:root,env,windowsHide:true,stdio:['ignore','pipe','pipe']})
  exited=new Promise(resolve=>child.once('exit',resolve))
@@ -118,7 +143,7 @@ try {
  assert.equal(session.username,'admin')
  csrf=session.csrf
  const list=await json('builds/sources')
- assert.deepEqual(list.map(item=>item.id),['flowkernel','ledger','reports'])
+ assert.deepEqual(list.map(item=>item.id),['flowkernel','ledger','reports',...workflows.map(w=>w.id)])
  assert.ok(list.every(item=>!('origin' in item)))
  const stale=(await json('builds/source?source=ledger')).revision
  git(sources[0],'commit','--allow-empty','-qm','advance branch')
@@ -127,12 +152,16 @@ try {
  assert.deepEqual(await json('builds'),[])
  const results=await Promise.all(sources.map(build))
  assert.notEqual(results[0],results[1])
+ for(const source of workflows)await build(source)
  assert.deepEqual(await json('builds?source=flowkernel'),[])
  console.log('Verified independent builds, stale and unknown source rejection, and filtered history.')
 } finally {
  clearTimeout(timer)
  if(child?.pid){
-  if(child.exitCode===null)execFileSync('taskkill.exe',['/PID',String(child.pid),'/T','/F'],{stdio:'ignore'})
+  if(child.exitCode===null){
+   if(windows)execFileSync('taskkill.exe',['/PID',String(child.pid),'/T','/F'],{stdio:'ignore'})
+   else child.kill('SIGTERM')
+  }
   await exited
  }
  try{

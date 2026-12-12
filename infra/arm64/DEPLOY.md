@@ -1,4 +1,4 @@
-# FlowKernel 0.10.0 · Linux ARM64
+# FlowKernel 0.11.0 · Linux ARM64
 
 OCI Ampere A1 2 OCPU, RAM 12GB 기준이다. Linux ARM64에 Docker Engine, Compose v2(권장 2.39 이상), OpenSSL, curl, GNU coreutils와 tar가 필요하다. 첫 빌드에서 Docker Hub 이미지와 Go 모듈을 내려받는다. 패키지에는 서버와 웹 콘솔, ARM64 워커, 자체 CI용 main 브랜치 Git 번들, 모니터링 설정이 들어 있다. 번들의 커밋은 REVISION에 기록된다.
 
@@ -7,9 +7,9 @@ OCI Ampere A1 2 OCPU, RAM 12GB 기준이다. Linux ARM64에 Docker Engine, Compo
 배포 파일과 체크섬을 같은 디렉터리에 두고 실행한다. 기존에 flowkernel이라는 Compose 프로젝트가 없는 호스트에서 시작한다.
 
 ```sh
-sha256sum -c FlowKernel-0.10.0-linux-arm64.tar.gz.sha256
-tar -xzf FlowKernel-0.10.0-linux-arm64.tar.gz
-cd flowkernel-0.10.0
+sha256sum -c FlowKernel-0.11.0-linux-arm64.tar.gz.sha256
+tar -xzf FlowKernel-0.11.0-linux-arm64.tar.gz
+cd flowkernel-0.11.0
 sh start.sh
 ```
 
@@ -31,7 +31,7 @@ ssh -N -L 18787:127.0.0.1:8787 -L 13000:127.0.0.1:3000 user@host
 
 ## 빈 호스트로 복원하기
 
-같은 버전 패키지와 신뢰된 백업만 사용한다. 원본 서버는 중지해 예약 실행이 중복되지 않도록 한다. 새 호스트에서 압축을 풀고 flowkernel-0.10.0 디렉터리로 이동한다. 아래 경로를 실제 백업 디렉터리로 바꾼다. 기존 볼륨이 있는 환경에서는 실행하지 않는다.
+같은 버전 패키지와 신뢰된 백업만 사용한다. 원본 서버는 중지해 예약 실행이 중복되지 않도록 한다. 새 호스트에서 압축을 풀고 flowkernel-0.11.0 디렉터리로 이동한다. 아래 경로를 실제 백업 디렉터리로 바꾼다. 기존 볼륨이 있는 환경에서는 실행하지 않는다.
 
 ```sh
 set -eu

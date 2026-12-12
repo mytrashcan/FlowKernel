@@ -47,9 +47,9 @@ class WorkerPool {
                 .setLease(Lease.newBuilder().setWorker(name).setId(run.id()).setToken(token.toString()))
                 .setJob(run.job()).setTimeoutMs(build ? 180000 : timeout);
             if (build) {
-                db.queryForObject("SELECT revision,source_id,branch,module_dir FROM ci_build WHERE run_id=?",
+                db.queryForObject("SELECT revision,source_id,branch,module_dir,image FROM ci_build WHERE run_id=?",
                     (rs,i) -> assignment.setRevision(rs.getString(1)).setSource(rs.getString(2))
-                        .setBranch(rs.getString(3)).setModuleDir(rs.getString(4)),run.id());
+                        .setBranch(rs.getString(3)).setModuleDir(rs.getString(4)).setImage(rs.getString(5)),run.id());
             }
             return assignment.build();
         }).orElse(Assignment.getDefaultInstance());
@@ -71,12 +71,20 @@ class WorkerPool {
         Lease lease = report.getLease();
         if (!heartbeat(lease)) return false;
         String status = report.getTimedOut() ? "TIMED_OUT" : report.getExitCode()==0 ? "SUCCEEDED" : "FAILED";
-        if (status.equals("SUCCEEDED") && Boolean.TRUE.equals(db.queryForObject(
-                "SELECT EXISTS(SELECT 1 FROM ci_build WHERE run_id=?)",Boolean.class,lease.getId()))) {
-            if (!report.getSha256().matches("[a-f0-9]{64}") || report.getArtifactSize()<=0
-                    || report.getArtifactSize()>64L*1024*1024) throw new IllegalArgumentException();
-            db.update("UPDATE ci_build SET sha256=?,artifact_size=? WHERE run_id=?",
-                report.getSha256(),report.getArtifactSize(),lease.getId());
+        if (status.equals("SUCCEEDED")) {
+            var images = db.queryForList("SELECT image FROM ci_build WHERE run_id=?",String.class,lease.getId());
+            if (!images.isEmpty()) {
+                boolean docker = !images.getFirst().isEmpty();
+                String file = report.getArtifactName();
+                boolean onlyTests = docker && file.isEmpty() && report.getSha256().isEmpty() && report.getArtifactSize()==0;
+                if (!onlyTests) {
+                    if (docker != !file.isEmpty() || (docker && !file.matches("[A-Za-z0-9_][A-Za-z0-9._-]{0,119}"))
+                            || !report.getSha256().matches("[a-f0-9]{64}") || report.getArtifactSize()<=0
+                            || report.getArtifactSize()>64L*1024*1024) throw new IllegalArgumentException();
+                    db.update("UPDATE ci_build SET sha256=?,artifact_size=?,artifact_name=? WHERE run_id=?",
+                        report.getSha256(),report.getArtifactSize(),docker ? file : null,lease.getId());
+                }
+            }
         }
         queue.finish(lease.getId(), new RunQueue.Result(status, report.getTimedOut()?null:report.getExitCode(),
             report.getElapsedMs(),report.getOutput().replace("\u0000","")));

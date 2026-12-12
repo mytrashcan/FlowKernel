@@ -2,7 +2,7 @@ name: Docker builds
 on:
   push:
     branches: [main, feature/docker-executor]
-    paths: ['worker/**', 'examples/ci/**', '.github/workflows/docker.yml']
+    paths: ['worker/**', 'server/**', 'frontend/**', 'scripts/verify-sources.mjs', 'examples/ci/**', '.github/workflows/docker.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,6 +10,17 @@ jobs:
   isolated-builds:
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: flowkernel
+          POSTGRES_PASSWORD: local-ci-${{ github.run_id }}
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U flowkernel -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -28,3 +39,18 @@ jobs:
         env:
           FLOWKERNEL_TEST_DOCKER: '1'
         run: go test -count=1 -v ./...
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Exercise the API, PostgreSQL, gRPC workers and downloads
+        env:
+          FLOWKERNEL_TEST_DOCKER: '1'
+          CI_DB_PASSWORD: local-ci-${{ github.run_id }}
+        run: |
+          mkdir -p .tools .data
+          printf '%s' "$CI_DB_PASSWORD" > .data/password
+          (cd frontend && npm ci --ignore-scripts --no-audit && npm run build)
+          (cd worker && go build -o ../.tools/worker .)
+          mvn -B -q -f server/pom.xml -DskipTests package
+          node scripts/verify-sources.mjs

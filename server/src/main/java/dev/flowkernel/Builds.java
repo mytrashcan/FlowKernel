@@ -45,9 +45,9 @@ class Builds {
         // One SQL statement keeps the run and its immutable checkout metadata atomic.
         return db.queryForObject("""
             WITH queued AS (INSERT INTO job_run(job) VALUES ('worker-ci') RETURNING id)
-            INSERT INTO ci_build(run_id, revision, delivery, source_id, branch, module_dir)
-            SELECT id, ?, ?, ?, ?, ? FROM queued RETURNING run_id
-            """,Long.class,revision,delivery,source.id(),source.branch(),source.module());
+            INSERT INTO ci_build(run_id, revision, delivery, source_id, branch, module_dir, image)
+            SELECT id, ?, ?, ?, ?, ?, ? FROM queued RETURNING run_id
+            """,Long.class,revision,delivery,source.id(),source.branch(),source.module(),source.image());
     }
 
     List<Map<String,Object>> recent() { return recent(null); }
@@ -56,15 +56,18 @@ class Builds {
         if (source!=null) sources.source(source);
         return db.queryForList("""
             SELECT b.run_id,b.revision,b.sha256,b.artifact_size,r.status,r.created_at,
-                   b.source_id,b.branch,b.module_dir,r.worker_name,r.elapsed_ms,r.output,b.delivery IS NOT NULL AS webhook
+                   b.source_id,b.branch,b.module_dir,b.image,b.artifact_name,r.worker_name,r.elapsed_ms,r.output,b.delivery IS NOT NULL AS webhook
             FROM ci_build b JOIN job_run r ON b.run_id=r.id
             WHERE (?::text IS NULL OR b.source_id=?) ORDER BY r.id DESC LIMIT 50
             """,source,source);
     }
 
     String filename(long id) {
-        String name = db.queryForObject("SELECT source_id FROM ci_build WHERE run_id=?",String.class,id);
-        return (GitSources.LOCAL.equals(name) ? FILE : name+"-linux-arm64")+"-"+id;
+        return db.queryForObject("SELECT source_id,artifact_name FROM ci_build WHERE run_id=?", (rs,i) -> {
+            String source = rs.getString(1), name = rs.getString(2);
+            if (name != null) return source+"-"+id+"-"+name;
+            return (GitSources.LOCAL.equals(source) ? FILE : source+"-linux-arm64")+"-"+id;
+        },id);
     }
 
     String status(long id) {
@@ -75,11 +78,12 @@ class Builds {
     Path logs(long id) { return storage.resolve(Long.toString(id)).resolve("build.log"); }
 
     byte[] artifact(long id) throws IOException,NoSuchAlgorithmException {
-        String expected=db.queryForList("""
-            SELECT sha256 FROM ci_build JOIN job_run ON id=run_id
+        var row=db.queryForList("""
+            SELECT sha256,artifact_name FROM ci_build JOIN job_run ON id=run_id
             WHERE run_id=? AND status='SUCCEEDED' AND sha256 IS NOT NULL
-            """,String.class,id).stream().findFirst().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
-        Path file=storage.resolve(Long.toString(id)).resolve(FILE);
+            """,id).stream().findFirst().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+        String expected = (String)row.get("sha256");
+        Path file=storage.resolve(Long.toString(id)).resolve(row.get("artifact_name")==null ? FILE : "artifact.bin");
         if (!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS))
             throw new ResponseStatusException(HttpStatus.GONE);
         if (Files.size(file)>64L*1024*1024) throw new ResponseStatusException(HttpStatus.CONFLICT);

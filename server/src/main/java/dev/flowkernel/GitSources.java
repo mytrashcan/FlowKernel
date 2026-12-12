@@ -13,8 +13,8 @@ import tools.jackson.databind.json.JsonMapper;
 /** Only the server operator can set Git origins, refs and module paths. */
 final class GitSources {
     static final String LOCAL = "flowkernel";
-    record Source(String id, String branch, String module) {}
-    record Entry(String id, String origin, String branch, String module) {}
+    record Source(String id, String branch, String module, String image) {}
+    record Entry(String id, String origin, String branch, String module, String image) {}
     private record Remote(Source source, String origin, ReentrantLock lock) {}
 
     private final Path repository, cache;
@@ -23,7 +23,7 @@ final class GitSources {
     GitSources(Path repository, Path storage, String config) {
         this.repository = repository;
         cache = storage.resolve(".git-cache");
-        entries.put(LOCAL, new Remote(new Source(LOCAL,"main","worker"), "", new ReentrantLock()));
+        entries.put(LOCAL, new Remote(new Source(LOCAL,"main","worker",""), "", new ReentrantLock()));
         if (config.isBlank()) return;
         Entry[] configured;
         try {
@@ -35,12 +35,15 @@ final class GitSources {
         for (Entry entry : configured) {
             if (entry == null) throw new IllegalArgumentException("Missing Git source");
             String id = entry.id(), branch = entry.branch(), module = entry.module();
+            String image = Objects.requireNonNullElse(entry.image(),"");
+            if (!image.isEmpty() && (image.length()>255 || !image.matches("[a-z0-9][a-z0-9._/:-]*(@sha256:[a-f0-9]{64})?")))
+                throw new IllegalArgumentException("Invalid build image");
             if (id == null || !id.matches("[a-z][a-z0-9_-]{0,39}") || entries.containsKey(id)
                     || !validPath(branch) || !(".".equals(module) || validPath(module))
                     || !validOrigin(entry.origin())) {
                 throw new IllegalArgumentException("Invalid or duplicate Git source");
             }
-            entries.put(id,new Remote(new Source(id,branch,module),entry.origin(),new ReentrantLock()));
+            entries.put(id,new Remote(new Source(id,branch,module,image),entry.origin(),new ReentrantLock()));
         }
     }
 

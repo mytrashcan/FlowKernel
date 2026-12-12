@@ -36,7 +36,7 @@ class BuildController {
 
     @GetMapping("/source") Map<String,String> source(@RequestParam(defaultValue=GitSources.LOCAL) String source) {
         var info = builds.sources().source(source);
-        return Map.of("source",source,"ref",info.branch(),"module",info.module(),"revision",builds.sources().head(source));
+        return Map.of("source",source,"ref",info.branch(),"module",info.module(),"image",info.image(),"revision",builds.sources().head(source));
     }
 
     @PostMapping(consumes=MediaType.APPLICATION_JSON_VALUE)

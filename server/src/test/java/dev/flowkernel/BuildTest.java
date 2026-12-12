@@ -125,4 +125,30 @@ class BuildTest {
                 .isInstanceOf(IllegalArgumentException.class);
         }
     }
+
+    @Test void workflowMetadataAndTestOnlySuccess() throws Exception {
+        String image = "node:22-bookworm-slim";
+        long id = builds.submit(builds.head(), null);
+        db.update("UPDATE ci_build SET image=?,source_id='site' WHERE run_id=?",image,id);
+        var node = dev.flowkernel.rpc.Node.newBuilder().setName("docker-test").build();
+        var job = pool.poll(node);
+        assertThat(job.getImage()).isEqualTo(image);
+        byte[] bytes = "<h1>OK</h1>".getBytes();
+        String hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        var report = dev.flowkernel.rpc.Report.newBuilder().setLease(job.getLease()).setSha256(hash)
+            .setArtifactSize(bytes.length).setArtifactName("../index.html");
+        assertThatThrownBy(()->pool.complete(report.build())).isInstanceOf(IllegalArgumentException.class);
+        assertThat(pool.complete(report.setArtifactName("index.html").build())).isTrue();
+        var storage = new Builds(db,".",temp.toString(),"");
+        Files.write(Files.createDirectories(temp.resolve(""+id)).resolve("artifact.bin"),bytes);
+        assertThat(storage.filename(id)).isEqualTo("site-"+id+"-index.html");
+        assertThat(storage.artifact(id)).isEqualTo(bytes);
+
+        long checks = builds.submit(builds.head(),null);
+        db.update("UPDATE ci_build SET image=? WHERE run_id=?",image,checks);
+        var lease = pool.poll(node).getLease();
+        assertThat(pool.complete(dev.flowkernel.rpc.Report.newBuilder().setLease(lease).build())).isTrue();
+        assertThat(storage.status(checks)).isEqualTo("SUCCEEDED");
+        assertThatThrownBy(()->storage.artifact(checks)).isInstanceOf(ResponseStatusException.class);
+    }
 }

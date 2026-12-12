@@ -3,10 +3,10 @@ import {useEffect,useState} from 'react'
 import {Download,GitCommitHorizontal,Play,Terminal,RefreshCw,GitBranch} from 'lucide-react'
 import './builds.css'
 
-interface Source {id:string;branch:string;module:string}
+interface Source {id:string;branch:string;module:string;image:string}
 interface Props {labels:Record<string,string>;writable:boolean}
 interface Build {
- source_id:string;branch:string;module_dir:string
+ source_id:string;branch:string;module_dir:string;image:string;artifact_name:string|null
  run_id:number;revision:string;sha256:string|null;artifact_size:number|null
  status:string;created_at:string;worker_name:string|null;elapsed_ms:number|null
  output:string;webhook:boolean
@@ -112,8 +112,8 @@ function BuildPanel({labels,writable,sources,current,change}:Props & {
     </select>
    </label>
    <span><GitBranch size={16}/>{current.branch}</span>
-   <span>모듈 <code>{current.module}</code></span>
-   <span>Linux ARM64</span>
+   <span>경로 <code>{current.module}</code></span>
+   <span>{current.image?'Docker · '+current.image:'호스트 · Go → Linux ARM64'}</span>
   </div>
   <div className="line buildActions">
    <h2>빌드 이력</h2>
@@ -134,11 +134,11 @@ function BuildPanel({labels,writable,sources,current,change}:Props & {
      <small>{reconnecting?'로그 재연결 중':active.elapsed_ms==null?labels[active.status]:active.elapsed_ms+' ms'}</small></div>
     <pre tabIndex={0} aria-label="빌드 로그">{log||'출력 대기 중'}</pre>
     <p>{active.output}</p>
-    <small>{active.source_id} · {active.branch} · {active.module_dir}</small>
+    <small>{active.source_id} · {active.branch} · {active.module_dir} · {active.image||'Go · Linux ARM64'}</small>
      <small>Git SHA · {active.revision}</small>
     {active.sha256&&active.status==='SUCCEEDED'&&<>
      <small>SHA-256 · {active.sha256}</small>
-     <a className="download" href={'/api/builds/'+id+'/artifact'} download><Download size={16}/> 실행 파일 다운로드 · {((active.artifact_size??0)/1048576).toFixed(1)} MiB</a>
+     <a className="download" href={'/api/builds/'+id+'/artifact'} download><Download size={16}/> {active.artifact_name||'실행 파일'} 다운로드 · {(active.artifact_size??0).toLocaleString()} B</a>
     </>}
    </div>
   </div>}

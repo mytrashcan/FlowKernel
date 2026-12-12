@@ -7,7 +7,7 @@ import {Access,Admin,roles,apiFetch,type Identity} from './access'
 import {Builds} from './Builds'
 import {Pipelines} from './Pipelines'
 
-const jobs:Record<string,string>={'worker-ci':'Go 워커 빌드',inventory:'시스템 정보 수집',success:'정상 처리 샘플',failure:'오류 처리 샘플',slow:'시간 초과 샘플'}
+const jobs:Record<string,string>={'worker-ci':'저장소 빌드',inventory:'시스템 정보 수집',success:'정상 처리 샘플',failure:'오류 처리 샘플',slow:'시간 초과 샘플'}
 const labels:Record<string,string>={SKIPPED:'건너뜀',WAITING:'선행 대기',QUEUED:'대기 중',RUNNING:'실행 중',SUCCEEDED:'성공',FAILED:'실패',TIMED_OUT:'시간 초과',CANCELLED:'취소',INTERRUPTED:'중단'}
 const priorities=['낮음','보통','높음']
 interface Worker {name:string;platform:string;online:boolean;last_seen:string;active_id:number|null}

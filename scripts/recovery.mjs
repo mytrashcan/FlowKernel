@@ -34,8 +34,9 @@ function fingerprint(db){
  }))
 }
 function artifacts(db) {
- return JSON.parse(sql(db,`SELECT coalesce(json_agg(json_build_object('id',run_id,'hash',sha256,'size',artifact_size)
-    ORDER BY run_id),'[]'::json) FROM flowkernel.ci_build`))
+ return JSON.parse(sql(db,`SELECT coalesce(json_agg(json_build_object('id',run_id,'hash',sha256,'size',artifact_size,
+    'file',CASE WHEN to_jsonb(b)->>'artifact_name' IS NULL THEN 'flowkernel-worker-linux-arm64' ELSE 'artifact.bin' END)
+    ORDER BY run_id),'[]'::json) FROM flowkernel.ci_build b`))
 }
 async function backup(){
  await mkdir(dir,{recursive:true,mode:0o700})
@@ -47,11 +48,11 @@ async function backup(){
   assert.equal(source("SELECT count(*) FROM flowkernel.job_run WHERE status='RUNNING'"),'0','Retry after active jobs finish')
   pg('pg_dump',['-Fc','-n','flowkernel','--no-acl','-f',join(stage,'database.dump'),'-d','postgres'])
   const files=['database.dump']
-  for(const {id,hash,size} of artifacts('postgres')){
+  for(const {id,hash,size,file:artifact} of artifacts('postgres')){
    assert(Number.isSafeInteger(id))
    const path='builds/'+id
    await mkdir(join(stage,path),{recursive:true})
-   for(const file of ['build.log','flowkernel-worker-linux-arm64']){
+   for(const file of ['build.log',artifact]){
     const relative=path+'/'+file
     const origin=join(data,relative)
     if(file!=='build.log'&&!hash)continue
@@ -76,7 +77,7 @@ async function backup(){
 }
 async function smoke(db,temp,restored,binary){
  const child=spawn(join(root,'.tools/jdk/bin/java.exe'),[
-  '-jar',join(root,'server/target/server-0.10.0-SNAPSHOT.jar'),'--server.port=0',
+  '-jar',join(root,'server/target/server-0.11.0-SNAPSHOT.jar'),'--server.port=0',
   '--server.address=127.0.0.1','--flowkernel.dispatch=false','--flowkernel.local-workers=false',
   '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/'+db
  ],{cwd:root,windowsHide:true,stdio:['ignore','pipe','ignore'],env:{...env,
@@ -129,7 +130,7 @@ async function drill(key){
  assert(manifest.checksums['database.dump'])
  const paths=Object.keys(manifest.checksums)
  for(const p of paths){
-  assert(/^(database\.dump|builds\/[0-9]+\/(build\.log|flowkernel-worker-linux-arm64))$/.test(p))
+  assert(/^(database\.dump|builds\/[0-9]+\/(build\.log|artifact\.bin|flowkernel-worker-linux-arm64))$/.test(p))
   assert.equal(await digest(join(from,p)),manifest.checksums[p],'Backup checksum mismatch: '+p)
  }
  const db='fk_restore_'+randomBytes(12).toString('hex')
@@ -148,8 +149,8 @@ async function drill(key){
    assert.equal(await digest(dest),manifest.checksums[path])
   }
   const binaries=artifacts(db).filter(row=>row.hash)
-  for(const {id,hash,size} of binaries){
-   const binary=join(temp,'builds',String(id),'flowkernel-worker-linux-arm64')
+  for(const {id,hash,size,file} of binaries){
+   const binary=join(temp,'builds',String(id),file)
    assert.equal((await stat(binary)).size,size)
    assert.equal(await digest(binary),hash)
   }
