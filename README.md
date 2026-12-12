@@ -150,6 +150,24 @@ Each step needs a unique `id`. Steps without `needs` are eligible immediately, r
 - A failure skips dependent steps. Independent branches can finish, and the failed build publishes no artifact.
 - The Builds tab shows dependencies, status and elapsed time per step. Select a dependency to jump to its row. The log prefixes each step’s output with its ID.
 
+## Project secrets
+
+Admins can add or rotate a value under **관리 → 프로젝트 권한 → 빌드 시크릿** for a registered Docker project. Only names and update times are returned. A version 2 step requests environment variables by name. For example, a Python test can read a fixture signing key from `os.environ["FK_TEST_KEY"]`.
+
+```yaml
+version: 2
+image: python:3.13-slim
+steps:
+  - id: verify
+    secrets: [FK_TEST_KEY]
+    run: python -m unittest
+```
+
+- Use up to 16 distinct names per workflow, matching `FK_[A-Z][A-Z0-9_]{0,47}`. Values must be 8–4096 printable ASCII characters on a single line.
+- The server verifies the live worker lease and fetches all requested names before the container starts. Missing values fail the build. Each step receives only the names it declares. Rotation or removal affects future lookups.
+- **Trust boundary** — Anyone who can change the workflow can request project secrets. Steps share the same container and workspace. The worker masks log lines containing literal values and rejects artifacts containing those bytes. Encoding, compression and other transformations can bypass these checks. Use reviewed code and trusted images only.
+- **Recovery** — AES-256-GCM binds each value to its name and source configuration. Keep the original master key separate from database backups. Local development generates `.data/master-key` unless `FLOWKERNEL_MASTER_KEY` is supplied. ARM64 setup creates `MASTER_KEY` in the private `.env`. Changing the origin, branch, module or image requires re-entering the project’s values.
+
 ## Try a pipeline
 
 The console also has a separate DAG editor for built-in jobs. What happens when two jobs depend on the same step? Paste this into **Pipelines** (파이프라인), select **Validate** (검증) to preview the graph, then **Run** (실행).
