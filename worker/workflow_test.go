@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"debug/elf"
 	"errors"
 	"io"
 	"os"
@@ -67,13 +68,15 @@ func TestMissingDockerFailsClosed(t *testing.T) {
 	}
 }
 
-// Opt in only on a Linux Docker host with the three example images preloaded.
+// Opt in only on a Linux Docker host with the example images preloaded.
 func TestDockerProjects(t *testing.T) {
 	if os.Getenv("FLOWKERNEL_TEST_DOCKER") != "1" {
 		t.Skip("requires Docker")
 	}
 	t.Setenv("FLOWKERNEL_TOKEN", "not-for-builds")
 	for _, tc := range []struct{ project, image, artifact string }{
+		{"c", "gcc:14-bookworm", "line-count"},
+		{"cpp", "gcc:14-bookworm", "unique-words"},
 		{"java", "eclipse-temurin:21-jdk-jammy", "app.jar"},
 		{"node", "node:22-bookworm-slim", "index.html"},
 		{"python", "python:3.13-slim", ""},
@@ -122,6 +125,12 @@ func TestDockerProjects(t *testing.T) {
 				}
 				if tc.project == "node" && string(data) != "<h1>FlowKernel Node</h1>" {
 					t.Fatal("invalid HTML")
+				}
+				if tc.project == "c" || tc.project == "cpp" {
+					executable, err := elf.NewFile(bytes.NewReader(data))
+					if err != nil || executable.Entry == 0 || (executable.Type != elf.ET_EXEC && executable.Type != elf.ET_DYN) {
+						t.Fatal("invalid native executable")
+					}
 				}
 				if tc.project == "java" {
 					jar, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))

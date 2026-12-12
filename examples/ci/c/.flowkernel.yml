@@ -1,0 +1,11 @@
+version: 1
+image: gcc:14-bookworm
+steps:
+  - name: Compile
+    run: gcc -std=c17 -O2 -Wall -Wextra -Werror -pedantic main.c -o line-count
+  - name: Test
+    run: |
+      test "$(printf 'first\nsecond' | ./line-count)" = 2
+      test "$(printf 'first\nsecond\n' | ./line-count)" = 2
+      test "$(./line-count </dev/null)" = 0
+artifact: line-count

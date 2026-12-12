@@ -20,6 +20,8 @@ const sources=[
  {id:'reports',origin:join(temp,'reports'),branch:'release/v2',module:'cmd/reports'}
 ]
 const workflows=docker?[
+ {id:'c',image:'gcc:14-bookworm',artifact:'line-count'},
+ {id:'cpp',image:'gcc:14-bookworm',artifact:'unique-words'},
  {id:'java',image:'eclipse-temurin:21-jdk-jammy',artifact:'app.jar'},
  {id:'node',image:'node:22-bookworm-slim',artifact:'index.html'},
  {id:'python',image:'python:3.13-slim',artifact:null}
@@ -78,6 +80,7 @@ async function build(source){
  assert.equal(bytes.length,row.artifact_size)
  if(!source.image)assert.equal(bytes.readUInt16LE(18),183)
  if(source.id==='node')assert.equal(bytes.toString(),'<h1>FlowKernel Node</h1>')
+ if(['c','cpp'].includes(source.id))assert.equal(bytes.subarray(0,4).toString('hex'),'7f454c46')
  if(source.id==='java')assert.equal(bytes.subarray(0,2).toString(),'PK')
  assert.equal(createHash('sha256').update(bytes).digest('hex'),row.sha256)
  console.log(source.id,ref,revision,row.worker_name,row.sha256)

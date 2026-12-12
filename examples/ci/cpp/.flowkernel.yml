@@ -1,0 +1,11 @@
+version: 1
+image: gcc:14-bookworm
+steps:
+  - name: Compile
+    run: g++ -std=c++20 -O2 -Wall -Wextra -Werror -pedantic main.cpp -o unique-words
+  - name: Test
+    run: |
+      test "$(printf 'alpha beta beta gamma' | ./unique-words)" = 3
+      test "$(printf 'a\na\na\n' | ./unique-words)" = 1
+      test "$(./unique-words </dev/null)" = 0
+artifact: unique-words

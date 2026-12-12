@@ -21,6 +21,8 @@ Choose a registered repository and select **Test & build**. FlowKernel fetches t
 
 | Project | Workflow | Result |
 | --- | --- | --- |
+| [C17](examples/ci/c) | [Compile with GCC and test line counting](examples/ci/c/.flowkernel.yml) | `line-count` |
+| [C++20](examples/ci/cpp) | [Compile with G++ and test word counting](examples/ci/cpp/.flowkernel.yml) | `unique-words` |
 | [Java](examples/ci/java) | [Compile, test and package](examples/ci/java/.flowkernel.yml) | `app.jar` |
 | [Node.js](examples/ci/node) | [Test and build a static page](examples/ci/node/.flowkernel.yml) | `index.html` |
 | [Python](examples/ci/python) | [Run unit tests](examples/ci/python/.flowkernel.yml) | Logs only |
@@ -95,6 +97,8 @@ To try the bundled Java example, start a Linux Docker engine, make the Docker CL
 ]
 ```
 
+For C or C++, preload `gcc:14-bookworm` and set `image` to that value. Use `examples/ci/c` or `examples/ci/cpp` as the module, with a separate ID for each. The executables target the Linux container’s native architecture. A download may need `chmod +x` before running on a compatible Linux system.
+
 Choose **java-demo** in the Builds tab, review the displayed commit and start a build. A changed branch returns HTTP 409 without queuing a different commit. Each source has a separate view of its last 50 builds.
 
 - **Source** — Use one lowercase ID per project directory and branch. Set `origin` to an absolute local Git path or public HTTPS URL. Use `.` for the repository root. Keep credentials out of URLs.
@@ -104,7 +108,7 @@ Choose **java-demo** in the Builds tab, review the displayed commit and start a 
 - **Compatibility** — Entries without an image retain the v0.10 trusted host Go builder. A project with a workflow file requires an approved image. A Docker failure never retries the commands on the host.
 - **Access** — Set `FLOWKERNEL_SOURCES` to use a different configuration file. All authenticated users can read all projects’ logs and artifacts. Only operators and admins can submit builds. The optional signed GitHub webhook still targets the built-in source.
 
-For a local integration check, run `./scripts/pg-tools.ps1` and `node scripts/verify-sources.mjs` after building. To include the Docker examples, preload all three images from the table and set `$env:FLOWKERNEL_TEST_DOCKER='1'`. The check uses temporary Git repositories and a separate database.
+For a local integration check, run `./scripts/pg-tools.ps1` and `node scripts/verify-sources.mjs` after building. To include the Docker examples, preload `gcc:14-bookworm`, `eclipse-temurin:21-jdk-jammy`, `node:22-bookworm-slim` and `python:3.13-slim` and set `$env:FLOWKERNEL_TEST_DOCKER='1'`. The check uses temporary Git repositories and a separate database.
 
 ## Try a pipeline
 
