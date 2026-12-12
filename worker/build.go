@@ -72,7 +72,11 @@ func snapshot(stream io.Reader, dir string) error {
 			if total > 32<<20 {
 				return errors.New("snapshot exceeds 32 MiB")
 			}
-			f, err := root.OpenFile(h.Name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+			mode := os.FileMode(0600)
+			if h.Mode&0111 != 0 {
+				mode = 0700
+			}
+			f, err := root.OpenFile(h.Name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
 			if err != nil {
 				return err
 			}
@@ -176,6 +180,34 @@ func buildWorker(ctx context.Context, a *rpc.Assignment, report *rpc.Report) err
 	if waitErr != nil {
 		return fmt.Errorf("checkout: %w", waitErr)
 	}
+	dest := filepath.Join(temp, "worker.bin")
+	if a.Image != "" {
+		w, err := loadWorkflow(work, a.Image)
+		if err != nil {
+			return err
+		}
+		if err = executeDocker(ctx, work, dest, w, log); err != nil {
+			return err
+		}
+		report.Output = "Docker workflow passed"
+		if w.Artifact == "" {
+			return nil
+		}
+		report.ArtifactName = filepath.Base(w.Artifact)
+	} else {
+		if _, err := os.Lstat(filepath.Join(work, workflowFile)); !errors.Is(err, os.ErrNotExist) {
+			return errors.New("register a Docker image to run .flowkernel.yml")
+		}
+		fmt.Fprintln(log, "[host] trusted Go build")
+		if err = buildGo(ctx, work, log); err != nil {
+			return err
+		}
+		report.Output = "Go tests passed · linux/arm64"
+	}
+	return publishArtifact(dest, dir, report, log)
+}
+
+func buildGo(ctx context.Context, work string, log io.Writer) error {
 	for _, args := range [][]string{{"test", "-mod=readonly", "-count=1", "-v", "./..."}, {"build", "-mod=readonly", "-trimpath", "-buildvcs=false", "-o", "../worker.bin", "."}} {
 		cmd := exec.CommandContext(ctx, "go", args...)
 		cmd.Env = buildEnv()
@@ -192,15 +224,22 @@ func buildWorker(ctx context.Context, a *rpc.Assignment, report *rpc.Report) err
 			return fmt.Errorf("%s: %w", args[0], err)
 		}
 	}
-	path := filepath.Join(temp, "worker.bin")
+	return nil
+}
+
+func publishArtifact(path, dir string, report *rpc.Report, log io.Writer) error {
+	filename := "artifact.bin"
 	f, err := os.Open(path)
 	if err != nil {
 		return err
 	}
-	binary, err := elf.NewFile(f)
-	if err != nil || binary.Machine != elf.EM_AARCH64 || binary.Class != elf.ELFCLASS64 || binary.Type != elf.ET_EXEC {
-		f.Close()
-		return errors.New("expected a Linux ARM64 executable from a Go main package")
+	if report.ArtifactName == "" {
+		filename = artifact
+		binary, err := elf.NewFile(f)
+		if err != nil || binary.Machine != elf.EM_AARCH64 || binary.Class != elf.ELFCLASS64 || binary.Type != elf.ET_EXEC {
+			f.Close()
+			return errors.New("expected a Linux ARM64 executable from a Go main package")
+		}
 	}
 	digest := sha256.New()
 	size, err := io.Copy(digest, f)
@@ -208,15 +247,14 @@ func buildWorker(ctx context.Context, a *rpc.Assignment, report *rpc.Report) err
 	if err != nil {
 		return err
 	}
-	if size == 0 || size > 64<<20 {
+	if size == 0 || size > maxArtifact {
 		return errors.New("invalid artifact size")
 	}
-	if err = os.Rename(path, filepath.Join(dir, artifact)); err != nil {
+	if err = os.Rename(path, filepath.Join(dir, filename)); err != nil {
 		return err
 	}
 	report.Sha256 = hex.EncodeToString(digest.Sum(nil))
 	report.ArtifactSize = size
-	report.Output = "Go tests passed · linux/arm64"
 	fmt.Fprintln(log, "[sha256]", report.Sha256)
 	return nil
 }

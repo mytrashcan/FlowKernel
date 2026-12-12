@@ -1,0 +1,10 @@
+version: 1
+image: eclipse-temurin:21-jdk-jammy
+steps:
+  - name: Compile
+    run: javac -d classes Main.java
+  - name: Test
+    run: test "$(java -cp classes Main)" = "FlowKernel Java"
+  - name: Package
+    run: jar --create --file app.jar --main-class Main -C classes .
+artifact: app.jar

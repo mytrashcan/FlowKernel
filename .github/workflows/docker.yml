@@ -1,0 +1,30 @@
+name: Docker builds
+on:
+  push:
+    branches: [main, feature/docker-executor]
+    paths: ['worker/**', 'examples/ci/**', '.github/workflows/docker.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated-builds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: worker/go.sum
+      - name: Prepare offline build images
+        run: |
+          docker pull eclipse-temurin:21-jdk-jammy
+          docker pull node:22-bookworm-slim
+          docker pull python:3.13-slim
+      - name: Test worker, isolation, cancellation and example projects
+        working-directory: worker
+        env:
+          FLOWKERNEL_TEST_DOCKER: '1'
+        run: go test -count=1 -v ./...

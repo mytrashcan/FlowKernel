@@ -142,6 +142,7 @@ type Assignment struct {
 	Source        string                 `protobuf:"bytes,5,opt,name=source,proto3" json:"source,omitempty"`
 	Branch        string                 `protobuf:"bytes,6,opt,name=branch,proto3" json:"branch,omitempty"`
 	ModuleDir     string                 `protobuf:"bytes,7,opt,name=module_dir,json=moduleDir,proto3" json:"module_dir,omitempty"`
+	Image         string                 `protobuf:"bytes,8,opt,name=image,proto3" json:"image,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -225,6 +226,13 @@ func (x *Assignment) GetModuleDir() string {
 	return ""
 }
 
+func (x *Assignment) GetImage() string {
+	if x != nil {
+		return x.Image
+	}
+	return ""
+}
+
 type Report struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Lease         *Lease                 `protobuf:"bytes,1,opt,name=lease,proto3" json:"lease,omitempty"`
@@ -234,6 +242,7 @@ type Report struct {
 	TimedOut      bool                   `protobuf:"varint,5,opt,name=timed_out,json=timedOut,proto3" json:"timed_out,omitempty"`
 	Sha256        string                 `protobuf:"bytes,6,opt,name=sha256,proto3" json:"sha256,omitempty"`
 	ArtifactSize  int64                  `protobuf:"varint,7,opt,name=artifact_size,json=artifactSize,proto3" json:"artifact_size,omitempty"`
+	ArtifactName  string                 `protobuf:"bytes,8,opt,name=artifact_name,json=artifactName,proto3" json:"artifact_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -317,6 +326,13 @@ func (x *Report) GetArtifactSize() int64 {
 	return 0
 }
 
+func (x *Report) GetArtifactName() string {
+	if x != nil {
+		return x.ArtifactName
+	}
+	return ""
+}
+
 type Ack struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Accepted      bool                   `protobuf:"varint,1,opt,name=accepted,proto3" json:"accepted,omitempty"`
@@ -372,7 +388,7 @@ const file_worker_proto_rawDesc = "" +
 	"\x05Lease\x12\x16\n" +
 	"\x06worker\x18\x01 \x01(\tR\x06worker\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\x03R\x02id\x12\x14\n" +
-	"\x05token\x18\x03 \x01(\tR\x05token\"\xd4\x01\n" +
+	"\x05token\x18\x03 \x01(\tR\x05token\"\xea\x01\n" +
 	"\n" +
 	"Assignment\x12*\n" +
 	"\x05lease\x18\x01 \x01(\v2\x14.flowkernel.v1.LeaseR\x05lease\x12\x10\n" +
@@ -383,7 +399,8 @@ const file_worker_proto_rawDesc = "" +
 	"\x06source\x18\x05 \x01(\tR\x06source\x12\x16\n" +
 	"\x06branch\x18\x06 \x01(\tR\x06branch\x12\x1d\n" +
 	"\n" +
-	"module_dir\x18\a \x01(\tR\tmoduleDir\"\xe2\x01\n" +
+	"module_dir\x18\a \x01(\tR\tmoduleDir\x12\x14\n" +
+	"\x05image\x18\b \x01(\tR\x05image\"\x87\x02\n" +
 	"\x06Report\x12*\n" +
 	"\x05lease\x18\x01 \x01(\v2\x14.flowkernel.v1.LeaseR\x05lease\x12\x1b\n" +
 	"\texit_code\x18\x02 \x01(\x05R\bexitCode\x12\x16\n" +
@@ -392,7 +409,8 @@ const file_worker_proto_rawDesc = "" +
 	"elapsed_ms\x18\x04 \x01(\x03R\telapsedMs\x12\x1b\n" +
 	"\ttimed_out\x18\x05 \x01(\bR\btimedOut\x12\x16\n" +
 	"\x06sha256\x18\x06 \x01(\tR\x06sha256\x12#\n" +
-	"\rartifact_size\x18\a \x01(\x03R\fartifactSize\"!\n" +
+	"\rartifact_size\x18\a \x01(\x03R\fartifactSize\x12#\n" +
+	"\rartifact_name\x18\b \x01(\tR\fartifactName\"!\n" +
 	"\x03Ack\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted2\xb4\x01\n" +
 	"\fControlPlane\x126\n" +

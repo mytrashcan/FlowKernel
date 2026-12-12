@@ -1,0 +1,8 @@
+version: 1
+image: node:22-bookworm-slim
+steps:
+  - name: Test
+    run: node --test
+  - name: Build
+    run: node build.mjs
+artifact: dist/index.html

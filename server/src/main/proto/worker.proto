@@ -20,6 +20,7 @@ message Assignment {
   string source = 5;
   string branch = 6;
   string module_dir = 7;
+  string image = 8;
 }
 message Report {
   Lease lease = 1;
@@ -29,5 +30,6 @@ message Report {
   bool timed_out = 5;
   string sha256 = 6;
   int64 artifact_size = 7;
+  string artifact_name = 8;
 }
 message Ack { bool accepted = 1; }

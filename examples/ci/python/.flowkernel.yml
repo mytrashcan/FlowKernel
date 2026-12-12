@@ -1,0 +1,5 @@
+version: 1
+image: python:3.13-slim
+steps:
+  - name: Test
+    run: python -m unittest -v
