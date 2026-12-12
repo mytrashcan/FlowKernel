@@ -17,6 +17,7 @@ class QueueTest {
     @Autowired Schedules schedules;
     @Autowired RunQueue queue;
     @Autowired WorkerPool pool;
+    @Autowired ProjectSecrets secrets;
 
     private java.util.Optional<RunQueue.Claim> claim() {
         return queue.claimFor(null,java.util.UUID.randomUUID());
@@ -61,7 +62,7 @@ class QueueTest {
 
     @Test void workerOutcomes() throws Exception {
         String token=java.util.UUID.randomUUID().toString();
-        var dispatcher = new Dispatcher(queue,pool,0,token);
+        var dispatcher = new Dispatcher(queue,pool,secrets,0,token);
         dispatcher.start();
         var builder = new ProcessBuilder(System.getenv("FLOWKERNEL_WORKER"),"serve","test-node");
         builder.environment().put("FLOWKERNEL_GRPC","127.0.0.1:"+dispatcher.port());
@@ -149,7 +150,7 @@ class QueueTest {
         assertThat(queue.recent()).hasSize(1);
     }
     @Test void rejectAnonymousPoll() throws Exception {
-        var server=new Dispatcher(queue,pool,0,java.util.UUID.randomUUID().toString());
+        var server=new Dispatcher(queue,pool,secrets,0,java.util.UUID.randomUUID().toString());
         server.start();
         var channel=io.grpc.ManagedChannelBuilder.forAddress("127.0.0.1",server.port()).usePlaintext().build();
         try {

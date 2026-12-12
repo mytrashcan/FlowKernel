@@ -28,6 +28,7 @@ async function digest(file){
 function fingerprint(db){
  const names=[...tables]
  if(sql(db,"SELECT to_regclass('flowkernel.project_grant') IS NOT NULL")==='t')names.push('project_grant')
+ if(sql(db,"SELECT to_regclass('flowkernel.project_secret') IS NOT NULL")==='t')names.push('project_secret')
  return Object.fromEntries(names.map(name=>{
   // Worker heartbeats continue while taking an online backup.
   const col=name==='worker_node'?"to_jsonb(t)-'last_seen'":'to_jsonb(t)'

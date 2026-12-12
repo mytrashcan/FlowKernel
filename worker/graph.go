@@ -188,6 +188,7 @@ func scheduleGraph(ctx context.Context, steps []step, file string, run func(cont
 // Each command has one output writer for stdout and stderr. Only complete
 // lines reach the shared log. Bound even a newline-free stream by the log cap.
 type stepLog struct {
+	values  secretValues
 	lock    *sync.Mutex
 	dst     io.Writer
 	id      string
@@ -212,7 +213,11 @@ func (l *stepLog) Write(p []byte) (int, error) {
 func (l *stepLog) flush() error {
 	l.lock.Lock()
 	defer l.lock.Unlock()
-	_, err := fmt.Fprintf(l.dst, "[%s] %s\n", l.id, l.pending)
+	line := l.pending
+	if l.values.contains(line) || (len(l.values) > 0 && len(line) == 512<<10) {
+		line = []byte("[redacted]")
+	}
+	_, err := fmt.Fprintf(l.dst, "[%s] %s\n", l.id, line)
 	l.pending = l.pending[:0]
 	return err
 }
@@ -244,11 +249,11 @@ func executeGraph(ctx context.Context, w workflow, name string, input io.Reader,
 	}
 	var lock sync.Mutex
 	err = scheduleGraph(ctx, w.Steps, filepath.Join(dir, "steps.json"), func(ctx context.Context, s step) error {
-		stream := &stepLog{lock: &lock, dst: log, id: s.ID}
+		stream := &stepLog{lock: &lock, dst: log, id: s.ID, values: w.values}
 		if _, err := fmt.Fprintln(stream, "[step]", s.Name); err != nil {
 			return err
 		}
-		cmd := dockerCLI(ctx, "exec", "--workdir=/tmp/work", name, "/bin/sh", "-ec", s.Run)
+		cmd := w.command(ctx, name, s)
 		cmd.Stdout, cmd.Stderr = stream, stream
 		runErr := cmd.Run()
 		if len(stream.pending) > 0 {
@@ -258,6 +263,9 @@ func executeGraph(ctx context.Context, w workflow, name string, input io.Reader,
 	})
 	if err != nil || w.Artifact == "" {
 		return err
+	}
+	if len(w.values) > 0 {
+		out = &checkedOutput{dst: out, values: w.values}
 	}
 	output := &artifactWriter{output: out}
 	collect := dockerCLI(ctx, "exec", "--workdir=/tmp/work", name, "/bin/sh", "-ec",

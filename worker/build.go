@@ -131,7 +131,7 @@ func checkout(a *rpc.Assignment, repo, base string) (string, string, error) {
 	return filepath.Join(base, ".git-cache", "repo-"+a.Source+".git"), tree, nil
 }
 
-func buildWorker(ctx context.Context, a *rpc.Assignment, report *rpc.Report) error {
+func buildWorker(ctx context.Context, client rpc.ControlPlaneClient, a *rpc.Assignment, report *rpc.Report) error {
 	repo, base := os.Getenv("FLOWKERNEL_REPO"), os.Getenv("FLOWKERNEL_BUILDS")
 	if repo == "" || base == "" {
 		return errors.New("build configuration unavailable")
@@ -190,6 +190,9 @@ func buildWorker(ctx context.Context, a *rpc.Assignment, report *rpc.Report) err
 	if a.Image != "" {
 		w, err := loadWorkflow(work, a.Image)
 		if err != nil {
+			return err
+		}
+		if err = w.resolve(ctx, client, a.Lease); err != nil {
 			return err
 		}
 		if err = executeDocker(ctx, work, dest, dir, w, log); err != nil {
@@ -271,7 +274,7 @@ func runBuild(ctx context.Context, client rpc.ControlPlaneClient, a *rpc.Assignm
 	defer cancel()
 	result := &rpc.Report{Lease: a.Lease}
 	done := make(chan error, 1)
-	go func() { done <- buildWorker(runCtx, a, result) }()
+	go func() { done <- buildWorker(runCtx, client, a, result) }()
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	last := time.Now()

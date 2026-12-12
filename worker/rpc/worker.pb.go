@@ -377,6 +377,102 @@ func (x *Ack) GetAccepted() bool {
 	return false
 }
 
+type SecretRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Lease         *Lease                 `protobuf:"bytes,1,opt,name=lease,proto3" json:"lease,omitempty"`
+	Names         []string               `protobuf:"bytes,2,rep,name=names,proto3" json:"names,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SecretRequest) Reset() {
+	*x = SecretRequest{}
+	mi := &file_worker_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SecretRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SecretRequest) ProtoMessage() {}
+
+func (x *SecretRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_worker_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SecretRequest.ProtoReflect.Descriptor instead.
+func (*SecretRequest) Descriptor() ([]byte, []int) {
+	return file_worker_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *SecretRequest) GetLease() *Lease {
+	if x != nil {
+		return x.Lease
+	}
+	return nil
+}
+
+func (x *SecretRequest) GetNames() []string {
+	if x != nil {
+		return x.Names
+	}
+	return nil
+}
+
+type SecretValues struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Values        map[string]string      `protobuf:"bytes,1,rep,name=values,proto3" json:"values,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SecretValues) Reset() {
+	*x = SecretValues{}
+	mi := &file_worker_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SecretValues) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SecretValues) ProtoMessage() {}
+
+func (x *SecretValues) ProtoReflect() protoreflect.Message {
+	mi := &file_worker_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SecretValues.ProtoReflect.Descriptor instead.
+func (*SecretValues) Descriptor() ([]byte, []int) {
+	return file_worker_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *SecretValues) GetValues() map[string]string {
+	if x != nil {
+		return x.Values
+	}
+	return nil
+}
+
 var File_worker_proto protoreflect.FileDescriptor
 
 const file_worker_proto_rawDesc = "" +
@@ -412,10 +508,19 @@ const file_worker_proto_rawDesc = "" +
 	"\rartifact_size\x18\a \x01(\x03R\fartifactSize\x12#\n" +
 	"\rartifact_name\x18\b \x01(\tR\fartifactName\"!\n" +
 	"\x03Ack\x12\x1a\n" +
-	"\baccepted\x18\x01 \x01(\bR\baccepted2\xb4\x01\n" +
+	"\baccepted\x18\x01 \x01(\bR\baccepted\"Q\n" +
+	"\rSecretRequest\x12*\n" +
+	"\x05lease\x18\x01 \x01(\v2\x14.flowkernel.v1.LeaseR\x05lease\x12\x14\n" +
+	"\x05names\x18\x02 \x03(\tR\x05names\"\x8a\x01\n" +
+	"\fSecretValues\x12?\n" +
+	"\x06values\x18\x01 \x03(\v2'.flowkernel.v1.SecretValues.ValuesEntryR\x06values\x1a9\n" +
+	"\vValuesEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x012\x81\x02\n" +
 	"\fControlPlane\x126\n" +
 	"\x04Poll\x12\x13.flowkernel.v1.Node\x1a\x19.flowkernel.v1.Assignment\x125\n" +
-	"\tHeartbeat\x12\x14.flowkernel.v1.Lease\x1a\x12.flowkernel.v1.Ack\x125\n" +
+	"\tHeartbeat\x12\x14.flowkernel.v1.Lease\x1a\x12.flowkernel.v1.Ack\x12K\n" +
+	"\x0eResolveSecrets\x12\x1c.flowkernel.v1.SecretRequest\x1a\x1b.flowkernel.v1.SecretValues\x125\n" +
 	"\bComplete\x12\x15.flowkernel.v1.Report\x1a\x12.flowkernel.v1.AckB-\n" +
 	"\x12dev.flowkernel.rpcP\x01Z\x15flowkernel/worker/rpcb\x06proto3"
 
@@ -431,28 +536,35 @@ func file_worker_proto_rawDescGZIP() []byte {
 	return file_worker_proto_rawDescData
 }
 
-var file_worker_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_worker_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_worker_proto_goTypes = []any{
-	(*Node)(nil),       // 0: flowkernel.v1.Node
-	(*Lease)(nil),      // 1: flowkernel.v1.Lease
-	(*Assignment)(nil), // 2: flowkernel.v1.Assignment
-	(*Report)(nil),     // 3: flowkernel.v1.Report
-	(*Ack)(nil),        // 4: flowkernel.v1.Ack
+	(*Node)(nil),          // 0: flowkernel.v1.Node
+	(*Lease)(nil),         // 1: flowkernel.v1.Lease
+	(*Assignment)(nil),    // 2: flowkernel.v1.Assignment
+	(*Report)(nil),        // 3: flowkernel.v1.Report
+	(*Ack)(nil),           // 4: flowkernel.v1.Ack
+	(*SecretRequest)(nil), // 5: flowkernel.v1.SecretRequest
+	(*SecretValues)(nil),  // 6: flowkernel.v1.SecretValues
+	nil,                   // 7: flowkernel.v1.SecretValues.ValuesEntry
 }
 var file_worker_proto_depIdxs = []int32{
 	1, // 0: flowkernel.v1.Assignment.lease:type_name -> flowkernel.v1.Lease
 	1, // 1: flowkernel.v1.Report.lease:type_name -> flowkernel.v1.Lease
-	0, // 2: flowkernel.v1.ControlPlane.Poll:input_type -> flowkernel.v1.Node
-	1, // 3: flowkernel.v1.ControlPlane.Heartbeat:input_type -> flowkernel.v1.Lease
-	3, // 4: flowkernel.v1.ControlPlane.Complete:input_type -> flowkernel.v1.Report
-	2, // 5: flowkernel.v1.ControlPlane.Poll:output_type -> flowkernel.v1.Assignment
-	4, // 6: flowkernel.v1.ControlPlane.Heartbeat:output_type -> flowkernel.v1.Ack
-	4, // 7: flowkernel.v1.ControlPlane.Complete:output_type -> flowkernel.v1.Ack
-	5, // [5:8] is the sub-list for method output_type
-	2, // [2:5] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	1, // 2: flowkernel.v1.SecretRequest.lease:type_name -> flowkernel.v1.Lease
+	7, // 3: flowkernel.v1.SecretValues.values:type_name -> flowkernel.v1.SecretValues.ValuesEntry
+	0, // 4: flowkernel.v1.ControlPlane.Poll:input_type -> flowkernel.v1.Node
+	1, // 5: flowkernel.v1.ControlPlane.Heartbeat:input_type -> flowkernel.v1.Lease
+	5, // 6: flowkernel.v1.ControlPlane.ResolveSecrets:input_type -> flowkernel.v1.SecretRequest
+	3, // 7: flowkernel.v1.ControlPlane.Complete:input_type -> flowkernel.v1.Report
+	2, // 8: flowkernel.v1.ControlPlane.Poll:output_type -> flowkernel.v1.Assignment
+	4, // 9: flowkernel.v1.ControlPlane.Heartbeat:output_type -> flowkernel.v1.Ack
+	6, // 10: flowkernel.v1.ControlPlane.ResolveSecrets:output_type -> flowkernel.v1.SecretValues
+	4, // 11: flowkernel.v1.ControlPlane.Complete:output_type -> flowkernel.v1.Ack
+	8, // [8:12] is the sub-list for method output_type
+	4, // [4:8] is the sub-list for method input_type
+	4, // [4:4] is the sub-list for extension type_name
+	4, // [4:4] is the sub-list for extension extendee
+	0, // [0:4] is the sub-list for field type_name
 }
 
 func init() { file_worker_proto_init() }
@@ -466,7 +578,7 @@ func file_worker_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_worker_proto_rawDesc), len(file_worker_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

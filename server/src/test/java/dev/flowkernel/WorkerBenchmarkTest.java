@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class WorkerBenchmarkTest {
     @Autowired RunQueue queue;
     @Autowired WorkerPool pool;
+    @Autowired ProjectSecrets secrets;
     @Autowired JdbcTemplate db;
 
     @Test void compareBacklogs() throws Exception {
@@ -29,7 +30,7 @@ class WorkerBenchmarkTest {
                 db.update("DELETE FROM job_run");
                 db.update("DELETE FROM worker_node");
                 String token=UUID.randomUUID().toString();
-                var dispatcher=new Dispatcher(queue,pool,0,token);
+                var dispatcher=new Dispatcher(queue,pool,secrets,0,token);
                 List<Process> workers=new ArrayList<>();
                 dispatcher.start();
                 try {

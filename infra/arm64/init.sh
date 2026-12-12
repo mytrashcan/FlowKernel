@@ -8,7 +8,7 @@ if [ -e .env ] || [ -e private ]; then
 fi
 command -v openssl >/dev/null
 mkdir private
-for key in DB_ROOT_PASSWORD DB_PASSWORD CONSOLE_PASSWORD WORKER_TOKEN METRICS_TOKEN GRAFANA_PASSWORD; do
+for key in DB_ROOT_PASSWORD DB_PASSWORD CONSOLE_PASSWORD WORKER_TOKEN MASTER_KEY METRICS_TOKEN GRAFANA_PASSWORD; do
     value=$(openssl rand -hex 32)
     printf '%s=%s\n' "$key" "$value" >> .env
     if [ "$key" = METRICS_TOKEN ]; then

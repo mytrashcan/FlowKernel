@@ -76,12 +76,15 @@ export function Access({children}:{children:(identity:Identity,logout:()=>void)=
 }
 
 interface Account {username:string;role:Role;enabled:boolean}
+interface Secret {source_id:string;name:string;updated_at:string}
 interface Grant {username:string;source:string;role:'VIEWER'|'OPERATOR'}
 interface Audit {id:number;actor:string;created_at:string;action:string;target:string|null;response_code:number}
 export function Admin({username}:{username:string}){
  const [users,setUsers]=useState<Account[]>([])
  const [grants,setGrants]=useState<Grant[]>([])
- const [projects,setProjects]=useState<{id:string}[]>([])
+ const [projects,setProjects]=useState<{id:string;image:string}[]>([])
+ const [secrets,setSecrets]=useState<Secret[]>([])
+ const [secretError,setSecretError]=useState('')
  const [project,selectProject]=useState('')
  const [events,setEvents]=useState<Audit[]>([])
  const [actor,setActor]=useState('')
@@ -89,11 +92,11 @@ export function Admin({username}:{username:string}){
  const [busy,setBusy]=useState(false)
  async function refresh(){
   try{
-   const [u,a,p,g]=await Promise.all([apiFetch('/api/admin/users'),
+   const [u,a,p,g,k]=await Promise.all([apiFetch('/api/admin/users'),
     apiFetch('/api/admin/audit?actor='+encodeURIComponent(actor)),
-    apiFetch('/api/builds/sources'),apiFetch('/api/admin/projects')])
-   if(!u.ok||!a.ok||!p.ok||!g.ok)throw Error()
-   setProjects(await p.json());setGrants(await g.json())
+    apiFetch('/api/builds/sources'),apiFetch('/api/admin/projects'),apiFetch('/api/admin/secrets')])
+   if(!u.ok||!a.ok||!p.ok||!g.ok||!k.ok)throw Error()
+   setSecrets(await k.json());setProjects(await p.json());setGrants(await g.json())
    setUsers(await u.json());setEvents(await a.json())
   }catch{fail('관리 기록을 불러올 수 없습니다.')}
  }
@@ -108,7 +111,7 @@ export function Admin({username}:{username:string}){
   }catch(e){fail(e instanceof Error?e.message:'처리에 실패했습니다.')}
   finally{setBusy(false)}
  }
- const ids=[...new Set([...projects.map(p=>p.id),...grants.map(g=>g.source)])]
+ const ids=[...new Set([...projects.map(p=>p.id),...grants.map(g=>g.source),...secrets.map(s=>s.source_id)])]
  const current=ids.includes(project)?project:ids[0]
  const registered=projects.some(p=>p.id===current)
  async function grant(user:string,role:string){
@@ -120,6 +123,21 @@ export function Admin({username}:{username:string}){
    if(!res.ok)throw Error()
    await refresh()
   }catch{fail('프로젝트 권한을 변경하지 못했습니다. 계정과 저장소 설정을 확인하세요.')}
+  finally{setBusy(false)}
+ }
+ const stored=secrets.filter(s=>s.source_id===current)
+ async function saveSecret(name:string,form?:HTMLFormElement){
+  const exists=stored.some(s=>s.name===name)
+  if(exists&&!confirm(current+' 프로젝트의 '+name+(form?' 값을 교체할까요?':' 항목을 삭제할까요?')))return
+  setSecretError('');setBusy(true)
+  try{
+   const body=form?JSON.stringify({value:new FormData(form).get('value')}):undefined
+   form?.reset()
+   const res=await apiFetch('/api/admin/secrets/'+current+'/'+name+(form?'':'/remove'),{
+    method:'POST',headers:{'Content-Type':'application/json'},body})
+   if(!res.ok)throw Error(res.status===503?'서버 암호화 키가 설정되지 않았습니다.':'시크릿 이름과 값의 형식을 확인하세요.')
+   await refresh()
+  }catch(e){setSecretError(e instanceof Error?e.message:'시크릿 변경에 실패했습니다.')}
   finally{setBusy(false)}
  }
  const options=Object.entries(roles).map(([key,text])=><option key={key} value={key}>{text}</option>)
@@ -145,7 +163,7 @@ export function Admin({username}:{username:string}){
   })}</tbody></table></div>
   <div className="line">
    <h2>프로젝트 권한</h2>
-   <select aria-label="권한 관리 저장소" disabled={busy} value={current??''} onChange={e=>selectProject(e.target.value)}>
+   <select aria-label="권한 관리 저장소" disabled={busy} value={current??''} onChange={e=>{selectProject(e.target.value);setSecretError('')}}>
     {ids.map(id=><option key={id} value={id}>{id}{projects.some(p=>p.id===id)?'':' · 등록 해제'}</option>)}
    </select>
   </div>
@@ -162,6 +180,26 @@ export function Admin({username}:{username:string}){
      </select></td></tr>
    })}</tbody>
   </table></div>
+  <div className="line">
+   <h2>빌드 시크릿 · {current}</h2>
+  </div>
+  {projects.find(p=>p.id===current)?.image?<div>
+   <small>신뢰하는 저장소에만 등록하세요. 버전 2 단계에서 요청한 값은 저장 후 다시 볼 수 없습니다.</small>
+   <form key={current} className="secretForm" autoComplete="off" onSubmit={e=>{
+    e.preventDefault();saveSecret(String(new FormData(e.currentTarget).get('name')),e.currentTarget)
+   }}>
+    <label>이름<input name="name" pattern="FK_[A-Z][A-Z0-9_]{0,47}" placeholder="FK_API_TOKEN" required/></label>
+    <label>값<input name="value" type="password" autoComplete="new-password" pattern="[ -~]{8,4096}" placeholder="인쇄 가능한 ASCII 8~4096자" required/></label>
+    <button className="primary" disabled={busy}>시크릿 저장</button>
+   </form>
+  </div>:<small>Docker 이미지가 등록된 프로젝트에서만 시크릿을 추가할 수 있습니다.</small>}
+  {secretError&&<p role="alert">{secretError}</p>}
+  {!!stored.length&&<div className="scroll"><table>
+   <thead><tr><th>이름</th><th>변경 시각 · 서울</th><th>관리</th></tr></thead>
+   <tbody>{stored.map(s=><tr key={s.name}><td><code>{s.name}</code></td>
+    <td>{new Date(s.updated_at).toLocaleString('sv-SE',{timeZone:'Asia/Seoul'})}</td>
+    <td><button disabled={busy} onClick={()=>saveSecret(s.name)}>삭제</button></td></tr>)}</tbody>
+  </table></div>}
   <div className="line">
    <h2>감사 로그</h2>
    <select value={actor} aria-label="감사 로그 사용자" onChange={e=>setActor(e.target.value)}>

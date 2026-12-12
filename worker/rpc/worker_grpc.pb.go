@@ -19,9 +19,10 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	ControlPlane_Poll_FullMethodName      = "/flowkernel.v1.ControlPlane/Poll"
-	ControlPlane_Heartbeat_FullMethodName = "/flowkernel.v1.ControlPlane/Heartbeat"
-	ControlPlane_Complete_FullMethodName  = "/flowkernel.v1.ControlPlane/Complete"
+	ControlPlane_Poll_FullMethodName           = "/flowkernel.v1.ControlPlane/Poll"
+	ControlPlane_Heartbeat_FullMethodName      = "/flowkernel.v1.ControlPlane/Heartbeat"
+	ControlPlane_ResolveSecrets_FullMethodName = "/flowkernel.v1.ControlPlane/ResolveSecrets"
+	ControlPlane_Complete_FullMethodName       = "/flowkernel.v1.ControlPlane/Complete"
 )
 
 // ControlPlaneClient is the client API for ControlPlane service.
@@ -30,6 +31,7 @@ const (
 type ControlPlaneClient interface {
 	Poll(ctx context.Context, in *Node, opts ...grpc.CallOption) (*Assignment, error)
 	Heartbeat(ctx context.Context, in *Lease, opts ...grpc.CallOption) (*Ack, error)
+	ResolveSecrets(ctx context.Context, in *SecretRequest, opts ...grpc.CallOption) (*SecretValues, error)
 	Complete(ctx context.Context, in *Report, opts ...grpc.CallOption) (*Ack, error)
 }
 
@@ -61,6 +63,16 @@ func (c *controlPlaneClient) Heartbeat(ctx context.Context, in *Lease, opts ...g
 	return out, nil
 }
 
+func (c *controlPlaneClient) ResolveSecrets(ctx context.Context, in *SecretRequest, opts ...grpc.CallOption) (*SecretValues, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SecretValues)
+	err := c.cc.Invoke(ctx, ControlPlane_ResolveSecrets_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *controlPlaneClient) Complete(ctx context.Context, in *Report, opts ...grpc.CallOption) (*Ack, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Ack)
@@ -77,6 +89,7 @@ func (c *controlPlaneClient) Complete(ctx context.Context, in *Report, opts ...g
 type ControlPlaneServer interface {
 	Poll(context.Context, *Node) (*Assignment, error)
 	Heartbeat(context.Context, *Lease) (*Ack, error)
+	ResolveSecrets(context.Context, *SecretRequest) (*SecretValues, error)
 	Complete(context.Context, *Report) (*Ack, error)
 	mustEmbedUnimplementedControlPlaneServer()
 }
@@ -93,6 +106,9 @@ func (UnimplementedControlPlaneServer) Poll(context.Context, *Node) (*Assignment
 }
 func (UnimplementedControlPlaneServer) Heartbeat(context.Context, *Lease) (*Ack, error) {
 	return nil, status.Error(codes.Unimplemented, "method Heartbeat not implemented")
+}
+func (UnimplementedControlPlaneServer) ResolveSecrets(context.Context, *SecretRequest) (*SecretValues, error) {
+	return nil, status.Error(codes.Unimplemented, "method ResolveSecrets not implemented")
 }
 func (UnimplementedControlPlaneServer) Complete(context.Context, *Report) (*Ack, error) {
 	return nil, status.Error(codes.Unimplemented, "method Complete not implemented")
@@ -154,6 +170,24 @@ func _ControlPlane_Heartbeat_Handler(srv interface{}, ctx context.Context, dec f
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ControlPlane_ResolveSecrets_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SecretRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControlPlaneServer).ResolveSecrets(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ControlPlane_ResolveSecrets_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControlPlaneServer).ResolveSecrets(ctx, req.(*SecretRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ControlPlane_Complete_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(Report)
 	if err := dec(in); err != nil {
@@ -186,6 +220,10 @@ var ControlPlane_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Heartbeat",
 			Handler:    _ControlPlane_Heartbeat_Handler,
+		},
+		{
+			MethodName: "ResolveSecrets",
+			Handler:    _ControlPlane_ResolveSecrets_Handler,
 		},
 		{
 			MethodName: "Complete",

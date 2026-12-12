@@ -108,7 +108,7 @@ func TestDockerProjects(t *testing.T) {
 			report := &rpc.Report{}
 			ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 			defer cancel()
-			err := buildWorker(ctx, assignment, report)
+			err := buildWorker(ctx, nil, assignment, report)
 			log, _ := os.ReadFile(filepath.Join(base, "1", "build.log"))
 			if err != nil || report.ArtifactName != tc.artifact || !bytes.Contains(log, []byte("[step] Test")) {
 				t.Fatalf("%v %s", err, log)

@@ -31,6 +31,7 @@ class LocalWorkers {
             if (previous != null && previous.isAlive()) continue;
             ProcessBuilder builder = new ProcessBuilder(executable,"serve",name);
             builder.environment().remove("SPRING_DATASOURCE_PASSWORD");
+            builder.environment().remove("FLOWKERNEL_MASTER_KEY");
             builder.environment().remove("FLOWKERNEL_WEBHOOK_SECRET");
             builder.environment().remove("FLOWKERNEL_ADMIN_PASSWORD");
             builder.environment().remove("FLOWKERNEL_CI_PASSWORD");

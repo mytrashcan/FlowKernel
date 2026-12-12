@@ -28,6 +28,14 @@ try {
         Copy-Item $env:FLOWKERNEL_WORKER "$tools/active-worker.exe" -Force
         $env:FLOWKERNEL_WORKER = "$tools/active-worker.exe"
         $env:FLOWKERNEL_TOKEN = [guid]::NewGuid().ToString('N')
+        $master = Join-Path $root '.data/master-key'
+        if (!$env:FLOWKERNEL_MASTER_KEY) {
+            if (!(Test-Path -LiteralPath $master)) {
+                [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)) | Set-Content -LiteralPath $master -Encoding ascii
+            }
+            $env:FLOWKERNEL_MASTER_KEY = (Get-Content -LiteralPath $master -Raw).Trim()
+            $localMaster = $true
+        }
         $metrics = Join-Path $root '.data/metrics-token'
         if (!(Test-Path -LiteralPath $metrics)) {
             [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)) | Set-Content -LiteralPath $metrics -Encoding ascii
@@ -41,6 +49,7 @@ try {
         try {
             java -jar $jar --flowkernel.local-workers=true
         } finally {
+            if ($localMaster) { Remove-Item Env:FLOWKERNEL_MASTER_KEY -ErrorAction SilentlyContinue }
             Remove-Item Env:FLOWKERNEL_ADMIN_PASSWORD -ErrorAction SilentlyContinue
             Remove-Item Env:FLOWKERNEL_TOKEN -ErrorAction SilentlyContinue
             Remove-Item Env:FLOWKERNEL_METRICS_TOKEN -ErrorAction SilentlyContinue

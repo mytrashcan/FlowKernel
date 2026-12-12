@@ -182,4 +182,40 @@ class BuildTest {
         assertThat(snapshot.getFirst().elapsedMs()).isEqualTo(24);
         assertThat(snapshot.getLast().needs()).containsExactly("test");
     }
+
+    @Test void encryptedSecretsRequireMatchingDockerLease() throws Exception {
+        String key="ca".repeat(32),value=UUID.randomUUID().toString();
+        Path config=Files.writeString(temp.resolve("sources.json"),"""
+            [{"id":"demo","origin":"https://example.org/repo.git","branch":"main","module":".","image":"demo:1"}]
+            """);
+        var storage=new Builds(db,".",temp.toString(),config.toString());
+        var secrets=new ProjectSecrets(db,storage,key);
+        db.update("DELETE FROM flowkernel_test.project_secret");
+        assertThatThrownBy(()->secrets.put("flowkernel","FK_TEST",value)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->secrets.put("demo","PATH",value)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->secrets.put("demo","FK_TEST",value+"\n")).isInstanceOf(ResponseStatusException.class);
+        secrets.put("demo","FK_TEST",value);
+        assertThat(secrets.list().toString()).doesNotContain(value,"ciphertext","nonce");
+        byte[] first=db.queryForObject("SELECT ciphertext FROM project_secret",byte[].class);
+        assertThat(new String(first)).doesNotContain(value);
+        secrets.put("demo","FK_TEST",value);
+        assertThat(db.queryForObject("SELECT ciphertext FROM project_secret",byte[].class)).isNotEqualTo(first);
+        long id=builds.submit(builds.head(),null);
+        db.update("UPDATE ci_build SET source_id='demo',branch='main',module_dir='.',image='demo:1' WHERE run_id=?",id);
+        var lease=pool.poll(dev.flowkernel.rpc.Node.newBuilder().setName("secret-test").build()).getLease();
+        var request=dev.flowkernel.rpc.SecretRequest.newBuilder().setLease(lease).addNames("FK_TEST").build();
+        assertThat(secrets.resolve(request).getValuesOrThrow("FK_TEST")).isEqualTo(value);
+        assertThatThrownBy(()->new ProjectSecrets(db,storage,"ba".repeat(32)).resolve(request))
+            .isInstanceOf(IllegalArgumentException.class);
+        var wrong=request.toBuilder().setLease(lease.toBuilder().setWorker("wrong")).build();
+        assertThatThrownBy(()->secrets.resolve(wrong)).isInstanceOf(IllegalArgumentException.class);
+        db.update("UPDATE project_secret SET name='FK_OTHER'");
+        assertThatThrownBy(()->secrets.resolve(request.toBuilder().setNames(0,"FK_OTHER").build()))
+            .isInstanceOf(IllegalArgumentException.class);
+        db.update("UPDATE project_secret SET name='FK_TEST'");
+        db.update("UPDATE job_run SET lease_until=now()-interval '1 second' WHERE id=?",id);
+        assertThatThrownBy(()->secrets.resolve(request)).isInstanceOf(IllegalArgumentException.class);
+        secrets.remove("demo","FK_TEST");
+        assertThat(secrets.list()).isEmpty();
+    }
 }

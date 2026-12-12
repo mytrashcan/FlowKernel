@@ -23,9 +23,11 @@ class Dispatcher extends ControlPlaneGrpc.ControlPlaneImplBase {
     private final RunQueue queue;
     private final WorkerPool pool;
     private final Server server;
+    private final ProjectSecrets secrets;
 
-    Dispatcher(RunQueue queue, WorkerPool pool, @Value("${flowkernel.grpc-port:9797}") int port,
+    Dispatcher(RunQueue queue, WorkerPool pool, ProjectSecrets secrets, @Value("${flowkernel.grpc-port:9797}") int port,
                @Value("${FLOWKERNEL_TOKEN}") String token) {
+        this.secrets = secrets;
         this.queue = queue;
         this.pool = pool;
         if (token.length()<32) throw new IllegalArgumentException("Worker token too short");
@@ -63,6 +65,9 @@ class Dispatcher extends ControlPlaneGrpc.ControlPlaneImplBase {
 
     @Override public void poll(Node node, StreamObserver<Assignment> out) {
         respond(out, () -> pool.poll(node));
+    }
+    @Override public void resolveSecrets(SecretRequest request, StreamObserver<SecretValues> out) {
+        respond(out, () -> secrets.resolve(request));
     }
     @Override public void heartbeat(Lease lease, StreamObserver<Ack> out) {
         respond(out, () -> Ack.newBuilder().setAccepted(pool.heartbeat(lease)).build());

@@ -15,6 +15,7 @@ const password=(await readFile(join(root,'.data/password'),'utf8')).trim()
 const temp=await mkdtemp(join(root,'.data','multi-'))
 const db='fk_sources_'+randomBytes(10).toString('hex')
 const admin=randomBytes(24).toString('hex')
+const secret='  '+randomBytes(24).toString('hex')+" $()'="+String.fromCharCode(92)
 const sources=[
  {id:'ledger',origin:join(temp,'ledger'),branch:'main',module:'.'},
  {id:'reports',origin:join(temp,'reports'),branch:'release/v2',module:'cmd/reports'}
@@ -75,6 +76,7 @@ async function build(source){
  assert.equal(row.module_dir,source.module)
  const steps=await json('builds/'+id+'/steps')
  if(source.id==='dag'){
+  assert.ok(!log.includes(secret)&&log.includes('[prepare] [redacted]'),'secret log masking failed')
   assert.deepEqual(steps.map(s=>s.id),['prepare','unit','format','publish'])
   assert.deepEqual(steps.at(-1).needs,['unit','format'])
   assert(steps.every(s=>s.status==='SUCCEEDED'&&s.elapsedMs>=0&&!('run' in s)))
@@ -127,6 +129,18 @@ try {
  }
  for(const source of workflows){
   await cp(join(root,'examples/ci',source.id),source.origin,{recursive:true})
+  if(source.id==='dag'){
+   const path=join(source.origin,'.flowkernel.yml')
+   const digest=createHash('sha256').update(secret).digest('hex')
+   const spec=(await readFile(path,'utf8')).replace('run: mkdir results',[
+    'secrets: [FK_TEST]',
+    '    run: |',
+    '      mkdir results',
+    '      printf "%s\\n" "$FK_TEST"',
+    '      test "$(printf %s "$FK_TEST" | sha256sum | cut -d " " -f 1)" = '+digest
+   ].join('\n')).replace('run: python check.py unit','run: test -z "$FK_TEST" && python check.py unit')
+   await writeFile(path,spec)
+  }
   git(source,'init','-q','-b',source.branch)
   git(source,'add','.')
   git(source,'commit','-qm','workflow')
@@ -136,7 +150,7 @@ try {
  created=true
  const env={...process.env,SPRING_DATASOURCE_PASSWORD:password,FLOWKERNEL_REPO:root,
   FLOWKERNEL_BUILDS:join(temp,'builds'),FLOWKERNEL_SOURCES:config,FLOWKERNEL_ADMIN_PASSWORD:admin,
-  FLOWKERNEL_TOKEN:randomBytes(32).toString('hex'),FLOWKERNEL_WORKER:join(tools,windows?'worker.exe':'worker'),
+  FLOWKERNEL_MASTER_KEY:randomBytes(32).toString('hex'),FLOWKERNEL_TOKEN:randomBytes(32).toString('hex'),FLOWKERNEL_WORKER:join(tools,windows?'worker.exe':'worker'),
   GOCACHE:join(tools,'go-cache'),GOPATH:join(tools,'gopath'),PATH:windows?join(tools,'go/bin')+';'+process.env.PATH:process.env.PATH}
  delete env.FLOWKERNEL_WEBHOOK_SECRET
  child=spawn(windows?join(tools,'jdk/bin/java.exe'):'java',['-jar',join(root,'server/target/server-0.13.0-SNAPSHOT.jar'),
@@ -201,10 +215,36 @@ try {
  await request('runs/'+restricted.run_id,404)
  await request('builds/source?source=ledger',404)
  await request('builds',404,{source:'ledger',revision:restricted.revision})
+ await request('admin/secrets',403)
+ await request('admin/secrets/dag/FK_TEST',403,{value:secret})
  cookie=adminCookie
  csrf=adminToken
  console.log('Verified project grants across history, logs, steps, checkout and verified downloads.')
+ await request('admin/secrets/flowkernel/FK_TEST',400,{value:secret})
+ if(docker){
+  await request('admin/secrets/dag/FK_TEST',204,{value:secret})
+  const metadata=await json('admin/secrets')
+  assert.deepEqual(Object.keys(metadata[0]).sort(),['name','source_id','updated_at'])
+  assert.ok(!JSON.stringify(await json('admin/audit')).includes(secret))
+ }
  for(const source of workflows)await build(source)
+ if(docker){
+  const source=workflows.find(s=>s.id==='dag')
+  const file=join(source.origin,'.flowkernel.yml')
+  await writeFile(file,(await readFile(file,'utf8')).replace('mkdir results','mkdir results\n      printf %s "$FK_TEST" > leak.bin').replace('artifact: report.txt','artifact: leak.bin'))
+  git(source,'commit','-am','unsafe output','-q')
+  const revision=(await json('builds/source?source=dag')).revision
+  for(const failure of ['collect artifact','requested project secret unavailable']){
+   const {id}=await json('builds',202,{source:'dag',revision})
+   const events=await (await request('builds/'+id+'/events')).text()
+   assert.match(events,/^data: ?FAILED$/m)
+   const [row]=await json('builds?source=dag')
+   assert.ok(row.output.includes(failure)&&!row.output.includes(secret))
+   await request('builds/'+id+'/artifact',404)
+   if(failure==='collect artifact')await request('admin/secrets/dag/FK_TEST/remove',204,{})
+  }
+  console.log('Verified Docker secret delivery, redaction, artifact rejection and removal.')
+ }
  assert.deepEqual(await json('builds?source=flowkernel'),[])
  console.log('Verified independent builds, stale and unknown source rejection, and filtered history.')
 } finally {

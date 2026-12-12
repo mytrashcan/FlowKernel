@@ -71,6 +71,12 @@ final class GitSources {
         return entry;
     }
 
+    String binding(String id) {
+        Remote entry=find(id);
+        Source s=entry.source();
+        return String.join("\0",id,entry.origin(),s.branch(),s.module(),s.image());
+    }
+
     Source source(String id) { return find(id).source(); }
 
     String head(String id) {

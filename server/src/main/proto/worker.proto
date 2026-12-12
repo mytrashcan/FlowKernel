@@ -7,6 +7,7 @@ option go_package = "flowkernel/worker/rpc";
 service ControlPlane {
   rpc Poll(Node) returns (Assignment);
   rpc Heartbeat(Lease) returns (Ack);
+  rpc ResolveSecrets(SecretRequest) returns (SecretValues);
   rpc Complete(Report) returns (Ack);
 }
 
@@ -33,3 +34,6 @@ message Report {
   string artifact_name = 8;
 }
 message Ack { bool accepted = 1; }
+
+message SecretRequest { Lease lease = 1; repeated string names = 2; }
+message SecretValues { map<string,string> values = 1; }

@@ -23,13 +23,15 @@ const maxArtifact = 64 << 20
 const workflowFile = ".flowkernel.yml"
 
 type step struct {
-	ID    string   `yaml:"id"`
-	Name  string   `yaml:"name"`
-	Run   string   `yaml:"run"`
-	Needs []string `yaml:"needs"`
+	Secrets []string `yaml:"secrets"`
+	ID      string   `yaml:"id"`
+	Name    string   `yaml:"name"`
+	Run     string   `yaml:"run"`
+	Needs   []string `yaml:"needs"`
 }
 
 type workflow struct {
+	values   secretValues
 	Version  int    `yaml:"version"`
 	Image    string `yaml:"image"`
 	Steps    []step `yaml:"steps"`
@@ -60,6 +62,9 @@ func loadWorkflow(work, allowed string) (workflow, error) {
 	}
 	if len(w.Steps) < 1 || len(w.Steps) > 24 {
 		return w, errors.New("expected 1 to 24 steps")
+	}
+	if _, err := w.requested(); err != nil {
+		return w, err
 	}
 	if err := validateGraph(&w); err != nil {
 		return w, err

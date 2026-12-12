@@ -14,10 +14,27 @@ class AccessController {
     private final JdbcTemplate db;
 
     private final ProjectAccess projects;
-    AccessController(Accounts accounts,JdbcTemplate db,ProjectAccess projects) {
+    private final ProjectSecrets secrets;
+    AccessController(Accounts accounts,JdbcTemplate db,ProjectAccess projects,ProjectSecrets secrets) {
+        this.secrets=secrets;
         this.accounts=accounts;
         this.db=db;
         this.projects=projects;
+    }
+
+    @GetMapping("/admin/secrets")
+    List<Map<String,Object>> secrets() { return secrets.list(); }
+
+    @PostMapping("/admin/secrets/{source}/{name}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void store(@PathVariable String source,@PathVariable String name,@RequestBody Map<String,String> body) {
+        secrets.put(source,name,body.get("value"));
+    }
+
+    @PostMapping("/admin/secrets/{source}/{name}/remove")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void remove(@PathVariable String source,@PathVariable String name) {
+        secrets.remove(source,name);
     }
 
     @GetMapping("/admin/projects")
