@@ -1,4 +1,4 @@
-# v0.4 API
+# v0.5 API
 
 모든 경로는 로컬 서버 기준이다. v0.1의 동기식 /api/demo 경로는 제거했다.
 
@@ -36,3 +36,21 @@ Cron은 Asia/Seoul 기준 초·분·시·일·월·요일 순이다. 예를 들�
 GET /api/workers는 name, platform, last_seen, online, active_id를 반환한다. 최근 6초 동안 통신이 없으면 오프라인이다. 실행 목록과 상세의 worker_name은 담당 워커 이름이다. 임대 토큰은 HTTP API에서 제공하지 않는다.
 
 서버의 gRPC 계약은 server/src/main/proto/worker.proto에 정의한다. Go 워커가 Poll로 실행을 요청하고 Heartbeat로 임대를 연장한 뒤 Complete로 결과를 보고한다. 세 요청에 모두 실행 시 생성한 공유 토큰이 필요하다. 개발 서버는 로컬 루프백 9797 포트에서만 gRPC를 제공한다. TLS가 없으므로 외부 네트워크에 노출하지 않는다.
+
+## 파이프라인 API
+
+| 요청 | 반환값 |
+|---|---|
+| POST /api/pipelines/validate | 검증 결과와 위상 정렬한 단계 목록. 실행 이력은 생성하지 않는다. |
+| POST /api/pipelines | 202와 신규 파이프라인 ID. 유효하지 않은 정의는 400과 오류 메시지 |
+| GET /api/pipelines | 최근 파이프라인 50건 |
+| GET /api/pipelines/{id} | YAML 원문과 단계별 전체 시도 목록. 없는 ID는 404 |
+
+POST 본문은 text/plain;charset=UTF-8 형식의 YAML이다. name은 최대 80자, steps는 1~32개의 단계로 구성한다. 단계 ID는 영문자로 시작하며 영문, 숫자, 밑줄, 하이픈을 최대 40자까지 허용한다. job은 등록된 작업명이다. needs는 선행 ID 목록이며 생략하면 즉시 실행 대상이다. 선택 항목 priority와 retries는 개별 작업과 같은 범위를 사용한다. 알 수 없는 설정, 중복 키, 순환 의존성, 없는 선행 단계는 거절한다. 실행 정의에는 비밀값을 넣지 않는다.
+
+~~~powershell
+$yaml = Get-Content examples/parallel.yaml -Raw
+$uri = 'http://127.0.0.1:8787/api/pipelines'
+$result = Invoke-RestMethod $uri -Method Post -ContentType 'text/plain;charset=UTF-8' -Body $yaml
+Invoke-RestMethod "$uri/$($result.id)"
+~~~

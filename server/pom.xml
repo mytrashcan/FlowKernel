@@ -8,9 +8,12 @@
   </parent>
   <groupId>dev.flowkernel</groupId>
   <artifactId>server</artifactId>
-  <version>0.4.0-SNAPSHOT</version>
+  <version>0.5.0-SNAPSHOT</version>
   <properties><java.version>25</java.version><grpc.version>1.86.0</grpc.version></properties>
   <dependencies>
+    <dependency>
+      <groupId>org.yaml</groupId><artifactId>snakeyaml</artifactId>
+    </dependency>
     <dependency>
       <groupId>io.grpc</groupId><artifactId>grpc-netty-shaded</artifactId><version>${grpc.version}</version>
     </dependency>

@@ -26,6 +26,7 @@ class QueueTest {
     @BeforeEach void reset() {
         assertThat(db.queryForObject("select current_schema()",String.class)).isEqualTo("flowkernel_test");
         db.update("DELETE FROM flowkernel_test.job_run");
+        db.update("DELETE FROM flowkernel_test.pipeline_run");
         db.update("DELETE FROM flowkernel_test.job_schedule");
         db.update("DELETE FROM flowkernel_test.worker_node");
     }

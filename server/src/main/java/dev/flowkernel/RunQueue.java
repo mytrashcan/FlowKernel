@@ -53,8 +53,8 @@ class RunQueue {
         db.update("""
             WITH done AS (UPDATE job_run SET status=?, finished_at=now(), exit_code=?, elapsed_ms=?, output=?
             WHERE id=? AND status='RUNNING' RETURNING *)
-            INSERT INTO job_run(job,priority,retries,attempt,retry_of,available_at,schedule_id)
-            SELECT job,priority,retries,attempt+1,id,now()+interval '2 seconds' * (1 << (attempt-1)),schedule_id
+            INSERT INTO job_run(job,priority,retries,attempt,retry_of,available_at,schedule_id,pipeline_id,step_name,needs)
+            SELECT job,priority,retries,attempt+1,id,now()+interval '2 seconds' * (1 << (attempt-1)),schedule_id,pipeline_id,step_name,needs
             FROM done WHERE status IN ('FAILED','TIMED_OUT') AND attempt<=retries
             """, result.status(), result.exitCode(), result.elapsedMs(), result.output(), id);
     }

@@ -1,0 +1,13 @@
+name: 시스템 점검
+steps:
+  prepare:
+    job: success
+  inspect:
+    job: inventory
+    needs: [prepare]
+  verify:
+    job: success
+    needs: [prepare]
+  finish:
+    job: success
+    needs: [inspect, verify]

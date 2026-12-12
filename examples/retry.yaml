@@ -1,0 +1,15 @@
+name: 실패 격리 및 재시도
+steps:
+  timeoutA:
+    job: slow
+  timeoutB:
+    job: slow
+    retries: 1
+  separate:
+    job: inventory
+  publish:
+    job: success
+    needs: [timeoutB]
+  notify:
+    job: success
+    needs: [publish]

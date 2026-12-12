@@ -9,7 +9,14 @@ import org.springframework.stereotype.Component;
 class SchedulePoller {
     private final Schedules schedules;
 
-    SchedulePoller(Schedules schedules) { this.schedules = schedules; }
+    private final Pipelines pipelines;
+    SchedulePoller(Schedules schedules, Pipelines pipelines) {
+        this.schedules = schedules;
+        this.pipelines = pipelines;
+    }
+
+    @Scheduled(fixedDelay=300)
+    void advance() { pipelines.advance(); }
 
     @Scheduled(fixedDelay=500)
     void poll() { schedules.dispatchDue(); }
