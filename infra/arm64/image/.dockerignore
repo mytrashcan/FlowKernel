@@ -1,0 +1,5 @@
+*
+!server.jar
+!worker-linux-arm64
+!source.bundle
+!Dockerfile

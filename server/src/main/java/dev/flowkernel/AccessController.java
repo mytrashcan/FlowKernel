@@ -19,7 +19,7 @@ class AccessController {
     Map<String,String> session(Authentication auth,CsrfToken csrf) {
         String role=auth==null?"":auth.getAuthorities().stream().map(a->a.getAuthority())
             .filter(a->a.startsWith("ROLE_")).findFirst().orElseThrow().substring(5);
-        return Map.of("username",auth==null?"":auth.getName(),"role",role,"csrf",csrf.getToken());
+        return Map.of("username",auth==null?"":auth.getName(),"role",role,"csrf",csrf.getToken(),"environment",System.getenv().getOrDefault("FLOWKERNEL_ENVIRONMENT","LOCAL"));
     }
 
     @GetMapping("/admin/users")

@@ -4,7 +4,7 @@ import './access.css'
 
 export const roles={ADMIN:'관리자',OPERATOR:'운영자',VIEWER:'조회자'}
 type Role=keyof typeof roles
-export interface Identity {username:string;role:Role;csrf:string}
+export interface Identity {environment:string;username:string;role:Role;csrf:string}
 let csrf=''
 async function session():Promise<Identity>{
  const res=await fetch('/api/session',{cache:'no-store'})

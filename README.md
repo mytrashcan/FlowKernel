@@ -2,7 +2,9 @@
 
 PostgreSQL에 작업 요청을 저장하고 Go 워커로 병렬 실행하는 로컬 작업 관리 시스템. Spring Boot 4.2와 Java 25를 사용한다.
 
-## v0.8 기능
+## v0.9 기능
+
+- [ARM64 배포](infra/arm64/DEPLOY.md)와 [PostgreSQL 백업·복구 검증](docs/recovery.md)
 
 - 운영 지표, Prometheus 수집과 경보 규칙, Grafana 대시보드, [워커 비교 실험](docs/benchmarks/README.md)
 - Spring Security 세션 인증, 역할별 접근 제어, 계정 관리와 감사 기록

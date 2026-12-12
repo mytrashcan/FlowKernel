@@ -80,7 +80,7 @@ function App({identity,logout}:{identity:Identity;logout:()=>void}){
  ]
  const visible=runs.filter(r=>!filter||r.status===filter)
  return <>
- <header><nav><Layers size={26}/>FlowKernel<span className="env">LOCAL</span><small className={connected?'online':''}>{connected===null?'연결 중':connected?'● 연결됨':'연결 끊김'}</small><span className="identity">{identity.username} · {roles[identity.role]}</span><button onClick={logout}>로그아웃</button></nav></header>
+ <header><nav><Layers size={26}/>FlowKernel<span className="env">{identity.environment}</span><small className={connected?'online':''}>{connected===null?'연결 중':connected?'● 연결됨':'연결 끊김'}</small><span className="identity">{identity.username} · {roles[identity.role]}</span><button onClick={logout}>로그아웃</button></nav></header>
  <main>
  <div className="line hero"><div><h1>작업 관리</h1><small>최근 실행 100건 기준 · 서울 시간</small></div>
  <button className="primary" disabled={!writable} onClick={()=>open(null)}><Plus/>작업 등록</button></div>

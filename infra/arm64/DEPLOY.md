@@ -1,0 +1,50 @@
+# FlowKernel 0.9.0 · Linux ARM64
+
+OCI Ampere A1 2 OCPU, RAM 12GB 기준이다. Linux ARM64에 Docker Engine, Compose v2(권장 2.39 이상), OpenSSL, curl, GNU coreutils와 tar가 필요하다. 첫 빌드에서 Docker Hub 이미지와 Go 모듈을 내려받는다. 패키지에는 서버와 웹 콘솔, ARM64 워커, 자체 CI용 main 브랜치 Git 번들, 모니터링 설정이 들어 있다. 번들의 커밋은 REVISION에 기록된다.
+
+## 처음 실행하기
+
+배포 파일과 체크섬을 같은 디렉터리에 두고 실행한다. 기존에 flowkernel이라는 Compose 프로젝트가 없는 호스트에서 시작한다.
+
+```sh
+sha256sum -c FlowKernel-0.9.0-linux-arm64.tar.gz.sha256
+tar -xzf FlowKernel-0.9.0-linux-arm64.tar.gz
+cd flowkernel-0.9.0
+sh start.sh
+```
+
+처음 실행할 때 .env와 private/에 무작위 비밀번호와 토큰을 만든다. 콘솔과 Grafana의 초기 사용자 이름은 둘 다 admin이다. 신뢰할 수 있는 터미널에서 .env의 CONSOLE_PASSWORD와 GRAFANA_PASSWORD를 각각 확인한다. 이 파일을 공유하거나 Git에 올리지 않는다. DB의 앱 계정은 슈퍼유저 권한이 없다.
+
+호스트의 루프백에만 포트를 연다. OCI 방화벽에 앱 포트를 추가할 필요가 없다. PC에서 아래 명령의 user@host를 SSH 접속 대상으로 바꾼다.
+
+```sh
+ssh -N -L 18787:127.0.0.1:8787 -L 13000:127.0.0.1:3000 user@host
+```
+
+[콘솔](http://127.0.0.1:18787)에서 워커 두 개의 연결과 빌드 성공을 확인한다. [Grafana](http://127.0.0.1:13000/d/flowkernel-ops)에서 수집 상태를 확인한다. 문제 발생 시 `docker compose ps`와 `docker compose logs --tail 80 app db`를 확인한다. CI는 내장 저장소의 신뢰된 Go 코드만 대상으로 한다. 임의의 외부 PR을 실행하는 격리 환경은 제공하지 않는다.
+
+## 백업과 재시작
+
+실행 중인 작업이 없는 시간에 `sh backup.sh`를 실행한다. 앱이 잠시 중단되고 종료 시 다시 시작된다. backups/UTC시각/ 아래 DB 덤프, 빌드 디렉터리와 체크섬을 만든다. .tmp로 끝나는 디렉터리는 미완성이다. 백업에는 계정 해시와 로그가 있으므로 접근을 제한하고 암호화해 별도 보관한다. Prometheus 시계열과 Grafana에서 수동으로 바꾼 설정은 포함되지 않는다.
+
+중지는 `docker compose down`, 재시작은 `sh start.sh`를 사용한다. down에 -v를 붙이면 영속 데이터가 삭제된다. 업그레이드할 때는 백업 후 .env와 private/를 새 디렉터리로 안전하게 옮기고 동일한 프로젝트 이름과 볼륨을 유지한다. 이미 초기화된 DB의 암호는 .env를 수정해도 변경되지 않는다.
+
+## 빈 호스트로 복원하기
+
+같은 버전 패키지와 신뢰된 백업만 사용한다. 원본 서버는 중지해 예약 실행이 중복되지 않도록 한다. 새 호스트에서 압축을 풀고 flowkernel-0.9.0 디렉터리로 이동한다. 아래 경로를 실제 백업 디렉터리로 바꾼다. 기존 볼륨이 있는 환경에서는 실행하지 않는다.
+
+```sh
+set -eu
+backup=/absolute/path/to/backup
+(cd "$backup" && sha256sum -c SHA256SUMS)
+sha256sum -c SHA256SUMS
+sh init.sh
+docker compose build app
+docker compose up -d --wait db
+test "$(docker compose exec -T db psql -U flowkernel -d flowkernel -Atc "SELECT count(*) FROM pg_namespace WHERE nspname='flowkernel'")" = 0
+docker compose run --rm --no-deps -T --entrypoint sh app -ec 'cd /var/lib/flowkernel && test -z "$(ls -A builds)" && tar -xzf -' < "$backup/builds.tar.gz"
+docker compose exec -T db pg_restore --single-transaction --exit-on-error --no-owner --no-acl -U flowkernel -d flowkernel < "$backup/database.dump"
+sh start.sh
+```
+
+복원된 콘솔에는 백업 시점의 계정과 비밀번호로 로그인한다. 관리자 계정, 최근 이력, 빌드 파일의 SHA-256을 확인한다. Grafana는 새로 초기화된다.
