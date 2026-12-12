@@ -1,4 +1,4 @@
-# v0.6 API
+# v0.7 API
 
 모든 경로는 로컬 서버 기준이다. v0.1의 동기식 /api/demo 경로는 제거했다.
 
@@ -49,10 +49,16 @@ GET /api/workers는 name, platform, last_seen, online, active_id를 반환한다
 POST 본문은 text/plain;charset=UTF-8 형식의 YAML이다. name은 최대 80자, steps는 1~32개의 단계로 구성한다. 단계 ID는 영문자로 시작하며 영문, 숫자, 밑줄, 하이픈을 최대 40자까지 허용한다. job은 등록된 작업명이다. needs는 선행 ID 목록이며 생략하면 즉시 실행 대상이다. 선택 항목 priority와 retries는 개별 작업과 같은 범위를 사용한다. 알 수 없는 설정, 중복 키, 순환 의존성, 없는 선행 단계는 거절한다. 실행 정의에는 비밀값을 넣지 않는다.
 
 ~~~powershell
+$base = 'http://127.0.0.1:8787/api'
+$session = Invoke-RestMethod "$base/session" -SessionVariable web
+$login = @{username='admin'; password=(Get-Content .data/admin-password.txt -Raw).Trim()}
+Invoke-RestMethod "$base/login" -WebSession $web -Method Post -Body $login -Headers @{'X-CSRF-TOKEN'=$session.csrf}
+$session = Invoke-RestMethod "$base/session" -WebSession $web
+$headers = @{'X-CSRF-TOKEN'=$session.csrf}
 $yaml = Get-Content examples/parallel.yaml -Raw
 $uri = 'http://127.0.0.1:8787/api/pipelines'
-$result = Invoke-RestMethod $uri -Method Post -ContentType 'text/plain;charset=UTF-8' -Body $yaml
-Invoke-RestMethod "$uri/$($result.id)"
+$result = Invoke-RestMethod $uri -WebSession $web -Headers $headers -Method Post -ContentType 'text/plain;charset=UTF-8' -Body $yaml
+Invoke-RestMethod "$uri/$($result.id)" -WebSession $web
 ~~~
 
 ## 워커 빌드
@@ -67,3 +73,16 @@ Invoke-RestMethod "$uri/$($result.id)"
 | POST /api/builds/github | GitHub push 서명과 저장소, 브랜치, 커밋을 검증하고 전달 ID별로 한 번 등록 |
 
 GitHub 수신은 기본적으로 꺼져 있다. FLOWKERNEL_GITHUB_REPO에 owner/repository, FLOWKERNEL_WEBHOOK_SECRET에 32자 이상의 비밀값을 설정하면 서명 검증을 활성화한다. 외부 저장소를 자동으로 가져오지 않는다. 해당 커밋이 로컬 main과 일치해야 하며 서버는 루프백에서만 수신한다.
+
+## 세션과 운영 계정
+
+GET /api/session에서 username, role, csrf를 읽는다. 로그인 전에도 쿠키를 유지하며 POST /api/login에 username과 password를 폼으로 보내고 X-CSRF-TOKEN 헤더에 csrf를 넣는다. 로그인 후 GET /api/session에서 새 토큰을 받고 이후 변경 요청에 사용한다. POST /api/logout은 세션을 종료한다. GitHub 수신 경로는 별도 HMAC 인증을 적용한다.
+
+| 요청 | 동작 |
+|---|---|
+| GET /api/admin/users | 비밀번호를 제외한 계정 목록 |
+| POST /api/admin/users | username, password, role을 입력해 계정 생성 |
+| POST /api/admin/users/{username} | role 및 enabled를 함께 지정해 수정 |
+| GET /api/admin/audit | 최근 100건. actor 쿼리로 계정 필터링 가능 |
+
+계정명은 영문 소문자로 시작하는 3~32자이며 영문 소문자, 숫자, 밑줄과 하이픈만 허용한다. anonymous와 github는 감사 로그용 예약어다. 비밀번호는 12자 이상이고 UTF-8 기준 최대 72바이트다.

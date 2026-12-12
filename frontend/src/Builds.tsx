@@ -1,3 +1,4 @@
+import {apiFetch} from './access'
 import {useEffect,useState} from 'react'
 import {Download,GitCommitHorizontal,Play,Terminal} from 'lucide-react'
 import './builds.css'
@@ -9,12 +10,12 @@ interface Build {
 }
 
 async function get<T>(path:string):Promise<T>{
- const response=await fetch('/api/builds'+path,{cache:'no-store'})
+ const response=await apiFetch('/api/builds'+path,{cache:'no-store'})
  if(!response.ok)throw new Error('빌드 정보를 가져오지 못했습니다.')
  return response.json()
 }
 
-export function Builds({labels}:{labels:Record<string,string>}){
+export function Builds({labels,writable}:{labels:Record<string,string>;writable:boolean}){
  const [revision,setRevision]=useState('')
  const [items,setItems]=useState<Build[]>([])
  const [selected,select]=useState<number>()
@@ -59,7 +60,7 @@ export function Builds({labels}:{labels:Record<string,string>}){
  async function submit(){
   setBusy(true);setError('')
   try{
-   const res=await fetch('/api/builds',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision})})
+   const res=await apiFetch('/api/builds',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision})})
    if(res.status===409){
     setRevision((await get<{revision:string}>('/source')).revision)
     throw Error('main이 변경됐습니다. 새 커밋을 확인하고 다시 실행하세요.')
@@ -75,7 +76,7 @@ export function Builds({labels}:{labels:Record<string,string>}){
   <div className="line">
    <div><h2>Go 워커 빌드</h2><small>로컬 Git · main · Linux ARM64</small></div>
    <code title={revision}><GitCommitHorizontal size={17}/>{revision.slice(0,10)}</code>
-   <button className="primary" onClick={submit} disabled={!revision||busy}><Play/>테스트 및 빌드</button>
+   <button className="primary" onClick={submit} disabled={!writable||!revision||busy}><Play/>테스트 및 빌드</button>
   </div>
   {error&&<p role="alert">{error}</p>}
   {!active?<div className="empty">빌드를 시작하면 테스트 로그와 결과물이 여기에 표시됩니다.</div>:

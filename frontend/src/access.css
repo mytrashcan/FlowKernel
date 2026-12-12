@@ -1,0 +1,11 @@
+.accessPage{min-height:100vh;display:grid;place-items:center;padding:22px;background:radial-gradient(circle at 50% 30%,#203e65,#0c1c33 72%)}
+.accessPage article{width:min(100%,410px);display:block;padding:36px 32px;border:none;box-shadow:0 25px 90px #07162e77}
+.accessPage h1{display:flex;align-items:center;color:#193251;gap:10px;margin-bottom:32px;font-size:24px}.accessPage h1 svg{color:#0c9877}
+.accessPage input,.admin input{font:inherit;cursor:text;min-width:0;width:100%}.accessPage .primary{margin-top:7px}
+nav button{background:#203953;border-color:#44617b;color:white;padding:6px 9px;font-size:13px}nav button:hover{background:#31547b}
+nav .identity{font-size:13px;font-weight:400;letter-spacing:0;color:#d0def3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.admin{padding:24px}.admin form{grid-template-columns:1fr 1fr 140px auto;align-items:end;margin:18px 0 12px}.admin label{min-width:0}
+.admin .line{margin-top:35px;flex-wrap:wrap}.admin .line select{margin-left:auto}.admin table{margin-top:20px}
+.admin td{padding:10px 14px}.admin td select{padding:6px}
+@media(max-width:850px){.admin form{grid-template-columns:1fr 1fr}.admin{padding:12px}nav .env{display:none}nav{gap:7px}nav .identity{max-width:115px}nav small{font-size:0}nav small:before{content:'●';font-size:12px}.tabs{flex-wrap:wrap}}
+@media(max-width:450px){.admin form{grid-template-columns:1fr}nav .identity{max-width:70px}nav{font-size:18px}}

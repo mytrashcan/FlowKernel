@@ -21,11 +21,21 @@ try {
     if ($LASTEXITCODE) { throw 'Server verification failed' }
     if ($Run) {
         $jar = "$tools/flowkernel.jar"
-        Copy-Item "$root/server/target/server-0.6.0-SNAPSHOT.jar" $jar -Force
+        Copy-Item "$root/server/target/server-0.7.0-SNAPSHOT.jar" $jar -Force
         Copy-Item $env:FLOWKERNEL_WORKER "$tools/active-worker.exe" -Force
         $env:FLOWKERNEL_WORKER = "$tools/active-worker.exe"
         $env:FLOWKERNEL_TOKEN = [guid]::NewGuid().ToString('N')
-        java -jar $jar --flowkernel.local-workers=true
+        $bootstrap = Join-Path $root '.data/admin-password.txt'
+        if (!(Test-Path -LiteralPath $bootstrap)) {
+            [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24)) | Set-Content -LiteralPath $bootstrap -Encoding ascii
+        }
+        $env:FLOWKERNEL_ADMIN_PASSWORD = (Get-Content -LiteralPath $bootstrap -Raw).Trim()
+        try {
+            java -jar $jar --flowkernel.local-workers=true
+        } finally {
+            Remove-Item Env:FLOWKERNEL_ADMIN_PASSWORD -ErrorAction SilentlyContinue
+            Remove-Item Env:FLOWKERNEL_TOKEN -ErrorAction SilentlyContinue
+        }
         if ($LASTEXITCODE) { throw 'Server exited with an error' }
     }
 } finally { Pop-Location }

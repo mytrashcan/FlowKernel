@@ -1,3 +1,4 @@
+import {apiFetch} from './access'
 import {useEffect,useState} from 'react'
 import {CheckCheck, FileCode2, Play, Split, RotateCcw} from 'lucide-react'
 import './pipelines.css'
@@ -23,7 +24,7 @@ type Result = Summary & {definition:string;steps:Attempt[]}
 type Props = {labels:Record<string,string>}
 
 async function api<T>(path:string, body?:string):Promise<T> {
-  const res=await fetch('/api/pipelines'+path, body===undefined ? {} : {
+  const res=await apiFetch('/api/pipelines'+path, body===undefined ? {} : {
     method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body
   })
   if(!res.ok) {
@@ -65,7 +66,7 @@ function Graph({steps,labels}:Props & {steps:Step[]}) {
   </div></div>
 }
 
-export function Pipelines({labels}:Props) {
+export function Pipelines({labels,writable}:Props & {writable:boolean}) {
   const [source,setSource]=useState(sample)
   const [history,setHistory]=useState<Summary[]>([])
   const [selected,select]=useState<number|null>(null)
@@ -123,7 +124,7 @@ export function Pipelines({labels}:Props) {
         <div className="line">
           <button disabled={busy} onClick={()=>edit(sample)}><RotateCcw/>예제</button>
           <button disabled={busy||!source.trim()} onClick={()=>submit(true)}><CheckCheck/>검증</button>
-          <button className="primary" disabled={busy||!source.trim()} onClick={()=>submit(false)}><Play/>실행</button>
+          <button className="primary" disabled={!writable||busy||!source.trim()} onClick={()=>submit(false)}><Play/>실행</button>
         </div>
       </div>
       <div className="guide">
