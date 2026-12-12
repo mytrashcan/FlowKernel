@@ -13,6 +13,7 @@ const priorities=['낮음','보통','높음']
 interface Worker {name:string;platform:string;online:boolean;last_seen:string;active_id:number|null}
 interface Job {id:number;job:string;priority:number;retries:number}
 interface Run extends Job {
+ project_writable:boolean
  pipeline_id:number|null;step_name:string|null;status:string;attempt:number;retry_of:number|null;schedule_id:number|null;output:string
  started_at:string|null;finished_at:string|null;available_at:string;created_at:string
  worker_name:string|null;elapsed_ms:number|null;exit_code:number|null
@@ -125,7 +126,7 @@ function App({identity,logout}:{identity:Identity;logout:()=>void}){
  {selected?detail?<><h3>{jobs[detail.job]} {badge(detail)}</h3>
  <dl>{Object.entries({'담당 워커':detail.worker_name??'—','등록':date(detail.created_at),'실행 가능':date(detail.available_at),'시작':date(detail.started_at),'종료':date(detail.finished_at),'종료 코드':detail.exit_code??'—','소요 시간':duration(detail)}).map(([k,v])=><div className="line" key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
  <pre>{detail.output||'출력 없음'}</pre>
- {detail.status==='QUEUED'?<button disabled={!writable||busy} onClick={()=>send('runs/'+selected+'/cancel',()=>dialog.current?.close())}>대기 취소</button>:!detail.pipeline_id&&detail.job!=='worker-ci'&&detail.status!=='RUNNING'&&<button disabled={!writable||busy} onClick={()=>send('runs?job='+detail.job+'&priority='+detail.priority+'&retries='+detail.retries,()=>{setFilter('');dialog.current?.close()})}><RefreshCw/>같은 설정으로 실행</button>}</>:<p>최근 100건에서 벗어난 실행입니다.</p>:
+ {detail.status==='QUEUED'?<button disabled={!writable||!detail.project_writable||busy} onClick={()=>send('runs/'+selected+'/cancel',()=>dialog.current?.close())}>대기 취소</button>:!detail.pipeline_id&&detail.job!=='worker-ci'&&detail.status!=='RUNNING'&&<button disabled={!writable||busy} onClick={()=>send('runs?job='+detail.job+'&priority='+detail.priority+'&retries='+detail.retries,()=>{setFilter('');dialog.current?.close()})}><RefreshCw/>같은 설정으로 실행</button>}</>:<p>최근 100건에서 벗어난 실행입니다.</p>:
  <form onSubmit={register}>
  <label>작업<select name="job">{Object.entries(jobs).filter(([k])=>k!=='worker-ci').map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
  <label>실행 방식<select value={recurring?'schedule':'now'} onChange={e=>repeat(e.target.value==='schedule')}><option value="now">즉시 등록</option><option value="schedule">반복 예약</option></select></label>

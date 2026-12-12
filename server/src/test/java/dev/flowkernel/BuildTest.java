@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.*;
 })
 class BuildTest {
     @Autowired Builds builds;
+    @Autowired ProjectAccess projects;
     @Autowired RunQueue queue;
     @Autowired Pipelines pipelines;
     @Autowired JdbcTemplate db;
@@ -39,7 +40,7 @@ class BuildTest {
 
     @Test void signedPushIsIdempotent() throws Exception {
         String key=UUID.randomUUID().toString();
-        var controller=new BuildController(builds,key,"example/flowkernel");
+        var controller=new BuildController(builds,projects,key,"example/flowkernel");
         UUID delivery=UUID.randomUUID();
         byte[] data=("""
             {"repository":{"full_name":"example/flowkernel"},"ref":"refs/heads/main","after":"%s"}
@@ -159,9 +160,10 @@ class BuildTest {
     @Test void stepSnapshotsRecoverAfterWorkerLoss() throws Exception {
         long id = builds.submit(builds.head(),null);
         var storage = new Builds(db,".",temp.toString(),"");
-        var api = new BuildController(storage,"","");
-        assertThat(api.steps(id)).isEmpty();
-        assertThatThrownBy(()->api.steps(-1)).isInstanceOf(ResponseStatusException.class);
+        var api = new BuildController(storage,projects,"","");
+        var admin=new org.springframework.security.authentication.TestingAuthenticationToken("admin","","ROLE_ADMIN");
+        assertThat(api.steps(admin,id)).isEmpty();
+        assertThatThrownBy(()->api.steps(admin,-1)).isInstanceOf(ResponseStatusException.class);
         var job = pool.poll(dev.flowkernel.rpc.Node.newBuilder().setName("snapshot-test").build());
         assertThat(job.getLease().getId()).isEqualTo(id);
         Files.writeString(Files.createDirectories(temp.resolve(""+id)).resolve("steps.json"),"""
@@ -171,10 +173,10 @@ class BuildTest {
               {"id":"pack","name":"Pack","needs":["test"],"status":"WAITING","elapsedMs":0}
             ]
             """);
-        assertThat(api.steps(id)).extracting(BuildController.Step::status)
+        assertThat(api.steps(admin,id)).extracting(BuildController.Step::status)
             .containsExactly("SUCCEEDED","RUNNING","WAITING");
         db.update("UPDATE job_run SET status='INTERRUPTED' WHERE id=?",id);
-        var snapshot = api.steps(id);
+        var snapshot = api.steps(admin,id);
         assertThat(snapshot).extracting(BuildController.Step::status)
             .containsExactly("SUCCEEDED","INTERRUPTED","SKIPPED");
         assertThat(snapshot.getFirst().elapsedMs()).isEqualTo(24);

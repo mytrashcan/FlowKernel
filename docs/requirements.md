@@ -85,9 +85,13 @@ GET /api/session에서 username, role, csrf를 읽는다. 로그인 전에도 �
 | GET /api/admin/users | 비밀번호를 제외한 계정 목록 |
 | POST /api/admin/users | username, password, role을 입력해 계정 생성 |
 | POST /api/admin/users/{username} | role 및 enabled를 함께 지정해 수정 |
+| GET /api/admin/projects | 프로젝트별 username, source, role 목록 |
+| POST /api/admin/projects/{source}/{username} | role에 VIEWER, OPERATOR 또는 NONE을 지정해 부여 또는 회수 |
 | GET /api/admin/audit | 최근 100건. actor 쿼리로 계정 필터링 가능 |
 
 계정명은 영문 소문자로 시작하는 3~32자이며 영문 소문자, 숫자, 밑줄과 하이픈만 허용한다. anonymous와 github는 감사 로그용 예약어다. 비밀번호는 12자 이상이고 UTF-8 기준 최대 72바이트다.
+
+계정의 전역 역할이 ADMIN이면 모든 저장소에 접근할 수 있다. 기존 계정을 포함해 그 외 사용자는 내장 저장소도 프로젝트 권한이 있어야 한다. 권한이 없는 저장소와 실행은 목록에서 숨기며 직접 조회하면 404를 반환한다. 조회 전용 사용자의 실행 및 취소 요청은 403으로 거절한다. 계정 역할이 VIEWER인 사용자에게 프로젝트 OPERATOR를 부여하면 409를 반환한다. 권한 변경 후 다시 로그인한다.
 
 ## 운영 지표
 

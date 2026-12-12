@@ -25,6 +25,15 @@ class RunQueue {
         return db.queryForList("SELECT * FROM run_history ORDER BY id DESC LIMIT 100");
     }
 
+    List<Map<String,Object>> recent(ProjectAccess.Scope scope) {
+        return db.queryForList("""
+            SELECT h.*, (h.job<>'worker-ci' OR ? OR b.source_id=ANY(?::text[])) AS project_writable
+            FROM run_history h LEFT JOIN ci_build b ON h.id=b.run_id
+            WHERE h.job<>'worker-ci' OR ? OR b.source_id=ANY(?::text[])
+            ORDER BY h.id DESC LIMIT 100
+            """,scope.admin(),scope.operators(),scope.admin(),scope.sources());
+    }
+
     Optional<Map<String,Object>> find(long id) {
         return db.queryForList("SELECT * FROM run_history WHERE id=?", id).stream().findFirst();
     }

@@ -13,7 +13,24 @@ class AccessController {
     private final Accounts accounts;
     private final JdbcTemplate db;
 
-    AccessController(Accounts accounts,JdbcTemplate db) { this.accounts=accounts; this.db=db; }
+    private final ProjectAccess projects;
+    AccessController(Accounts accounts,JdbcTemplate db,ProjectAccess projects) {
+        this.accounts=accounts;
+        this.db=db;
+        this.projects=projects;
+    }
+
+    @GetMapping("/admin/projects")
+    List<ProjectAccess.Grant> grants() { return projects.list(); }
+
+    @PostMapping("/admin/projects/{source}/{username}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void grant(@PathVariable String source,@PathVariable String username,@RequestBody Map<String,String> input,
+               jakarta.servlet.http.HttpServletRequest request) {
+        var grant=new ProjectAccess.Grant(username,source,input.get("role"));
+        projects.change(grant);
+        request.setAttribute("audit.target",grant.role());
+    }
 
     @GetMapping("/session")
     Map<String,String> session(Authentication auth,CsrfToken csrf) {

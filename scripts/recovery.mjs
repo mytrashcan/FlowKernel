@@ -26,7 +26,9 @@ async function digest(file){
  return hash.digest('hex')
 }
 function fingerprint(db){
- return Object.fromEntries(tables.map(name=>{
+ const names=[...tables]
+ if(sql(db,"SELECT to_regclass('flowkernel.project_grant') IS NOT NULL")==='t')names.push('project_grant')
+ return Object.fromEntries(names.map(name=>{
   // Worker heartbeats continue while taking an online backup.
   const col=name==='worker_node'?"to_jsonb(t)-'last_seen'":'to_jsonb(t)'
   const rows=sql(db,`SELECT md5((${col})::text) FROM flowkernel.${name} t ORDER BY 1`)
@@ -78,7 +80,7 @@ async function backup(){
 }
 async function smoke(db,temp,restored,binary){
  const child=spawn(join(root,'.tools/jdk/bin/java.exe'),[
-  '-jar',join(root,'server/target/server-0.12.0-SNAPSHOT.jar'),'--server.port=0',
+  '-jar',join(root,'server/target/server-0.13.0-SNAPSHOT.jar'),'--server.port=0',
   '--server.address=127.0.0.1','--flowkernel.dispatch=false','--flowkernel.local-workers=false',
   '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/'+db
  ],{cwd:root,windowsHide:true,stdio:['ignore','pipe','ignore'],env:{...env,
@@ -158,7 +160,7 @@ async function drill(key){
   await smoke(db,temp,restored,binaries.at(-1))
   const next=sql(db,`INSERT INTO flowkernel.job_run(job) VALUES ('inventory') RETURNING id`)
   assert(Number(next)>0)
-  console.log('Restore verified',JSON.stringify({tables:Object.fromEntries(tables.map(k=>[k,restored[k].count])),
+  console.log('Restore verified',JSON.stringify({tables:Object.fromEntries(Object.keys(restored).map(k=>[k,restored[k].count])),
    binaries:binaries.length,checksums:paths.length,identityInsert:true}))
  }finally{
   if(created)source('DROP DATABASE '+db)

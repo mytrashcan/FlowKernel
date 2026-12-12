@@ -139,7 +139,7 @@ try {
   FLOWKERNEL_TOKEN:randomBytes(32).toString('hex'),FLOWKERNEL_WORKER:join(tools,windows?'worker.exe':'worker'),
   GOCACHE:join(tools,'go-cache'),GOPATH:join(tools,'gopath'),PATH:windows?join(tools,'go/bin')+';'+process.env.PATH:process.env.PATH}
  delete env.FLOWKERNEL_WEBHOOK_SECRET
- child=spawn(windows?join(tools,'jdk/bin/java.exe'):'java',['-jar',join(root,'server/target/server-0.12.0-SNAPSHOT.jar'),
+ child=spawn(windows?join(tools,'jdk/bin/java.exe'):'java',['-jar',join(root,'server/target/server-0.13.0-SNAPSHOT.jar'),
   '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/'+db,'--server.address=127.0.0.1','--server.port=0',
   '--flowkernel.grpc-port=0','--flowkernel.local-workers=true'],{cwd:root,env,windowsHide:true,stdio:['ignore','pipe','pipe']})
  exited=new Promise(resolve=>child.once('exit',resolve))
@@ -181,6 +181,29 @@ try {
  assert.deepEqual(await json('builds'),[])
  const results=await Promise.all(sources.map(build))
  assert.notEqual(results[0],results[1])
+ const [allowed]=await json('builds?source=reports')
+ const [restricted]=await json('builds?source=ledger')
+ const passwordForReader=randomBytes(24).toString('hex')
+ await request('admin/users',201,{username:'reviewer',role:'OPERATOR',password:passwordForReader})
+ await request('admin/projects/reports/reviewer',204,{role:'VIEWER'})
+ const adminCookie=cookie,adminToken=csrf
+ cookie=''
+ csrf=(await json('session')).csrf
+ await request('login',204,new URLSearchParams({username:'reviewer',password:passwordForReader}))
+ csrf=(await json('session')).csrf
+ assert.deepEqual((await json('builds/sources')).map(s=>[s.id,s.writable]),[['reports',false]])
+ assert.deepEqual((await json('builds')).map(b=>b.run_id),[allowed.run_id])
+ assert.deepEqual((await json('runs')).map(r=>r.id),[allowed.run_id])
+ const file=await request('builds/'+allowed.run_id+'/artifact')
+ assert.equal(createHash('sha256').update(Buffer.from(await file.arrayBuffer())).digest('hex'),allowed.sha256)
+ await request('builds',403,{source:'reports',revision:allowed.revision})
+ for(const suffix of ['artifact','events','steps'])await request('builds/'+restricted.run_id+'/'+suffix,404)
+ await request('runs/'+restricted.run_id,404)
+ await request('builds/source?source=ledger',404)
+ await request('builds',404,{source:'ledger',revision:restricted.revision})
+ cookie=adminCookie
+ csrf=adminToken
+ console.log('Verified project grants across history, logs, steps, checkout and verified downloads.')
  for(const source of workflows)await build(source)
  assert.deepEqual(await json('builds?source=flowkernel'),[])
  console.log('Verified independent builds, stale and unknown source rejection, and filtered history.')

@@ -20,12 +20,18 @@ class WorkerPool {
     }
 
     List<Map<String,Object>> nodes() {
+        return nodes(new ProjectAccess.Scope(true,Set.of(),Set.of()));
+    }
+
+    List<Map<String,Object>> nodes(ProjectAccess.Scope scope) {
         return db.queryForList("""
-            SELECT w.name,w.platform,w.last_seen,r.id AS active_id,
+            SELECT w.name,w.platform,w.last_seen,
+                   CASE WHEN r.job<>'worker-ci' OR ? OR b.source_id=ANY(?::text[]) THEN r.id END AS active_id,
                    w.last_seen > now()-interval '6 seconds' AS online
             FROM worker_node w LEFT JOIN job_run r ON w.name=r.worker_name AND r.status='RUNNING'
+            LEFT JOIN ci_build b ON b.run_id=r.id
             ORDER BY w.name
-            """);
+            """,scope.admin(),scope.sources());
     }
 
     @Transactional

@@ -1,6 +1,7 @@
 package dev.flowkernel;
 
 import java.io.*;
+import org.springframework.security.core.Authentication;
 import jakarta.servlet.http.HttpServletResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -23,27 +24,39 @@ class BuildController {
     private final String secret;
     private final String repository;
 
-    BuildController(Builds builds,@Value("${FLOWKERNEL_WEBHOOK_SECRET:}") String secret,
+    private final ProjectAccess projects;
+
+    BuildController(Builds builds,ProjectAccess projects,@Value("${FLOWKERNEL_WEBHOOK_SECRET:}") String secret,
                     @Value("${FLOWKERNEL_GITHUB_REPO:}") String repository) {
         this.builds=builds;
+        this.projects=projects;
         this.secret=secret;
         this.repository=repository;
     }
 
-    @GetMapping List<Map<String,Object>> recent(@RequestParam(required=false) String source) {
-        return builds.recent(source);
+    @GetMapping List<Map<String,Object>> recent(Authentication auth,@RequestParam(required=false) String source) {
+        var scope=projects.scope(auth);
+        if (source!=null) scope.require(source,false);
+        return builds.recent(source,scope);
     }
 
-    @GetMapping("/sources") List<GitSources.Source> sources() { return builds.sources().list(); }
+    @GetMapping("/sources") List<Map<String,Object>> sources(Authentication auth) {
+        var scope=projects.scope(auth);
+        return builds.sources().list().stream().filter(s->scope.reads(s.id()))
+            .map(s->Map.<String,Object>of("id",s.id(),"branch",s.branch(),"module",s.module(),
+                "image",s.image(),"writable",scope.writes(s.id()))).toList();
+    }
 
-    @GetMapping("/source") Map<String,String> source(@RequestParam(defaultValue=GitSources.LOCAL) String source) {
+    @GetMapping("/source") Map<String,String> source(Authentication auth,@RequestParam(defaultValue=GitSources.LOCAL) String source) {
+        projects.scope(auth).require(source,false);
         var info = builds.sources().source(source);
         return Map.of("source",source,"ref",info.branch(),"module",info.module(),"image",info.image(),"revision",builds.sources().head(source));
     }
 
     @PostMapping(consumes=MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
-    Map<String,Long> submit(@RequestBody Map<String,String> body) {
+    Map<String,Long> submit(Authentication auth,@RequestBody Map<String,String> body) {
+        projects.scope(auth).require(body.getOrDefault("source",GitSources.LOCAL),true);
         return Map.of("id",builds.submitSource(body.getOrDefault("source",GitSources.LOCAL),body.get("revision"),null));
     }
 
@@ -70,7 +83,8 @@ class BuildController {
     record Step(String id, String name, List<String> needs, String status, long elapsedMs) {}
 
     @GetMapping("/{id}/steps")
-    List<Step> steps(@PathVariable long id) throws IOException {
+    List<Step> steps(Authentication auth,@PathVariable long id) throws IOException {
+        projects.requireRun(auth,id,false);
         String runStatus = builds.status(id);
         Path path = builds.logs(id).resolveSibling("steps.json");
         if (!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)) return List.of();
@@ -108,7 +122,8 @@ class BuildController {
     }
 
     @GetMapping(value="/{id}/events",produces=MediaType.TEXT_EVENT_STREAM_VALUE)
-    SseEmitter stream(@PathVariable long id,@RequestHeader(value="Last-Event-ID",defaultValue="0") int offset) {
+    SseEmitter stream(Authentication auth,@PathVariable long id,@RequestHeader(value="Last-Event-ID",defaultValue="0") int offset) {
+        projects.requireRun(auth,id,false);
         if (offset<0 || offset>530000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         var poll=polls.compute(id,(key,current)->{
             if (current==null) current=new StatusPoll();
@@ -120,7 +135,7 @@ class BuildController {
             var emitter=new SseEmitter(210000L);
             var thread=Thread.ofVirtual().unstarted(()->{
                 try {
-                    tail(id,offset,poll,emitter);
+                    tail(auth,id,offset,poll,emitter);
                     emitter.complete();
                 } catch (InterruptedException ignored) {
                     Thread.currentThread().interrupt();
@@ -145,12 +160,13 @@ class BuildController {
         polls.computeIfPresent(id,(key,poll)->--poll.readers==0 ? null : poll);
     }
 
-    private void tail(long id,int cursor,StatusPoll poll,SseEmitter emitter) throws IOException,InterruptedException {
+    private void tail(Authentication auth,long id,int cursor,StatusPoll poll,SseEmitter emitter) throws IOException,InterruptedException {
         Path path=builds.logs(id);
         byte[] chunk=new byte[8192];
         RandomAccessFile file=null;
         try {
             for (int i=0;i<800;i++) {
+                if (i%4==0 && !projects.valid(auth)) return;
                 String status=poll.read(builds,id);
                 if (file==null && Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)) {
                     file=new RandomAccessFile(path.toFile(),"r");
@@ -175,7 +191,8 @@ class BuildController {
     }
 
     @GetMapping("/{id}/artifact")
-    void download(@PathVariable long id,HttpServletResponse response) throws IOException,NoSuchAlgorithmException {
+    void download(Authentication auth,@PathVariable long id,HttpServletResponse response) throws IOException,NoSuchAlgorithmException {
+        projects.requireRun(auth,id,false);
         builds.artifact(id,(input,size)->{
             response.setContentType(MediaType.APPLICATION_OCTET_STREAM_VALUE);
             response.setHeader(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename="+builds.filename(id));

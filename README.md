@@ -107,7 +107,7 @@ Choose **java-demo** in the Builds tab, review the displayed commit and start a 
 - **Dependencies** — Containers run offline. Prepare dependencies in the image, vendor them in the repository or use a project that needs only the standard library. The examples require no package downloads during a build.
 - **Limits** — One CPU, 1.5 GiB RAM, 128 processes, 1 GiB temporary workspace, 180 seconds per job. Workflows support 1–24 steps and one optional, nonempty file up to 64 MiB. A directory can be archived by a build step. Source snapshots are limited to 32 MiB and exclude submodule checkout and symlinks.
 - **Compatibility** — Entries without an image retain the v0.10 trusted host Go builder. A project with a workflow file requires an approved image. A Docker failure never retries the commands on the host.
-- **Access** — Set `FLOWKERNEL_SOURCES` to use a different configuration file. All authenticated users can read all projects’ logs and artifacts. Only operators and admins can submit builds. The optional signed GitHub webhook still targets the built-in source.
+- **Access** — Set `FLOWKERNEL_SOURCES` to use a different configuration file. Admins grant access per source. Other accounts start with no project access, including the built-in project. The optional signed GitHub webhook still targets the built-in source.
 
 For a local integration check, run `./scripts/pg-tools.ps1` and `node scripts/verify-sources.mjs` after building. To include the Docker examples, preload `gcc:14-bookworm`, `eclipse-temurin:21-jdk-jammy`, `node:22-bookworm-slim` and `python:3.13-slim` and set `$env:FLOWKERNEL_TEST_DOCKER='1'`. The check uses temporary Git repositories and a separate database.
 
@@ -233,13 +233,21 @@ Most of the gain came before the first claim. More frequent polling can increase
 <details>
 <summary><strong>Accounts and permissions</strong></summary>
 
-| Role | Inspect runs and validate YAML | Run jobs, pipelines and builds | Manage accounts and read audits |
+| Role | Inspect runs and validate YAML | Run jobs and pipelines | Manage accounts and read audits |
 | --- | :---: | :---: | :---: |
 | Viewer | ✓ | | |
 | Operator | ✓ | ✓ | |
 | Admin | ✓ | ✓ | ✓ |
 
-Changing a role or disabling an account requires reauthentication on the next API request. An open log stream can continue until it ends. Editing the initial password file does not change an existing account.
+**Upgrade notice** — Existing non-admin accounts need explicit project grants. In the admin console, open **관리 → 프로젝트 권한**, select a repository and choose a permission for each user. Keep source IDs stable. Reusing an ID carries over its history and grants.
+
+| Project grant | Read history, logs and artifacts | Submit and cancel builds |
+|---|---|---|
+| None (default) | No | No |
+| Viewer | Yes | No |
+| Operator | Yes | Yes, for account operators only |
+
+Admins have full access to all projects. Built-in jobs and operational totals remain shared. Changing a grant or role, or disabling an account, invalidates outstanding sessions on the next request. Open log streams recheck the account roughly once a second. Downloads already in progress can finish. Editing the initial password file does not change an existing account.
 
 </details>
 

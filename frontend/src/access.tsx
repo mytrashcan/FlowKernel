@@ -76,17 +76,24 @@ export function Access({children}:{children:(identity:Identity,logout:()=>void)=
 }
 
 interface Account {username:string;role:Role;enabled:boolean}
+interface Grant {username:string;source:string;role:'VIEWER'|'OPERATOR'}
 interface Audit {id:number;actor:string;created_at:string;action:string;target:string|null;response_code:number}
 export function Admin({username}:{username:string}){
  const [users,setUsers]=useState<Account[]>([])
+ const [grants,setGrants]=useState<Grant[]>([])
+ const [projects,setProjects]=useState<{id:string}[]>([])
+ const [project,selectProject]=useState('')
  const [events,setEvents]=useState<Audit[]>([])
  const [actor,setActor]=useState('')
  const [error,fail]=useState('')
  const [busy,setBusy]=useState(false)
  async function refresh(){
   try{
-   const [u,a]=await Promise.all([apiFetch('/api/admin/users'),apiFetch('/api/admin/audit?actor='+encodeURIComponent(actor))])
-   if(!u.ok||!a.ok)throw Error()
+   const [u,a,p,g]=await Promise.all([apiFetch('/api/admin/users'),
+    apiFetch('/api/admin/audit?actor='+encodeURIComponent(actor)),
+    apiFetch('/api/builds/sources'),apiFetch('/api/admin/projects')])
+   if(!u.ok||!a.ok||!p.ok||!g.ok)throw Error()
+   setProjects(await p.json());setGrants(await g.json())
    setUsers(await u.json());setEvents(await a.json())
   }catch{fail('관리 기록을 불러올 수 없습니다.')}
  }
@@ -99,6 +106,20 @@ export function Admin({username}:{username:string}){
    form?.reset()
    await refresh()
   }catch(e){fail(e instanceof Error?e.message:'처리에 실패했습니다.')}
+  finally{setBusy(false)}
+ }
+ const ids=[...new Set([...projects.map(p=>p.id),...grants.map(g=>g.source)])]
+ const current=ids.includes(project)?project:ids[0]
+ const registered=projects.some(p=>p.id===current)
+ async function grant(user:string,role:string){
+  if(!confirm(user+' 계정의 '+current+' 접근 권한을 변경하고 기존 세션을 종료할까요?'))return
+  fail('');setBusy(true)
+  try{
+   const res=await apiFetch('/api/admin/projects/'+current+'/'+user,{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role})})
+   if(!res.ok)throw Error()
+   await refresh()
+  }catch{fail('프로젝트 권한을 변경하지 못했습니다. 계정과 저장소 설정을 확인하세요.')}
   finally{setBusy(false)}
  }
  const options=Object.entries(roles).map(([key,text])=><option key={key} value={key}>{text}</option>)
@@ -122,6 +143,25 @@ export function Admin({username}:{username:string}){
     <td><select disabled={locked} aria-label={u.username+' 권한'} value={u.role} onChange={e=>update(e.target.value,u.enabled)}>{options}</select></td>
     <td>{u.enabled?'활성':'비활성'}</td><td><button disabled={locked} onClick={()=>update(u.role,!u.enabled)}>{u.enabled?'비활성화':'활성화'}</button></td></tr>
   })}</tbody></table></div>
+  <div className="line">
+   <h2>프로젝트 권한</h2>
+   <select aria-label="권한 관리 저장소" disabled={busy} value={current??''} onChange={e=>selectProject(e.target.value)}>
+    {ids.map(id=><option key={id} value={id}>{id}{projects.some(p=>p.id===id)?'':' · 등록 해제'}</option>)}
+   </select>
+  </div>
+  <small>관리자는 모든 프로젝트를 관리합니다. 계정 권한이 조회자이면 빌드를 실행할 수 없습니다.</small>
+  <div className="scroll"><table>
+   <thead><tr><th>사용자</th><th>계정 권한</th><th>프로젝트 권한</th></tr></thead>
+   <tbody>{users.filter(u=>u.role!=='ADMIN').map(u=>{
+    const role=grants.find(g=>g.source===current&&g.username===u.username)?.role??'NONE'
+    return <tr key={u.username}><td>{u.username}{!u.enabled&&' · 비활성'}</td><td>{roles[u.role]}</td>
+     <td><select aria-label={u.username+' 프로젝트 권한'} disabled={busy||!current}
+       value={role} onChange={e=>grant(u.username,e.target.value)}>
+      <option value="NONE">접근 불가</option><option disabled={!registered} value="VIEWER">조회</option>
+      {u.role==='OPERATOR'&&<option disabled={!registered} value="OPERATOR">조회 및 실행</option>}
+     </select></td></tr>
+   })}</tbody>
+  </table></div>
   <div className="line">
    <h2>감사 로그</h2>
    <select value={actor} aria-label="감사 로그 사용자" onChange={e=>setActor(e.target.value)}>

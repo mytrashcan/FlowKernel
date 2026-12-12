@@ -10,6 +10,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.userdetails.*;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -33,12 +35,21 @@ class Accounts implements UserDetailsService, ApplicationRunner {
         create(new Account("admin",password,"ADMIN"));
     }
 
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     @Override public UserDetails loadUserByUsername(String username) {
+        var grants=db.queryForList("SELECT role || ':' || source_id FROM project_grant WHERE username=?",String.class,username);
         return db.query("SELECT * FROM operator_account WHERE username=?",(rs,i)->
             User.withUsername(rs.getString("username")).password(rs.getString("password_hash"))
-                .authorities("ROLE_"+rs.getString("role"),"GEN_"+rs.getLong("generation"))
+                .authorities(authorities(grants,rs.getString("role"),rs.getLong("generation")))
                 .disabled(!rs.getBoolean("enabled")).build(), username)
             .stream().findFirst().orElseThrow(()->new UsernameNotFoundException("Unknown account"));
+    }
+
+    private String[] authorities(List<String> grants,String role,long generation) {
+        var permissions=new ArrayList<>(grants);
+        permissions.add("ROLE_"+role);
+        permissions.add("GEN_"+generation);
+        return permissions.toArray(String[]::new);
     }
 
     boolean valid(org.springframework.security.core.Authentication auth) {
@@ -71,12 +82,17 @@ class Accounts implements UserDetailsService, ApplicationRunner {
             throw new ResponseStatusException(HttpStatus.CONFLICT);
     }
 
-    void update(String actor,String username,Change change) {
+    @Transactional
+    public void update(String actor,String username,Change change) {
         if (username.equals(actor) || username.equals("admin")) throw new ResponseStatusException(HttpStatus.CONFLICT);
         validateRole(change.role());
         if (db.update("""
             UPDATE operator_account SET role=?,enabled=?,generation=generation+1 WHERE username=?
             """,change.role(),change.enabled(),username)==0)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if (change.role().equals("VIEWER"))
+            db.update("UPDATE project_grant SET role='VIEWER' WHERE username=?",username);
+        if (change.role().equals("ADMIN"))
+            db.update("DELETE FROM project_grant WHERE username=?",username);
     }
 }

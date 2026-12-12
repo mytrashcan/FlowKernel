@@ -1,14 +1,19 @@
 package dev.flowkernel;
 
 import java.util.List;
+import org.springframework.security.core.Authentication;
 import java.util.Map;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 class WorkerController {
     private final WorkerPool pool;
-    WorkerController(WorkerPool pool) { this.pool = pool; }
+    private final ProjectAccess projects;
+    WorkerController(WorkerPool pool,ProjectAccess projects) {
+        this.pool=pool;
+        this.projects=projects;
+    }
 
     @GetMapping("/api/workers")
-    List<Map<String,Object>> nodes() { return pool.nodes(); }
+    List<Map<String,Object>> nodes(Authentication auth) { return pool.nodes(projects.scope(auth)); }
 }

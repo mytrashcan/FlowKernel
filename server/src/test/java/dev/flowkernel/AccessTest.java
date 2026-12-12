@@ -114,4 +114,89 @@ class AccessTest {
                 .statusCode()).isEqualTo(403);
         }
     }
+
+    @Autowired Builds builds;
+
+    @Test void projectIsolationAndLiveRevocation() throws Exception {
+        db.update("DELETE FROM flowkernel_test.job_run");
+        String revision=builds.head();
+        long id=builds.submit(revision,null);
+        long hidden=builds.submit(revision,null);
+        db.update("UPDATE ci_build SET source_id='internal' WHERE run_id=?",hidden);
+        db.update("UPDATE job_run SET output='restricted-output' WHERE id=?",hidden);
+        String path="admin/projects/flowkernel/operator";
+        String view="{\"role\":\"VIEWER\"}", operate="{\"role\":\"OPERATOR\"}", none="{\"role\":\"NONE\"}";
+        String submit="{\"revision\":\""+revision+"\"}";
+        try (var user=new Browser();var admin=new Browser()) {
+            user.login("operator");
+            admin.login("admin");
+            assertThat(user.call("builds/sources",null).body()).isEqualTo("[]");
+            assertThat(user.call("builds",null).body()).isEqualTo("[]");
+            assertThat(user.call("runs",null).body()).isEqualTo("[]");
+            assertThat(user.call("builds",submit).statusCode()).isEqualTo(404);
+            assertThat(user.call(path,operate).statusCode()).isEqualTo(403);
+            assertThat(user.call("admin/projects",null).statusCode()).isEqualTo(403);
+            assertThat(admin.call("admin/projects/flowkernel/reader",operate).statusCode()).isEqualTo(409);
+            assertThat(admin.call("admin/projects/missing/operator",view).statusCode()).isEqualTo(404);
+            assertThat(admin.call(path,view).statusCode()).isEqualTo(204);
+            assertThat(user.call("runs",null).statusCode()).isEqualTo(401);
+            user.login("operator");
+            assertThat(user.call("builds/sources",null).body()).contains("flowkernel","\"writable\":false");
+            assertThat(user.call("builds",null).body()).contains(revision).doesNotContain("internal");
+            assertThat(user.call("runs",null).body()).contains("worker-ci","\"project_writable\":false")
+                .doesNotContain("restricted-output");
+            assertThat(user.call("builds",submit).statusCode()).isEqualTo(403);
+            assertThat(user.call("runs/"+id+"/cancel","").statusCode()).isEqualTo(403);
+            for (String route:new String[]{"builds?source=internal","builds/source?source=internal",
+                    "runs/"+hidden,"builds/"+hidden+"/steps","builds/"+hidden+"/events","builds/"+hidden+"/artifact"})
+                assertThat(user.call(route,null).statusCode()).as(route).isEqualTo(404);
+            assertThat(user.call("runs/"+hidden+"/cancel","").statusCode()).isEqualTo(404);
+            assertThat(admin.call(path,operate).statusCode()).isEqualTo(204);
+            assertThat(user.call("runs",null).statusCode()).isEqualTo(401);
+            user.login("operator");
+            assertThat(user.call("builds",submit).statusCode()).isEqualTo(202);
+            assertThat(user.call("runs/"+id+"/cancel","").statusCode()).isEqualTo(204);
+            long queued=db.queryForObject("SELECT max(run_id) FROM ci_build",Long.class);
+            var uri=URI.create("http://127.0.0.1:"+port+"/api/builds/"+queued+"/events");
+            var stream=user.http.send(HttpRequest.newBuilder(uri).timeout(java.time.Duration.ofSeconds(8)).build(),
+                HttpResponse.BodyHandlers.ofInputStream());
+            assertThat(stream.statusCode()).isEqualTo(200);
+            try (var in=stream.body()) {
+                assertThat(in.read()).isEqualTo((int)':');
+                assertThat(admin.call(path,none).statusCode()).isEqualTo(204);
+                var end=java.util.concurrent.CompletableFuture.supplyAsync(()->{
+                    try { return new String(in.readAllBytes()); }
+                    catch (java.io.IOException ex) { throw new java.io.UncheckedIOException(ex); }
+                });
+                assertThat(end.get(5,java.util.concurrent.TimeUnit.SECONDS)).doesNotContain("event:chunk");
+            }
+            assertThat(user.call("builds",null).statusCode()).isEqualTo(401);
+            user.login("operator");
+            assertThat(user.call("builds/sources",null).body()).isEqualTo("[]");
+            assertThat(admin.call("admin/audit",null).body()).contains(path,"NONE","OPERATOR");
+        } finally {
+            db.update("DELETE FROM flowkernel_test.job_run");
+        }
+    }
+
+    @Test void accountDowngradeDoesNotRestoreOldProjectWriteAccess() throws Exception {
+        try (var admin=new Browser();var user=new Browser()) {
+            admin.login("admin");
+            String path="admin/projects/flowkernel/operator";
+            String operate="{\"role\":\"OPERATOR\"}";
+            assertThat(admin.call(path,operate).statusCode()).isEqualTo(204);
+            user.login("operator");
+            assertThat(user.call("builds/sources",null).body()).contains("\"writable\":true");
+            assertThat(admin.call(path,operate).statusCode()).isEqualTo(204);
+            assertThat(user.call("runs",null).statusCode()).isEqualTo(200);
+            for (String role:new String[]{"VIEWER","OPERATOR"}) {
+                assertThat(admin.call("admin/users/operator","{\"role\":\""+role+"\",\"enabled\":true}").statusCode())
+                    .isEqualTo(204);
+            }
+            assertThat(user.call("builds/sources",null).statusCode()).isEqualTo(401);
+            user.login("operator");
+            assertThat(user.call("builds/sources",null).body()).contains("\"writable\":false");
+            assertThat(user.call("builds","{}").statusCode()).isEqualTo(403);
+        }
+    }
 }

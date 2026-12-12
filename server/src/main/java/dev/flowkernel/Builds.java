@@ -55,13 +55,17 @@ class Builds {
     List<Map<String,Object>> recent() { return recent(null); }
 
     List<Map<String,Object>> recent(String source) {
+        return recent(source,new ProjectAccess.Scope(true,Set.of(),Set.of()));
+    }
+
+    List<Map<String,Object>> recent(String source,ProjectAccess.Scope scope) {
         if (source!=null) sources.source(source);
         return db.queryForList("""
             SELECT b.run_id,b.revision,b.sha256,b.artifact_size,r.status,r.created_at,
                    b.source_id,b.branch,b.module_dir,b.image,b.artifact_name,r.worker_name,r.elapsed_ms,r.output,b.delivery IS NOT NULL AS webhook
             FROM ci_build b JOIN job_run r ON b.run_id=r.id
-            WHERE (?::text IS NULL OR b.source_id=?) ORDER BY r.id DESC LIMIT 50
-            """,source,source);
+            WHERE (?::text IS NULL OR b.source_id=?) AND (? OR b.source_id=ANY(?::text[])) ORDER BY r.id DESC LIMIT 50
+            """,source,source,scope.admin(),scope.sources());
     }
 
     String filename(long id) {

@@ -3,7 +3,7 @@ import {useEffect,useState} from 'react'
 import {Download,GitCommitHorizontal,Play,Terminal,RefreshCw,GitBranch} from 'lucide-react'
 import './builds.css'
 
-interface Source {id:string;branch:string;module:string;image:string}
+interface Source {writable:boolean;id:string;branch:string;module:string;image:string}
 interface Props {labels:Record<string,string>;writable:boolean}
 interface Build {
  source_id:string;branch:string;module_dir:string;image:string;artifact_name:string|null
@@ -66,7 +66,7 @@ function WorkflowSteps({run,labels}:{run:Build;labels:Record<string,string>}){
 }
 
 export function Builds(props:Props){
- const [sources,setSources]=useState<Source[]>([])
+ const [sources,setSources]=useState<Source[]>()
  const [name,setName]=useState('flowkernel')
  const [failed,setFailed]=useState(false)
  useEffect(()=>{
@@ -75,9 +75,10 @@ export function Builds(props:Props){
    .catch(()=>{if(!closed)setFailed(true)})
   return ()=>{closed=true}
  },[])
- const current=sources.find(s=>s.id===name)
- if(!current)return <p className="builds">{failed?'저장소 목록을 불러오지 못했습니다.':'저장소를 확인하고 있습니다.'}</p>
- return <BuildPanel key={name} {...props} sources={sources} current={current} change={setName}/>
+ if(sources?.length===0)return <p className="builds">접근 가능한 저장소가 없습니다. 관리자에게 프로젝트 권한을 요청하세요.</p>
+ const current=sources?.find(s=>s.id===name)??sources?.[0]
+ if(!current||!sources)return <p className="builds">{failed?'저장소 목록을 불러오지 못했습니다.':'저장소를 확인하고 있습니다.'}</p>
+ return <BuildPanel key={current.id} {...props} writable={props.writable&&current.writable} sources={sources} current={current} change={setName}/>
 }
 
 function BuildPanel({labels,writable,sources,current,change}:Props & {
@@ -158,6 +159,7 @@ function BuildPanel({labels,writable,sources,current,change}:Props & {
      {sources.map(item=><option key={item.id} value={item.id}>{item.id}</option>)}
     </select>
    </label>
+   {!writable&&<span>조회 전용</span>}
    <span><GitBranch size={16}/>{current.branch}</span>
    <span>경로 <code>{current.module}</code></span>
    <span>{current.image?'Docker · '+current.image:'호스트 · Go → Linux ARM64'}</span>
