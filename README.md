@@ -1,12 +1,13 @@
 ![FlowKernel — A self-hosted CI server. Follow a commit from main through a job queue and worker to a Linux ARM64 executable.](docs/build-flow.svg)
 
 <p align="center">
-  <strong>Run a CI server on one machine and watch it build its own Go worker.</strong><br>
-  Queue a commit, follow live test logs, then download a Linux ARM64 binary with a SHA-256 checksum.
+  <strong>Self-hosted CI for Go projects across multiple Git repositories.</strong><br>
+  Choose a repository, pin a commit, follow live test logs, then download a Linux ARM64 binary with a SHA-256 checksum.
 </p>
 
 <p align="center">
   <a href="#run-locally"><strong>Quick start</strong></a> &nbsp; · &nbsp;
+  <a href="#add-a-repository">Add a repository</a> &nbsp; · &nbsp;
   <a href="#try-a-pipeline">Pipeline example</a> &nbsp; · &nbsp;
   <a href="#architecture">Architecture</a> &nbsp; · &nbsp;
   <a href="#benchmark">Benchmark</a> &nbsp; · &nbsp;
@@ -15,17 +16,17 @@
 
 ## Inside a build
 
-If you’ve used GitHub Actions, the workflow will feel familiar. Select **Test & build** and FlowKernel pins the current commit on local `main`. A Go worker picks up the job, runs `go test`, then cross-compiles the executable if the tests pass.
+If you’ve used GitHub Actions, the workflow will feel familiar. Choose a registered repository and select **Test & build**. FlowKernel pins the commit you reviewed. A Go worker picks up the job, runs `go test`, then cross-compiles the executable if the tests pass.
 
-![Build 31 in the Korean console, with the selected commit, passing Go tests, Linux ARM64 target, checksum and download button](docs/build-console.png)
+![Build 3 from the upstream repository in the Korean console, with the selected commit, passing Go tests, Linux ARM64 target, checksum and download button](docs/build-console.png)
 
-*Run #31 · [Commit `2458c70`](https://github.com/mytrashcan/FlowKernel/commit/2458c700f29a0df7ffa31fcdd0c002e3ea02e307) · Local Windows x64 build targeting Linux ARM64*
+*Run #3 · [Commit `95056c3`](https://github.com/mytrashcan/FlowKernel/commit/95056c397c41e0469b7ef995609a88012aca007c) · Local Windows x64 build targeting Linux ARM64*
 
 | Build | Orchestrate | Inspect |
 | --- | --- | --- |
-| Test the [Go worker](worker) at a pinned revision. | Connect built-in jobs with [YAML dependencies](examples/parallel.yaml), schedules and retries. | Follow streamed logs, check artifact hashes and trace each attempt back to its worker. |
+| Build the [Go worker](worker) or another trusted Go executable. | Connect built-in jobs with [YAML dependencies](examples/parallel.yaml), schedules and retries. | Follow streamed logs, check artifact hashes and trace each attempt back to its worker. |
 
-**Scope** · FlowKernel v0.9 builds this repository’s worker. Its YAML format is specific to FlowKernel. GitHub Actions workflows, arbitrary shell steps and untrusted pull requests are unsupported.
+**Scope** · FlowKernel v0.10 runs trusted Go builds on a single host and uses its own YAML format for built-in jobs. GitHub Actions workflows, arbitrary shell steps and untrusted pull requests are unsupported.
 
 ## Run locally
 
@@ -52,6 +53,30 @@ Prefer a scripted check? With the server running, open a second terminal in the 
 
 > [!IMPORTANT]
 > Only build trusted code. Go tests run with the worker’s host permissions. Keep the console on loopback and protect `.data/`, which contains plaintext local credentials, database files and build output.
+
+## Add a repository
+
+The built-in `flowkernel` source always builds `worker/` on local `main`. To try a second source, save the following as `.data/sources.json` and restart the server. This example fetches the public repository over HTTPS. Review the code at the displayed commit before running it.
+
+```json
+[
+  {
+    "id": "upstream",
+    "origin": "https://github.com/mytrashcan/FlowKernel.git",
+    "branch": "main",
+    "module": "worker"
+  }
+]
+```
+
+Choose **upstream** in the Builds tab. The console shows the branch head and that source’s last 50 builds. On submission, FlowKernel fetches the branch into a private Git cache and compares it with the displayed SHA. If the branch moved, the server returns HTTP 409 without queuing a job. Review the new SHA and submit again.
+
+- Add one entry per trusted branch and module. Use a unique lowercase ID, a public HTTPS Git URL or an absolute local path, and a module directory containing `go.mod` and a Go `main` package. Use `.` for the repository root.
+- The worker runs `go test ./...` and builds `.` for Linux ARM64 with CGO disabled. Dependencies must already be in the local Go module cache. Submodules, symlinks and snapshots over 32 MiB are unsupported.
+- To use a different config path, set `FLOWKERNEL_SOURCES` before startup. Keep credentials out of URLs. Repository registration is controlled by the server operator. All signed-in users can read build logs and artifacts across sources.
+- Registration enables manual builds with automatic checkout. The optional signed GitHub webhook still targets the built-in source only.
+
+To test without an external server, run `./scripts/pg-tools.ps1` and `node scripts/verify-sources.mjs` after a local build. The check creates two temporary repositories and a separate database, submits both builds, checks the downloaded binaries and removes the test data.
 
 ## Try a pipeline
 
@@ -98,7 +123,9 @@ flowchart TB
     UI["React + TypeScript console"] <-->|HTTP / live logs via SSE| API["Spring Boot controller · Java 25"]
     API <-->|Queue, leases and history| DB[(PostgreSQL 17)]
     API <-->|gRPC / Protobuf| W["Go workers · alpha and beta"]
-    W -->|Read pinned source| G["Local Git repository"]
+    API -->|Fetch selected branch| R["Trusted Git repositories"]
+    API -->|Pin commit| G["Git cache"]
+    W -->|Read pinned source| G
     W -->|Write logs and binaries| F["Build directory"]
     API -->|Serve downloads| F
     P["Prometheus"] -->|Scrape metrics| API
@@ -111,7 +138,7 @@ flowchart TB
 | --- | --- |
 | What keeps workers from claiming the same queued job? | [RunQueue](server/src/main/java/dev/flowkernel/RunQueue.java) claims an eligible row with `FOR UPDATE SKIP LOCKED`, ordered by priority and ID. |
 | What if a worker disappears? | Workers renew time-limited leases. The [local supervisor](server/src/main/java/dev/flowkernel/LocalWorkers.java) restarts exited processes so future jobs can run. |
-| What if `main` changes during a build? | The [controller](server/src/main/java/dev/flowkernel/Builds.java) records the revision at submission. The [worker](worker/build.go) extracts that commit’s `worker/` tree with `git archive`. |
+| What if the branch changes during a build? | The [controller](server/src/main/java/dev/flowkernel/Builds.java) records the revision at submission. The [worker](worker/build.go) extracts that commit’s configured module with `git archive`. |
 | How do scheduled jobs work? | [Cron schedules](server/src/main/java/dev/flowkernel/Schedules.java) use Asia/Seoul time. Operators can pause, resume and configure retries with exponential backoff. |
 
 ## Benchmark
