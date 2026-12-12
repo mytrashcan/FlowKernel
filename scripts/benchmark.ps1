@@ -8,8 +8,8 @@ $workerSource = "$root/worker"
 if ($Baseline) {
     $snapshot = Join-Path $tools 'benchmark-baseline'
     New-Item -ItemType Directory -Force $snapshot | Out-Null
-    git -C $root archive --format=tar --output="$snapshot/baseline.tar" 7834d16 -- worker/
-    if ($LASTEXITCODE) { throw 'Cannot read baseline commit 7834d16' }
+    git -C $root archive --format=tar --output="$snapshot/baseline.tar" 2240fe0 -- worker/
+    if ($LASTEXITCODE) { throw 'Cannot read baseline commit 2240fe0' }
     tar.exe -xf "$snapshot/baseline.tar" -C $snapshot
     if ($LASTEXITCODE) { throw 'Cannot extract baseline worker' }
     $workerSource = "$snapshot/worker"
