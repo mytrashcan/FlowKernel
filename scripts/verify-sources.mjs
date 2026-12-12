@@ -37,9 +37,9 @@ function git(source,...args){
 }
 
 let base,cookie='',csrf=''
-async function request(path,status=200,body){
+async function request(path,status=200,body,headers={}){
  const response=await fetch(base+path,{signal:AbortSignal.timeout(200000),redirect:'error',
-  headers:{cookie,'X-CSRF-TOKEN':csrf,...(body instanceof URLSearchParams?{}:{'Content-Type':'application/json'})},
+  headers:{cookie,'X-CSRF-TOKEN':csrf,...headers,...(body instanceof URLSearchParams?{}:{'Content-Type':'application/json'})},
   method:body?'POST':'GET',body:body instanceof URLSearchParams?body:JSON.stringify(body)})
  for(const line of response.headers.getSetCookie())if(line.startsWith('JSESSIONID='))cookie=line.split(';')[0]
  assert.equal(response.status,status,path+' HTTP '+response.status)
@@ -53,9 +53,17 @@ async function build(source){
  assert.equal(ref,source.branch)
  assert.equal(module,source.module)
  const {id}=await json('builds',202,{source:source.id,revision})
- const events=await (await request('builds/'+id+'/events')).text()
+ const streams=await Promise.all(Array.from({length:source.id==='ledger'?4:1},
+  async()=> (await request('builds/'+id+'/events')).text()))
  const log=await readFile(join(temp,'builds',String(id),'build.log'),'utf8')
- assert.match(events,/^data: ?SUCCEEDED$/m,log)
+ const decode=text=>Buffer.concat([...text.matchAll(/^data: ?([A-Za-z0-9+/=]+)\r?$/gm)]
+  .slice(0,-1).map(([,data])=>Buffer.from(data,'base64')))
+ for(const events of streams){
+  assert.match(events,/^data: ?SUCCEEDED$/m,log)
+  assert.deepEqual(decode(events),Buffer.from(log))
+ }
+ const resumed=await request('builds/'+id+'/events',200,undefined,{'Last-Event-ID':'3'})
+ assert.deepEqual(decode(await resumed.text()),Buffer.from(log).subarray(3))
  assert.ok(log.includes(revision)&&log.includes(source.image?'[step]':'TestBuild'))
  const list=await json('builds'+query)
  assert.equal(list.length,1)
@@ -84,6 +92,7 @@ async function build(source){
  }
  const res=await request('builds/'+id+'/artifact')
  assert.ok(res.headers.get('content-disposition').endsWith(source.image?source.id+'-'+id+'-'+source.artifact:source.id+'-linux-arm64-'+id))
+ assert.equal(Number(res.headers.get('content-length')),row.artifact_size)
  const bytes=Buffer.from(await res.arrayBuffer())
  assert.equal(bytes.length,row.artifact_size)
  if(!source.image)assert.equal(bytes.readUInt16LE(18),183)
@@ -92,6 +101,14 @@ async function build(source){
  if(['c','cpp'].includes(source.id))assert.equal(bytes.subarray(0,4).toString('hex'),'7f454c46')
  if(source.id==='java')assert.equal(bytes.subarray(0,2).toString(),'PK')
  assert.equal(createHash('sha256').update(bytes).digest('hex'),row.sha256)
+ if(source.id==='ledger'){
+  bytes[0]^=1
+  await writeFile(join(temp,'builds',String(id),'flowkernel-worker-linux-arm64'),bytes)
+  const denied=await request('builds/'+id+'/artifact',409)
+  assert.equal(denied.headers.get('content-disposition'),null)
+  await denied.arrayBuffer()
+  console.log('Verified concurrent log readers, resume offsets and corrupt artifact rejection.')
+ }
  console.log(source.id,ref,revision,row.worker_name,row.sha256)
  return row.sha256
 }

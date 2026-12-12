@@ -61,11 +61,15 @@ class BuildTest {
         Files.writeString(path,"linux arm64");
         String sha=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path)));
         db.update("UPDATE ci_build SET sha256=?,artifact_size=? WHERE run_id=?",sha,Files.size(path),id);
-        assertThatThrownBy(()->storage.artifact(id)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->storage.artifact(id,(in,size)->fail("Unverified data"))).isInstanceOf(ResponseStatusException.class);
         db.update("UPDATE job_run SET status='SUCCEEDED' WHERE id=?",id);
-        assertThat(storage.artifact(id)).isEqualTo(Files.readAllBytes(path));
-        Files.writeString(path,"modified");
-        assertThatThrownBy(()->storage.artifact(id)).isInstanceOf(ResponseStatusException.class);
+        byte[] original=Files.readAllBytes(path);
+        storage.artifact(id,(input,size)->{
+            assertThat(size).isEqualTo(original.length);
+            Files.writeString(path,"tamper_data");
+            assertThat(input.readAllBytes()).isEqualTo(original);
+        });
+        assertThatThrownBy(()->storage.artifact(id,(in,size)->fail("Unverified data"))).isInstanceOf(ResponseStatusException.class);
     }
 
     @Autowired WorkerPool pool;
@@ -142,14 +146,14 @@ class BuildTest {
         var storage = new Builds(db,".",temp.toString(),"");
         Files.write(Files.createDirectories(temp.resolve(""+id)).resolve("artifact.bin"),bytes);
         assertThat(storage.filename(id)).isEqualTo("site-"+id+"-index.html");
-        assertThat(storage.artifact(id)).isEqualTo(bytes);
+        storage.artifact(id,(input,size)->assertThat(input.readAllBytes()).isEqualTo(bytes));
 
         long checks = builds.submit(builds.head(),null);
         db.update("UPDATE ci_build SET image=? WHERE run_id=?",image,checks);
         var lease = pool.poll(node).getLease();
         assertThat(pool.complete(dev.flowkernel.rpc.Report.newBuilder().setLease(lease).build())).isTrue();
         assertThat(storage.status(checks)).isEqualTo("SUCCEEDED");
-        assertThatThrownBy(()->storage.artifact(checks)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(()->storage.artifact(checks,(in,size)->fail("No artifact"))).isInstanceOf(ResponseStatusException.class);
     }
 
     @Test void stepSnapshotsRecoverAfterWorkerLoss() throws Exception {

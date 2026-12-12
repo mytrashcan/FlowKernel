@@ -1,6 +1,8 @@
 package dev.flowkernel;
 
-import java.io.IOException;
+import java.io.*;
+import java.nio.channels.Channels;
+import static java.nio.file.StandardOpenOption.*;
 import java.nio.file.*;
 import java.security.*;
 import java.util.*;
@@ -77,19 +79,43 @@ class Builds {
 
     Path logs(long id) { return storage.resolve(Long.toString(id)).resolve("build.log"); }
 
-    byte[] artifact(long id) throws IOException,NoSuchAlgorithmException {
+    @FunctionalInterface
+    interface Download {
+        void send(InputStream verified, long size) throws IOException;
+    }
+
+    void artifact(long id, Download download) throws IOException,NoSuchAlgorithmException {
         var row=db.queryForList("""
-            SELECT sha256,artifact_name FROM ci_build JOIN job_run ON id=run_id
+            SELECT sha256,artifact_name,artifact_size FROM ci_build JOIN job_run ON id=run_id
             WHERE run_id=? AND status='SUCCEEDED' AND sha256 IS NOT NULL
             """,id).stream().findFirst().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
         String expected = (String)row.get("sha256");
         Path file=storage.resolve(Long.toString(id)).resolve(row.get("artifact_name")==null ? FILE : "artifact.bin");
         if (!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS))
             throw new ResponseStatusException(HttpStatus.GONE);
-        if (Files.size(file)>64L*1024*1024) throw new ResponseStatusException(HttpStatus.CONFLICT);
-        byte[] bytes=Files.readAllBytes(file);
-        if (!MessageDigest.isEqual(MessageDigest.getInstance("SHA-256").digest(bytes),HexFormat.of().parseHex(expected)))
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"Artifact digest mismatch");
-        return bytes;
+        long size = row.get("artifact_size") instanceof Number n ? n.longValue() : -1;
+        if (size<=0 || size>64L*1024*1024 || Files.size(file)!=size)
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+
+        // Send the exact bytes we verified, even if the original changes during download.
+        var digest=MessageDigest.getInstance("SHA-256");
+        Path snapshot=Files.createTempFile("flowkernel-", ".download");
+        try (var channel=Files.newByteChannel(snapshot,READ,WRITE,DELETE_ON_CLOSE,LinkOption.NOFOLLOW_LINKS)) {
+            try (var input=Files.newInputStream(file,LinkOption.NOFOLLOW_LINKS)) {
+                var out=Channels.newOutputStream(channel);
+                byte[] buffer=new byte[65536];
+                int count;
+                while ((count=input.read(buffer))!=-1) {
+                    if (channel.position()+count>size) throw new ResponseStatusException(HttpStatus.CONFLICT);
+                    digest.update(buffer,0,count);
+                    out.write(buffer,0,count);
+                }
+            }
+            if (channel.position()!=size || !MessageDigest.isEqual(digest.digest(),HexFormat.of().parseHex(expected)))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"Artifact digest mismatch");
+            download.send(Channels.newInputStream(channel.position(0)),size);
+        } finally {
+            Files.deleteIfExists(snapshot);
+        }
     }
 }
