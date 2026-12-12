@@ -1,0 +1,397 @@
+{
+  "title": "FlowKernel · 운영 현황",
+  "uid": "flowkernel-ops",
+  "tags": [
+    "flowkernel"
+  ],
+  "schemaVersion": 40,
+  "version": 1,
+  "timezone": "Asia/Seoul",
+  "refresh": "10s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "연결된 워커",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "flowkernel-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowkernel-prom"
+          },
+          "expr": "flowkernel_workers{state=\"online\"}",
+          "legendFormat": "온라인",
+          "refId": "A",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowkernel-prom"
+          },
+          "expr": "flowkernel_workers{state=\"registered\"}",
+          "legendFormat": "등록됨",
+          "refId": "B",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "전체 대기열",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "flowkernel-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowkernel-prom"
+          },
+          "expr": "flowkernel_queue_jobs{state=\"ready\"}",
+          "legendFormat": "실행 가능",
+          "refId": "A",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowkernel-prom"
+          },
+          "expr": "flowkernel_queue_jobs{state=\"running\"}",
+          "legendFormat": "실행 중",
+          "refId": "B",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowkernel-prom"
+          },
+          "expr": "flowkernel_queue_jobs{state=\"blocked\"}",
+          "legendFormat": "선행 대기",
+          "refId": "C",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowkernel-prom"
+          },
+          "expr": "flowkernel_queue_jobs{state=\"delayed\"}",
+          "legendFormat": "재시도 대기",
+          "refId": "D",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "최근 60분 시도",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "flowkernel-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowkernel-prom"
+          },
+          "expr": "flowkernel_attempts_hour{outcome=\"succeeded\"}",
+          "legendFormat": "성공",
+          "refId": "A",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowkernel-prom"
+          },
+          "expr": "flowkernel_attempts_hour{outcome=\"failed\"}",
+          "legendFormat": "실패·초과·중단",
+          "refId": "B",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "최근 60분 P95",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "flowkernel-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowkernel-prom"
+          },
+          "expr": "flowkernel_wait_p95_seconds",
+          "legendFormat": "대기 시간",
+          "refId": "A",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowkernel-prom"
+          },
+          "expr": "flowkernel_run_p95_seconds",
+          "legendFormat": "실행 시간",
+          "refId": "B",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "최장 대기와 통계 갱신 지연",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "flowkernel-prom"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowkernel-prom"
+          },
+          "expr": "flowkernel_queue_oldest_seconds",
+          "legendFormat": "최장 대기",
+          "refId": "A",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowkernel-prom"
+          },
+          "expr": "time() - flowkernel_snapshot_timestamp_seconds",
+          "legendFormat": "갱신 지연",
+          "refId": "B",
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "JVM 힙 메모리",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "flowkernel-prom"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowkernel-prom"
+          },
+          "expr": "sum(jvm_memory_used_bytes{area=\"heap\",job=\"flowkernel\"})",
+          "legendFormat": "사용량",
+          "refId": "A",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "flowkernel-prom"
+          },
+          "expr": "sum(jvm_memory_committed_bytes{area=\"heap\",job=\"flowkernel\"})",
+          "legendFormat": "확보량",
+          "refId": "B",
+          "range": true
+        }
+      ]
+    }
+  ]
+}

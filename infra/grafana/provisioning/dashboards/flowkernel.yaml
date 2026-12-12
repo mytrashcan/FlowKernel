@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: flowkernel
+    type: file
+    disableDeletion: true
+    options:
+      path: ${FLOWKERNEL_DASHBOARD_PATH}

@@ -1,7 +1,8 @@
 import {useEffect,useRef,useState, type FormEvent} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Shield, Hammer, GitBranch, Activity, Layers, CalendarClock, Plus, Clock, CircleCheck, CircleAlert, X, ArrowRight, ChevronRight, Pause, Play, Trash2, RefreshCw} from 'lucide-react'
+import {ChartColumn, Shield, Hammer, GitBranch, Activity, Layers, CalendarClock, Plus, Clock, CircleCheck, CircleAlert, X, ArrowRight, ChevronRight, Pause, Play, Trash2, RefreshCw} from 'lucide-react'
 import './styles.css'
+import {Operations} from './Operations'
 import {Access,Admin,roles,apiFetch,type Identity} from './access'
 import {Builds} from './Builds'
 import {Pipelines} from './Pipelines'
@@ -32,7 +33,7 @@ function App({identity,logout}:{identity:Identity;logout:()=>void}){
  const [workers,setWorkers]=useState<Worker[]>([])
  const [runs,setRuns]=useState<Run[]>([])
  const [schedules,setSchedules]=useState<Schedule[]>([])
- const [tab,setTab]=useState<'runs'|'schedules'|'pipelines'|'builds'|'admin'>('runs')
+ const [tab,setTab]=useState<'runs'|'schedules'|'pipelines'|'builds'|'admin'|'operations'>('runs')
  const [filter,setFilter]=useState('')
  const [connected,connect]=useState<boolean|null>(null)
  const [error,fail]=useState('')
@@ -98,10 +99,11 @@ function App({identity,logout}:{identity:Identity;logout:()=>void}){
  <button aria-pressed={tab==='schedules'} onClick={()=>setTab('schedules')}><CalendarClock/>예약 관리 ({schedules.length})</button>
  <button aria-pressed={tab==='pipelines'} onClick={()=>setTab('pipelines')}><GitBranch/>파이프라인</button>
  <button aria-pressed={tab==='builds'} onClick={()=>setTab('builds')}><Hammer/>빌드</button>
+ <button aria-pressed={tab==='operations'} onClick={()=>setTab('operations')}><ChartColumn/>운영 지표</button>
  {identity.role==='ADMIN'&&<button aria-pressed={tab==='admin'} onClick={()=>setTab('admin')}><Shield/>관리</button>}
  {tab==='runs'&&<select aria-label="상태 필터" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">전체 상태</option>{Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>}
  </div>
- {tab==='admin'&&identity.role==='ADMIN'?<Admin username={identity.username}/>:tab==='builds'?<Builds labels={labels} writable={writable}/>:tab==='pipelines'?<Pipelines labels={labels} writable={writable}/>:<><div className="scroll">{tab==='runs'?<table>
+ {tab==='operations'?<Operations/>:tab==='admin'&&identity.role==='ADMIN'?<Admin username={identity.username}/>:tab==='builds'?<Builds labels={labels} writable={writable}/>:tab==='pipelines'?<Pipelines labels={labels} writable={writable}/>:<><div className="scroll">{tab==='runs'?<table>
  <thead><tr>{['실행 ID','작업','상태','우선순위','시도','등록 시각','소요 시간',''].map(h=><th key={h}>{h}</th>)}</tr></thead>
  <tbody>{visible.map(r=><tr key={r.id}>
  <td>#{r.id}</td><td><strong>{jobs[r.job]}</strong>{r.pipeline_id&&<small>#{r.pipeline_id} · {r.step_name}</small>}{r.schedule_id&&<small>예약 #{r.schedule_id}</small>}{r.retry_of&&<small>#{r.retry_of} 재시도</small>}</td>

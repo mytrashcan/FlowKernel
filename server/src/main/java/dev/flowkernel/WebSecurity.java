@@ -17,7 +17,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 class WebSecurity {
     @Bean BCryptPasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(11); }
 
-    @Bean SecurityFilterChain access(HttpSecurity http,Accounts accounts,JdbcTemplate db) throws Exception {
+    @Bean SecurityFilterChain access(HttpSecurity http,Accounts accounts,JdbcTemplate db,
+            @org.springframework.beans.factory.annotation.Value("${FLOWKERNEL_METRICS_TOKEN:}") String metricsToken)
+            throws Exception {
         return http
             .requestCache(cache->cache.disable())
             .csrf(csrf->csrf.ignoringRequestMatchers("/api/builds/github"))
@@ -25,6 +27,13 @@ class WebSecurity {
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.GET,"/","/index.html","/assets/**","/api/session").permitAll()
                 .requestMatchers(HttpMethod.POST,"/api/login","/api/builds/github").permitAll()
+                .requestMatchers(HttpMethod.GET,"/actuator/prometheus").access((auth,context)->{
+                    String supplied=context.getRequest().getHeader("Authorization");
+                    return new org.springframework.security.authorization.AuthorizationDecision(
+                        metricsToken.length()>=32 && supplied!=null && java.security.MessageDigest.isEqual(
+                            ("Bearer "+metricsToken).getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                            supplied.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                })
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET,"/api/**").authenticated()
                 .requestMatchers(HttpMethod.POST,"/api/pipelines/validate").authenticated()

@@ -21,10 +21,15 @@ try {
     if ($LASTEXITCODE) { throw 'Server verification failed' }
     if ($Run) {
         $jar = "$tools/flowkernel.jar"
-        Copy-Item "$root/server/target/server-0.7.0-SNAPSHOT.jar" $jar -Force
+        Copy-Item "$root/server/target/server-0.8.0-SNAPSHOT.jar" $jar -Force
         Copy-Item $env:FLOWKERNEL_WORKER "$tools/active-worker.exe" -Force
         $env:FLOWKERNEL_WORKER = "$tools/active-worker.exe"
         $env:FLOWKERNEL_TOKEN = [guid]::NewGuid().ToString('N')
+        $metrics = Join-Path $root '.data/metrics-token'
+        if (!(Test-Path -LiteralPath $metrics)) {
+            [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)) | Set-Content -LiteralPath $metrics -Encoding ascii
+        }
+        $env:FLOWKERNEL_METRICS_TOKEN = (Get-Content -LiteralPath $metrics -Raw).Trim()
         $bootstrap = Join-Path $root '.data/admin-password.txt'
         if (!(Test-Path -LiteralPath $bootstrap)) {
             [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24)) | Set-Content -LiteralPath $bootstrap -Encoding ascii
@@ -35,6 +40,7 @@ try {
         } finally {
             Remove-Item Env:FLOWKERNEL_ADMIN_PASSWORD -ErrorAction SilentlyContinue
             Remove-Item Env:FLOWKERNEL_TOKEN -ErrorAction SilentlyContinue
+            Remove-Item Env:FLOWKERNEL_METRICS_TOKEN -ErrorAction SilentlyContinue
         }
         if ($LASTEXITCODE) { throw 'Server exited with an error' }
     }

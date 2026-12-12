@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.*;
 
 @SpringBootTest(webEnvironment=SpringBootTest.WebEnvironment.RANDOM_PORT,properties={
     "flowkernel.dispatch=false",
+    "FLOWKERNEL_METRICS_TOKEN=test-only-token-for-metrics-123456789",
     "spring.flyway.default-schema=flowkernel_test",
     "spring.datasource.hikari.schema=flowkernel_test"
 })
@@ -95,6 +96,22 @@ class AccessTest {
                 SELECT count(*) FROM audit_event WHERE actor='reader' AND action='POST /api/runs'
                 AND response_code=202 AND target IS NOT NULL
                 """,Integer.class)).isOne();
+        }
+    }
+    @Test void monitoringPermissions() throws Exception {
+        try (var browser=new Browser()) {
+            assertThat(browser.call("operations",null).statusCode()).isEqualTo(401);
+            var url=URI.create("http://127.0.0.1:"+port+"/actuator/prometheus");
+            var plain=HttpRequest.newBuilder(url).GET();
+            assertThat(browser.http.send(plain.build(),HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(401);
+            var token=plain.header("Authorization","Bearer test-only-token-for-metrics-123456789").build();
+            var scrape=browser.http.send(token,HttpResponse.BodyHandlers.ofString());
+            assertThat(scrape.statusCode()).isEqualTo(200);
+            assertThat(scrape.body()).contains("flowkernel_queue_jobs","flowkernel_workers","jvm_memory_used_bytes");
+            browser.login("reader");
+            assertThat(browser.call("operations",null).statusCode()).isEqualTo(200);
+            assertThat(browser.http.send(HttpRequest.newBuilder(url).build(),HttpResponse.BodyHandlers.ofString())
+                .statusCode()).isEqualTo(403);
         }
     }
 }

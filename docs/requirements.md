@@ -1,4 +1,4 @@
-# v0.7 API
+# v0.8 API
 
 모든 경로는 로컬 서버 기준이다. v0.1의 동기식 /api/demo 경로는 제거했다.
 
@@ -86,3 +86,9 @@ GET /api/session에서 username, role, csrf를 읽는다. 로그인 전에도 �
 | GET /api/admin/audit | 최근 100건. actor 쿼리로 계정 필터링 가능 |
 
 계정명은 영문 소문자로 시작하는 3~32자이며 영문 소문자, 숫자, 밑줄과 하이픈만 허용한다. anonymous와 github는 감사 로그용 예약어다. 비밀번호는 12자 이상이고 UTF-8 기준 최대 72바이트다.
+
+## 운영 지표
+
+GET /api/operations는 로그인한 모든 역할에 허용된다. recordedAt은 수집 시각이며 queue는 즉시 실행 가능, 재시도 대기, 선행 대기, 실행 중, 최장 대기 초를 담는다. workers는 등록 및 온라인 수, hour는 종료한 시도와 P95 지연 시간(ms), buckets는 오래된 순으로 정렬한 5분 구간 12개다.
+
+GET /actuator/prometheus는 전용 Bearer 토큰을 요구한다. 로컬 개발 실행 시 .data/metrics-token에 난수를 생성한다. 콘솔 세션만으로 수집하거나 일반 워커에 토큰을 전달하지 않는다.

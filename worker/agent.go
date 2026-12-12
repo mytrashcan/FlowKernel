@@ -34,6 +34,7 @@ func agent(name string) error {
 	client := rpc.NewControlPlaneClient(conn)
 	ctx := metadata.AppendToOutgoingContext(context.Background(), "authorization", "Bearer "+token)
 	lastContact := time.Now()
+	idle := 500 * time.Millisecond
 	node := &rpc.Node{Name: name, Platform: runtime.GOOS + "/" + runtime.GOARCH}
 	for {
 		req, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -49,9 +50,11 @@ func agent(name string) error {
 		}
 		lastContact = time.Now()
 		if a.Lease == nil {
-			time.Sleep(500 * time.Millisecond)
+			time.Sleep(idle)
+			idle = min(500*time.Millisecond, idle*2)
 			continue
 		}
+		idle = 25 * time.Millisecond
 		report := execute(ctx, client, a)
 		if report == nil {
 			continue

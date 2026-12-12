@@ -2,8 +2,9 @@
 
 PostgreSQL에 작업 요청을 저장하고 Go 워커로 병렬 실행하는 로컬 작업 관리 시스템. Spring Boot 4.2와 Java 25를 사용한다.
 
-## v0.7 기능
+## v0.8 기능
 
+- 운영 지표, Prometheus 수집과 경보 규칙, Grafana 대시보드, [워커 비교 실험](docs/benchmarks/README.md)
 - Spring Security 세션 인증, 역할별 접근 제어, 계정 관리와 감사 기록
 - 로컬 main의 Go 워커 테스트와 Linux ARM64 빌드, 실시간 로그 및 SHA-256 검증 다운로드
 - YAML 기반 DAG 실행, 의존 관계 그래프, 단계별 재시도와 실패 격리
@@ -63,3 +64,13 @@ Git과 로컬 main 브랜치, Node.js 22.12 이상과 npm, PowerShell 7, curl.ex
 
 실행 중인 로컬 서버에서 저장소 루트의 `node scripts/verify-ci.mjs`를 실행하면 실제 빌드 한 건을 등록한다. 로컬 main과 기록된 SHA 일치 여부, SSE 바이트 오프셋과 원본 로그, Go 테스트 통과, 다운로드 크기와 SHA-256, ELF64 AArch64 헤더를 검증한다.
 검증 스크립트는 로컬 초기 관리자 계정을 기본으로 사용한다. 별도 운영자 계정으로 실행하려면 FLOWKERNEL_CI_USER와 FLOWKERNEL_CI_PASSWORD 환경 변수를 함께 설정한다.
+
+## 운영 지표
+
+FlowKernel에 로그인해 운영 지표 탭을 열면 전체 대기열과 최근 60분 지표가 보인다. 외부 수집기는 선택 사항이다. 서버가 시작된 뒤 별도 PowerShell 창에서 아래 스크립트를 각각 실행한다.
+
+1. `./scripts/prometheus.ps1`로 [Prometheus](http://127.0.0.1:9090)를 띄운다. 메트릭 수집 주기는 10초다. 로컬 시계열 보존 한도는 7일과 512MB로 설정했다.
+2. `./scripts/grafana.ps1`로 [Grafana 운영 현황](http://127.0.0.1:3000/d/flowkernel-ops)을 띄운다. Grafana의 로컬 관리자 이름은 admin이며 별도 초기 비밀번호는 .data/grafana-password.txt에 있다.
+3. 수집이 시작되면 `./scripts/verify-monitoring.ps1`로 인증, 구간별 건수, 수집 상태, 규칙 4개, 패널 6개와 쿼리 14개를 검증한다.
+
+서비스들은 127.0.0.1에만 바인딩한다. Prometheus 웹 화면은 별도 로그인 없이 로컬에서 접근할 수 있다. 경보는 Prometheus 내부 평가만 구성했으며 외부 메시지는 발송하지 않는다. 각 콘솔에서 Ctrl+C로 해당 프로세스를 종료한다.
