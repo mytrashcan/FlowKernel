@@ -17,7 +17,7 @@ class RunQueue {
     Optional<Long> submit(String job, int priority, int retries) {
         Schedules.validate(priority, retries);
         return db.queryForList("""
-            INSERT INTO job_run(job,priority,retries) SELECT name,?,? FROM job WHERE name=? RETURNING id
+            INSERT INTO job_run(job,priority,retries) SELECT name,?,? FROM job WHERE name=? AND name<>'worker-ci' RETURNING id
             """, Long.class, priority, retries, job).stream().findFirst();
     }
 

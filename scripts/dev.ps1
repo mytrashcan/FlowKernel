@@ -1,6 +1,8 @@
 param([switch]$Run)
 . "$PSScriptRoot/env.ps1"
 . "$PSScriptRoot/db.ps1"
+$env:FLOWKERNEL_REPO = $root
+$env:FLOWKERNEL_BUILDS = Join-Path $root '.data/builds'
 $env:FLOWKERNEL_WORKER = Join-Path $tools 'worker.exe'
 Push-Location "$root/frontend"
 try {
@@ -19,7 +21,9 @@ try {
     if ($LASTEXITCODE) { throw 'Server verification failed' }
     if ($Run) {
         $jar = "$tools/flowkernel.jar"
-        Copy-Item "$root/server/target/server-0.5.0-SNAPSHOT.jar" $jar -Force
+        Copy-Item "$root/server/target/server-0.6.0-SNAPSHOT.jar" $jar -Force
+        Copy-Item $env:FLOWKERNEL_WORKER "$tools/active-worker.exe" -Force
+        $env:FLOWKERNEL_WORKER = "$tools/active-worker.exe"
         $env:FLOWKERNEL_TOKEN = [guid]::NewGuid().ToString('N')
         java -jar $jar --flowkernel.local-workers=true
         if ($LASTEXITCODE) { throw 'Server exited with an error' }

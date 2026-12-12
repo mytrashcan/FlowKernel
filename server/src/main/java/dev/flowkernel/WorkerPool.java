@@ -43,7 +43,10 @@ class WorkerPool {
         UUID token = UUID.randomUUID();
         return queue.claimFor(name,token).map(run -> Assignment.newBuilder()
             .setLease(Lease.newBuilder().setWorker(name).setId(run.id()).setToken(token.toString()))
-            .setJob(run.job()).setTimeoutMs(timeout).build()).orElse(Assignment.getDefaultInstance());
+            .setJob(run.job())
+            .setRevision(run.job().equals("worker-ci") ? db.queryForObject(
+                "SELECT revision FROM ci_build WHERE run_id=?",String.class,run.id()) : "")
+            .setTimeoutMs(run.job().equals("worker-ci") ? 180000 : timeout).build()).orElse(Assignment.getDefaultInstance());
     }
 
     @Transactional
@@ -62,6 +65,13 @@ class WorkerPool {
         Lease lease = report.getLease();
         if (!heartbeat(lease)) return false;
         String status = report.getTimedOut() ? "TIMED_OUT" : report.getExitCode()==0 ? "SUCCEEDED" : "FAILED";
+        if (status.equals("SUCCEEDED") && Boolean.TRUE.equals(db.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM ci_build WHERE run_id=?)",Boolean.class,lease.getId()))) {
+            if (!report.getSha256().matches("[a-f0-9]{64}") || report.getArtifactSize()<=0
+                    || report.getArtifactSize()>64L*1024*1024) throw new IllegalArgumentException();
+            db.update("UPDATE ci_build SET sha256=?,artifact_size=? WHERE run_id=?",
+                report.getSha256(),report.getArtifactSize(),lease.getId());
+        }
         queue.finish(lease.getId(), new RunQueue.Result(status, report.getTimedOut()?null:report.getExitCode(),
             report.getElapsedMs(),report.getOutput().replace("\u0000","")));
         return true;

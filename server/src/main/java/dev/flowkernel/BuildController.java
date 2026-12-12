@@ -1,0 +1,107 @@
+package dev.flowkernel;
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.security.*;
+import java.util.*;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.*;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import tools.jackson.databind.json.JsonMapper;
+
+@RestController
+@RequestMapping("/api/builds")
+class BuildController {
+    private final Builds builds;
+    private final String secret;
+    private final String repository;
+
+    BuildController(Builds builds,@Value("${FLOWKERNEL_WEBHOOK_SECRET:}") String secret,
+                    @Value("${FLOWKERNEL_GITHUB_REPO:}") String repository) {
+        this.builds=builds;
+        this.secret=secret;
+        this.repository=repository;
+    }
+
+    @GetMapping List<Map<String,Object>> recent() { return builds.recent(); }
+    @GetMapping("/source") Map<String,String> source() {
+        return Map.of("ref","main","revision",builds.head());
+    }
+
+    @PostMapping(consumes=MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    Map<String,Long> submit(@RequestBody Map<String,String> body) {
+        return Map.of("id",builds.submit(body.get("revision"),null));
+    }
+
+    @PostMapping(value="/github",consumes=MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    Map<String,Long> github(@RequestHeader("X-GitHub-Event") String event,
+                           @RequestHeader("X-GitHub-Delivery") UUID delivery,
+                           @RequestHeader("X-Hub-Signature-256") String signature,
+                           @RequestBody byte[] payload) throws GeneralSecurityException {
+        if (secret.length()<32 || repository.isBlank()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        var mac=Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8),"HmacSHA256"));
+        String expected="sha256="+HexFormat.of().formatHex(mac.doFinal(payload));
+        if (!MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),signature.getBytes(StandardCharsets.UTF_8)))
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
+        if (!event.equals("push")) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        var root=JsonMapper.shared().readTree(payload);
+        if (!repository.equals(root.path("repository").path("full_name").asString(""))
+            || !"refs/heads/main".equals(root.path("ref").asString("")))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        return Map.of("id",builds.submit(root.path("after").asString(""),delivery));
+    }
+
+    @GetMapping(value="/{id}/events",produces=MediaType.TEXT_EVENT_STREAM_VALUE)
+    SseEmitter stream(@PathVariable long id,@RequestHeader(value="Last-Event-ID",defaultValue="0") int offset) {
+        builds.status(id);
+        if (offset<0 || offset>530000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        var emitter=new SseEmitter(210000L);
+        var thread=Thread.ofVirtual().start(()->{
+            int cursor=offset;
+            Path path=builds.logs(id);
+            try {
+                for (int i=0;i<800;i++) {
+                    String status=builds.status(id);
+                    if (Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)) {
+                        try (var file=new RandomAccessFile(path.toFile(),"r")) {
+                            file.seek(cursor);
+                            byte[] chunk=new byte[8192];
+                            int n;
+                            while ((n=file.read(chunk))>0) {
+                                cursor+=n;
+                                emitter.send(SseEmitter.event().name("chunk").id(Integer.toString(cursor))
+                                    .data(Base64.getEncoder().encodeToString(Arrays.copyOf(chunk,n))));
+                            }
+                        }
+                    }
+                    if (!status.equals("QUEUED") && !status.equals("RUNNING")) {
+                        emitter.send(SseEmitter.event().name("end").data(status));
+                        break;
+                    }
+                    if (i%32==0) emitter.send(SseEmitter.event().comment("keepalive"));
+                    Thread.sleep(250);
+                }
+                emitter.complete();
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            } catch (Exception e) { emitter.completeWithError(e); }
+        });
+        emitter.onCompletion(thread::interrupt);
+        return emitter;
+    }
+
+    @GetMapping("/{id}/artifact")
+    ResponseEntity<byte[]> download(@PathVariable long id) throws IOException,NoSuchAlgorithmException {
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM)
+            .header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename="+Builds.FILE+"-"+id)
+            .body(builds.artifact(id));
+    }
+}

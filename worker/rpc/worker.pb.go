@@ -138,6 +138,7 @@ type Assignment struct {
 	Lease         *Lease                 `protobuf:"bytes,1,opt,name=lease,proto3" json:"lease,omitempty"`
 	Job           string                 `protobuf:"bytes,2,opt,name=job,proto3" json:"job,omitempty"`
 	TimeoutMs     int64                  `protobuf:"varint,3,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"`
+	Revision      string                 `protobuf:"bytes,4,opt,name=revision,proto3" json:"revision,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -193,6 +194,13 @@ func (x *Assignment) GetTimeoutMs() int64 {
 	return 0
 }
 
+func (x *Assignment) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
+}
+
 type Report struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Lease         *Lease                 `protobuf:"bytes,1,opt,name=lease,proto3" json:"lease,omitempty"`
@@ -200,6 +208,8 @@ type Report struct {
 	Output        string                 `protobuf:"bytes,3,opt,name=output,proto3" json:"output,omitempty"`
 	ElapsedMs     int64                  `protobuf:"varint,4,opt,name=elapsed_ms,json=elapsedMs,proto3" json:"elapsed_ms,omitempty"`
 	TimedOut      bool                   `protobuf:"varint,5,opt,name=timed_out,json=timedOut,proto3" json:"timed_out,omitempty"`
+	Sha256        string                 `protobuf:"bytes,6,opt,name=sha256,proto3" json:"sha256,omitempty"`
+	ArtifactSize  int64                  `protobuf:"varint,7,opt,name=artifact_size,json=artifactSize,proto3" json:"artifact_size,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -269,6 +279,20 @@ func (x *Report) GetTimedOut() bool {
 	return false
 }
 
+func (x *Report) GetSha256() string {
+	if x != nil {
+		return x.Sha256
+	}
+	return ""
+}
+
+func (x *Report) GetArtifactSize() int64 {
+	if x != nil {
+		return x.ArtifactSize
+	}
+	return 0
+}
+
 type Ack struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Accepted      bool                   `protobuf:"varint,1,opt,name=accepted,proto3" json:"accepted,omitempty"`
@@ -324,20 +348,23 @@ const file_worker_proto_rawDesc = "" +
 	"\x05Lease\x12\x16\n" +
 	"\x06worker\x18\x01 \x01(\tR\x06worker\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\x03R\x02id\x12\x14\n" +
-	"\x05token\x18\x03 \x01(\tR\x05token\"i\n" +
+	"\x05token\x18\x03 \x01(\tR\x05token\"\x85\x01\n" +
 	"\n" +
 	"Assignment\x12*\n" +
 	"\x05lease\x18\x01 \x01(\v2\x14.flowkernel.v1.LeaseR\x05lease\x12\x10\n" +
 	"\x03job\x18\x02 \x01(\tR\x03job\x12\x1d\n" +
 	"\n" +
-	"timeout_ms\x18\x03 \x01(\x03R\ttimeoutMs\"\xa5\x01\n" +
+	"timeout_ms\x18\x03 \x01(\x03R\ttimeoutMs\x12\x1a\n" +
+	"\brevision\x18\x04 \x01(\tR\brevision\"\xe2\x01\n" +
 	"\x06Report\x12*\n" +
 	"\x05lease\x18\x01 \x01(\v2\x14.flowkernel.v1.LeaseR\x05lease\x12\x1b\n" +
 	"\texit_code\x18\x02 \x01(\x05R\bexitCode\x12\x16\n" +
 	"\x06output\x18\x03 \x01(\tR\x06output\x12\x1d\n" +
 	"\n" +
 	"elapsed_ms\x18\x04 \x01(\x03R\telapsedMs\x12\x1b\n" +
-	"\ttimed_out\x18\x05 \x01(\bR\btimedOut\"!\n" +
+	"\ttimed_out\x18\x05 \x01(\bR\btimedOut\x12\x16\n" +
+	"\x06sha256\x18\x06 \x01(\tR\x06sha256\x12#\n" +
+	"\rartifact_size\x18\a \x01(\x03R\fartifactSize\"!\n" +
 	"\x03Ack\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\bR\baccepted2\xb4\x01\n" +
 	"\fControlPlane\x126\n" +

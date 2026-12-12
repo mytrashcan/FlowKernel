@@ -1,4 +1,4 @@
-# FlowKernel v0.5 설계
+# FlowKernel v0.6 설계
 
 브라우저 → Spring MVC → PostgreSQL job_run ← WorkerPool ↔ gRPC ↔ Go 워커 → 작업 프로세스
 
@@ -45,3 +45,9 @@ Windows x64, PostgreSQL 17.12, Go 워커 2개, 로컬 루프백에서 검증했�
 ### 로컬 검증
 
 Windows x64에서 Go 워커 두 개와 PostgreSQL 17.12를 사용했다. examples/retry.yaml을 실행해 두 시간 초과 단계의 시작·종료 시각이 겹치는 것을 확인했다. timeoutB의 두 번째 시도까지 종료된 후 publish와 notify는 실행 없이 건너뛰었고 separate는 성공했다. 브라우저에서 examples/parallel.yaml과 같은 정의를 검증하고 실행해 네 단계의 성공과 그래프 표시를 확인했다. 순환 참조를 넣은 정의는 검증 API가 HTTP 400으로 거절했다.
+
+## ADR 006 · 신뢰하는 워커 저장소의 CI
+
+빌드 요청과 Git 커밋을 같은 트랜잭션에 저장한다. 일반 작업, Cron, YAML 경로에서 worker-ci를 직접 등록할 수 없다. gRPC로 실행 ID와 커밋을 받은 워커는 git archive로 worker 디렉터리를 임시 작업 공간에 풀고 심볼릭 링크와 상위 디렉터리 접근을 거부한다. 준비된 Go 모듈 캐시를 사용해 테스트 후 Linux ARM64 바이너리를 생성한다. 빌드 시간 제한은 180초이며 진행 중에는 임대를 연장한다.
+
+서버와 워커는 .data/builds 아래 실행별 저장소를 공유한다. 로그는 512 KiB까지만 기록하고 SSE로 전달한다. 워커가 보고한 해시와 크기는 성공 처리와 함께 저장한다. 다운로드 시 서버가 다시 해시를 계산한다. 산출물의 자동 만료는 아직 없으며 다른 호스트로 분리할 때는 공용 저장소가 필요하다. Go 테스트 코드는 호스트 사용자로 실행되며 격리된 환경이 아니다.

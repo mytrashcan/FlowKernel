@@ -1,4 +1,4 @@
-# v0.5 API
+# v0.6 API
 
 모든 경로는 로컬 서버 기준이다. v0.1의 동기식 /api/demo 경로는 제거했다.
 
@@ -54,3 +54,16 @@ $uri = 'http://127.0.0.1:8787/api/pipelines'
 $result = Invoke-RestMethod $uri -Method Post -ContentType 'text/plain;charset=UTF-8' -Body $yaml
 Invoke-RestMethod "$uri/$($result.id)"
 ~~~
+
+## 워커 빌드
+
+| 요청 | 동작 |
+|---|---|
+| GET /api/builds/source | 로컬 main의 커밋 해시 조회 |
+| POST /api/builds | JSON의 revision이 현재 main과 일치하면 202와 실행 ID를 반환하고 다르면 409 |
+| GET /api/builds | 최근 빌드 50건과 커밋, 워커, 상태, 크기, SHA-256 |
+| GET /api/builds/{id}/events | SSE chunk 이벤트는 Base64 바이트, ID는 로그 오프셋. end 이벤트는 최종 상태 |
+| GET /api/builds/{id}/artifact | 성공한 결과만 다운로드. 파일이 없으면 410, 해시가 다르면 409 |
+| POST /api/builds/github | GitHub push 서명과 저장소, 브랜치, 커밋을 검증하고 전달 ID별로 한 번 등록 |
+
+GitHub 수신은 기본적으로 꺼져 있다. FLOWKERNEL_GITHUB_REPO에 owner/repository, FLOWKERNEL_WEBHOOK_SECRET에 32자 이상의 비밀값을 설정하면 서명 검증을 활성화한다. 외부 저장소를 자동으로 가져오지 않는다. 해당 커밋이 로컬 main과 일치해야 하며 서버는 루프백에서만 수신한다.

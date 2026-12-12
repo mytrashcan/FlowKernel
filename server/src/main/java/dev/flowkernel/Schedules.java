@@ -37,7 +37,7 @@ class Schedules {
         validate(priority, retries);
         return db.queryForList("""
             INSERT INTO job_schedule(job,cron,priority,retries,next_at)
-            SELECT name,?,?,?,? FROM job WHERE name=? RETURNING id
+            SELECT name,?,?,?,? FROM job WHERE name=? AND name<>'worker-ci' RETURNING id
             """, Long.class, cron, priority, retries, next(cron, Instant.now()), job)
             .stream().findFirst().orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST));
     }

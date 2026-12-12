@@ -71,6 +71,9 @@ func agent(name string) error {
 }
 
 func execute(ctx context.Context, client rpc.ControlPlaneClient, a *rpc.Assignment) *rpc.Report {
+	if a.Job == "worker-ci" {
+		return runBuild(ctx, client, a)
+	}
 	start := time.Now()
 	runCtx, stop := context.WithTimeout(ctx, time.Duration(a.TimeoutMs)*time.Millisecond)
 	defer stop()

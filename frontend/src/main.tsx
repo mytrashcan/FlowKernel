@@ -1,10 +1,11 @@
 import {useEffect,useRef,useState, type FormEvent} from 'react'
 import {createRoot} from 'react-dom/client'
-import {GitBranch, Activity, Layers, CalendarClock, Plus, Clock, CircleCheck, CircleAlert, X, ArrowRight, ChevronRight, Pause, Play, Trash2, RefreshCw} from 'lucide-react'
+import {Hammer, GitBranch, Activity, Layers, CalendarClock, Plus, Clock, CircleCheck, CircleAlert, X, ArrowRight, ChevronRight, Pause, Play, Trash2, RefreshCw} from 'lucide-react'
 import './styles.css'
+import {Builds} from './Builds'
 import {Pipelines} from './Pipelines'
 
-const jobs:Record<string,string>={inventory:'시스템 정보 수집',success:'정상 처리 샘플',failure:'오류 처리 샘플',slow:'시간 초과 샘플'}
+const jobs:Record<string,string>={'worker-ci':'Go 워커 빌드',inventory:'시스템 정보 수집',success:'정상 처리 샘플',failure:'오류 처리 샘플',slow:'시간 초과 샘플'}
 const labels:Record<string,string>={SKIPPED:'건너뜀',WAITING:'선행 대기',QUEUED:'대기 중',RUNNING:'실행 중',SUCCEEDED:'성공',FAILED:'실패',TIMED_OUT:'시간 초과',CANCELLED:'취소',INTERRUPTED:'중단'}
 const priorities=['낮음','보통','높음']
 interface Worker {name:string;platform:string;online:boolean;last_seen:string;active_id:number|null}
@@ -29,7 +30,7 @@ function App(){
  const [workers,setWorkers]=useState<Worker[]>([])
  const [runs,setRuns]=useState<Run[]>([])
  const [schedules,setSchedules]=useState<Schedule[]>([])
- const [tab,setTab]=useState<'runs'|'schedules'|'pipelines'>('runs')
+ const [tab,setTab]=useState<'runs'|'schedules'|'pipelines'|'builds'>('runs')
  const [filter,setFilter]=useState('')
  const [connected,connect]=useState<boolean|null>(null)
  const [error,fail]=useState('')
@@ -94,9 +95,10 @@ function App(){
  <button aria-pressed={tab==='runs'} onClick={()=>setTab('runs')}><Activity/>실행 이력</button>
  <button aria-pressed={tab==='schedules'} onClick={()=>setTab('schedules')}><CalendarClock/>예약 관리 ({schedules.length})</button>
  <button aria-pressed={tab==='pipelines'} onClick={()=>setTab('pipelines')}><GitBranch/>파이프라인</button>
+ <button aria-pressed={tab==='builds'} onClick={()=>setTab('builds')}><Hammer/>빌드</button>
  {tab==='runs'&&<select aria-label="상태 필터" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">전체 상태</option>{Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>}
  </div>
- {tab==='pipelines'?<Pipelines labels={labels}/>:<><div className="scroll">{tab==='runs'?<table>
+ {tab==='builds'?<Builds labels={labels}/>:tab==='pipelines'?<Pipelines labels={labels}/>:<><div className="scroll">{tab==='runs'?<table>
  <thead><tr>{['실행 ID','작업','상태','우선순위','시도','등록 시각','소요 시간',''].map(h=><th key={h}>{h}</th>)}</tr></thead>
  <tbody>{visible.map(r=><tr key={r.id}>
  <td>#{r.id}</td><td><strong>{jobs[r.job]}</strong>{r.pipeline_id&&<small>#{r.pipeline_id} · {r.step_name}</small>}{r.schedule_id&&<small>예약 #{r.schedule_id}</small>}{r.retry_of&&<small>#{r.retry_of} 재시도</small>}</td>
@@ -118,9 +120,9 @@ function App(){
  {selected?detail?<><h3>{jobs[detail.job]} {badge(detail)}</h3>
  <dl>{Object.entries({'담당 워커':detail.worker_name??'—','등록':date(detail.created_at),'실행 가능':date(detail.available_at),'시작':date(detail.started_at),'종료':date(detail.finished_at),'종료 코드':detail.exit_code??'—','소요 시간':duration(detail)}).map(([k,v])=><div className="line" key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
  <pre>{detail.output||'출력 없음'}</pre>
- {detail.status==='QUEUED'?<button disabled={busy} onClick={()=>send('runs/'+selected+'/cancel',()=>dialog.current?.close())}>대기 취소</button>:!detail.pipeline_id&&detail.status!=='RUNNING'&&<button disabled={busy} onClick={()=>send('runs?job='+detail.job+'&priority='+detail.priority+'&retries='+detail.retries,()=>{setFilter('');dialog.current?.close()})}><RefreshCw/>같은 설정으로 실행</button>}</>:<p>최근 100건에서 벗어난 실행입니다.</p>:
+ {detail.status==='QUEUED'?<button disabled={busy} onClick={()=>send('runs/'+selected+'/cancel',()=>dialog.current?.close())}>대기 취소</button>:!detail.pipeline_id&&detail.job!=='worker-ci'&&detail.status!=='RUNNING'&&<button disabled={busy} onClick={()=>send('runs?job='+detail.job+'&priority='+detail.priority+'&retries='+detail.retries,()=>{setFilter('');dialog.current?.close()})}><RefreshCw/>같은 설정으로 실행</button>}</>:<p>최근 100건에서 벗어난 실행입니다.</p>:
  <form onSubmit={register}>
- <label>작업<select name="job">{Object.entries(jobs).map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
+ <label>작업<select name="job">{Object.entries(jobs).filter(([k])=>k!=='worker-ci').map(([k,v])=><option value={k} key={k}>{v}</option>)}</select></label>
  <label>실행 방식<select value={recurring?'schedule':'now'} onChange={e=>repeat(e.target.value==='schedule')}><option value="now">즉시 등록</option><option value="schedule">반복 예약</option></select></label>
  {recurring&&<label>Cron 표현식 · Asia/Seoul<input name="cron" required defaultValue="0 0 9 * * *" maxLength={100}/><small>초 분 시 일 월 요일 · 기본값은 매일 오전 9시</small></label>}
  <div className="line"><label>우선순위<select name="priority" defaultValue="1">{priorities.map((v,i)=><option key={i} value={i}>{v}</option>)}</select></label>

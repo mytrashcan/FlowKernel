@@ -12,7 +12,7 @@ class Pipelines {
     Pipelines(JdbcTemplate db) { this.db=db; }
 
     PipelineSpec validate(String yaml) {
-        return PipelineSpec.parse(yaml,new HashSet<>(db.queryForList("SELECT name FROM job",String.class)));
+        return PipelineSpec.parse(yaml,new HashSet<>(db.queryForList("SELECT name FROM job WHERE name<>'worker-ci'",String.class)));
     }
 
     @Transactional
