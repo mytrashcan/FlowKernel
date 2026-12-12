@@ -1,4 +1,5 @@
 // Windows dev tools or a Linux CI checkout with Java, Go, psql and .tools/worker.
+import {fixture} from './verify-managed.mjs'
 import assert from 'node:assert/strict'
 import {execFileSync,spawn} from 'node:child_process'
 import {randomBytes,createHash} from 'node:crypto'
@@ -115,7 +116,53 @@ async function build(source){
  return row.sha256
 }
 
-let created=false,child,exited,timer
+let created=false,child,exited,timer,managed
+async function start(env){
+ cookie='';csrf=''
+ child=spawn(windows?join(tools,'jdk/bin/java.exe'):'java',['-jar',join(root,'server/target/server-0.15.0-SNAPSHOT.jar'),
+  '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/'+db,'--server.address=127.0.0.1','--server.port=0',
+  '--flowkernel.grpc-port=0','--flowkernel.local-workers=true'],{cwd:root,env,windowsHide:true,stdio:['ignore','pipe','pipe']})
+ exited=new Promise(resolve=>child.once('exit',resolve))
+ child.stderr.resume()
+ base=await new Promise((resolve,reject)=>{
+  let logs=''
+  timer=setTimeout(()=>reject(Error('Server startup timed out')),60000)
+  child.once('error',reject)
+  child.once('exit',()=>reject(Error('Server exited early')))
+  child.stdout.on('data',chunk=>{
+   logs=(logs+chunk).slice(-8192)
+   const port=logs.match(/Tomcat started on port (\d+)/)?.[1]
+   if(port&&logs.includes('Started FlowKernel in '))resolve('http://127.0.0.1:'+port+'/api/')
+  })
+ })
+ clearTimeout(timer)
+ await request('builds/sources',401)
+ csrf=(await json('session')).csrf
+ for(let i=0;i<20;i++){
+  const auth=await fetch(base+'login',{method:'POST',headers:{cookie,'X-CSRF-TOKEN':csrf},
+   body:new URLSearchParams({username:'admin',password:admin}),signal:AbortSignal.timeout(5000)})
+  if(auth.status===204){
+   for(const line of auth.headers.getSetCookie())if(line.startsWith('JSESSIONID='))cookie=line.split(';')[0]
+   break
+  }
+  assert.equal(auth.status,401)
+  await delay(250)
+ }
+ const session=await json('session')
+ assert.equal(session.username,'admin')
+ csrf=session.csrf
+}
+async function stop(){
+ clearTimeout(timer)
+ if(child?.pid){
+  if(child.exitCode===null){
+   if(windows)execFileSync('taskkill.exe',['/PID',String(child.pid),'/T','/F'],{stdio:'ignore'})
+   else child.kill('SIGTERM')
+  }
+  await exited
+ }
+ child=undefined
+}
 try {
  for(const source of sources){
   const dir=join(source.origin,source.module)
@@ -148,43 +195,13 @@ try {
  await writeFile(config,JSON.stringify([...sources,...workflows.map(({artifact,...entry})=>entry)]))
  sql('CREATE DATABASE '+db+' TEMPLATE template0')
  created=true
- const env={...process.env,SPRING_DATASOURCE_PASSWORD:password,FLOWKERNEL_REPO:root,
+ managed=await fixture(root,temp,git)
+ const env={...process.env,...managed.env,SPRING_DATASOURCE_PASSWORD:password,FLOWKERNEL_REPO:root,
   FLOWKERNEL_BUILDS:join(temp,'builds'),FLOWKERNEL_SOURCES:config,FLOWKERNEL_ADMIN_PASSWORD:admin,
   FLOWKERNEL_MASTER_KEY:randomBytes(32).toString('hex'),FLOWKERNEL_TOKEN:randomBytes(32).toString('hex'),FLOWKERNEL_WORKER:join(tools,windows?'worker.exe':'worker'),
   GOCACHE:join(tools,'go-cache'),GOPATH:join(tools,'gopath'),PATH:windows?join(tools,'go/bin')+';'+process.env.PATH:process.env.PATH}
  delete env.FLOWKERNEL_WEBHOOK_SECRET
- child=spawn(windows?join(tools,'jdk/bin/java.exe'):'java',['-jar',join(root,'server/target/server-0.14.0-SNAPSHOT.jar'),
-  '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/'+db,'--server.address=127.0.0.1','--server.port=0',
-  '--flowkernel.grpc-port=0','--flowkernel.local-workers=true'],{cwd:root,env,windowsHide:true,stdio:['ignore','pipe','pipe']})
- exited=new Promise(resolve=>child.once('exit',resolve))
- child.stderr.resume()
- base=await new Promise((resolve,reject)=>{
-  let logs=''
-  timer=setTimeout(()=>reject(Error('Server startup timed out')),60000)
-  child.once('error',reject)
-  child.once('exit',()=>reject(Error('Server exited early')))
-  child.stdout.on('data',chunk=>{
-   logs=(logs+chunk).slice(-8192)
-   const port=logs.match(/Tomcat started on port (\d+)/)?.[1]
-   if(port&&logs.includes('Started FlowKernel in '))resolve('http://127.0.0.1:'+port+'/api/')
-  })
- })
- clearTimeout(timer)
- await request('builds/sources',401)
- csrf=(await json('session')).csrf
- for(let i=0;i<20;i++){
-  const auth=await fetch(base+'login',{method:'POST',headers:{cookie,'X-CSRF-TOKEN':csrf},
-   body:new URLSearchParams({username:'admin',password:admin}),signal:AbortSignal.timeout(5000)})
-  if(auth.status===204){
-   for(const line of auth.headers.getSetCookie())if(line.startsWith('JSESSIONID='))cookie=line.split(';')[0]
-   break
-  }
-  assert.equal(auth.status,401)
-  await delay(250)
- }
- const session=await json('session')
- assert.equal(session.username,'admin')
- csrf=session.csrf
+ await start(env)
  const list=await json('builds/sources')
  assert.deepEqual(list.map(item=>item.id),['flowkernel','ledger','reports',...workflows.map(w=>w.id)])
  assert.ok(list.every(item=>!('origin' in item)))
@@ -215,6 +232,8 @@ try {
  await request('runs/'+restricted.run_id,404)
  await request('builds/source?source=ledger',404)
  await request('builds',404,{source:'ledger',revision:restricted.revision})
+ await request('admin/sources',403)
+ await request('admin/sources',403,{})
  await request('admin/secrets',403)
  await request('admin/secrets/dag/FK_TEST',403,{value:secret})
  cookie=adminCookie
@@ -274,17 +293,15 @@ try {
   }
   console.log('Verified Docker secret delivery, redaction, artifact rejection and removal.')
  }
+ await managed.verify(request,json,docker,async()=>{
+  await stop()
+  await start(env)
+ })
  assert.deepEqual(await json('builds?source=flowkernel'),[])
  console.log('Verified independent builds, stale and unknown source rejection, and filtered history.')
 } finally {
- clearTimeout(timer)
- if(child?.pid){
-  if(child.exitCode===null){
-   if(windows)execFileSync('taskkill.exe',['/PID',String(child.pid),'/T','/F'],{stdio:'ignore'})
-   else child.kill('SIGTERM')
-  }
-  await exited
- }
+ managed?.close()
+ await stop()
  try{
   if(created)sql('DROP DATABASE '+db+' WITH (FORCE)')
  }finally{

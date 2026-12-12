@@ -22,3 +22,14 @@ nav .identity{font-size:13px;font-weight:400;letter-spacing:0;color:#d0def3;over
 .retentionPlan button:not(.primary){color:#aa3030}
 @media(min-width:851px){.admin .retention form{grid-template-columns:repeat(4,minmax(0,1fr)) auto}}
 .admin .retention{padding:18px;margin:28px 0 0}.retention>.line{margin:0 0 10px}
+
+.admin .repoAdmin{padding:18px;margin:28px 0 0;overflow-wrap:anywhere}
+.repoAdmin .line{margin:0 0 10px;gap:10px}
+.repoAdmin h2{margin-right:auto}
+.repoRow{border-top:1px solid #dce4ed;padding:18px 0 0;margin-top:18px}
+.repoRow code,.repoRow small{display:block;margin-bottom:9px}
+.repoRow .line:last-child{margin:12px 0 0}
+.repoRow span:not(.badge){font-size:13px;color:#62728a}
+@media(min-width:851px){.admin .repoAdmin form{grid-template-columns:repeat(3,minmax(0,1fr))}.repoAdmin .wide{grid-column:span 2}}
+@media(max-width:450px){.repoAdmin h2{flex-basis:100%}.repoAdmin button{font-size:13px;padding:8px}}
+.repoRow .line{justify-content:flex-start}.repoRow .line .badge{margin-left:auto}

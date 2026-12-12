@@ -1,6 +1,7 @@
 import {useEffect,useState,type FormEvent,type ReactNode} from 'react'
 import {Layers,LogIn,RefreshCw,UserPlus} from 'lucide-react'
 import './access.css'
+import {Repositories} from './Repositories'
 import {Retention} from './Retention'
 
 export const roles={ADMIN:'관리자',OPERATOR:'운영자',VIEWER:'조회자'}
@@ -162,6 +163,7 @@ export function Admin({username}:{username:string}){
     <td><select disabled={locked} aria-label={u.username+' 권한'} value={u.role} onChange={e=>update(e.target.value,u.enabled)}>{options}</select></td>
     <td>{u.enabled?'활성':'비활성'}</td><td><button disabled={locked} onClick={()=>update(u.role,!u.enabled)}>{u.enabled?'비활성화':'활성화'}</button></td></tr>
   })}</tbody></table></div>
+  <Repositories changed={async id=>{await refresh();selectProject(id);setSecretError('')}}/>
   <div className="line">
    <h2>프로젝트 권한</h2>
    <select aria-label="권한 관리 저장소" disabled={busy} value={current??''} onChange={e=>{selectProject(e.target.value);setSecretError('')}}>

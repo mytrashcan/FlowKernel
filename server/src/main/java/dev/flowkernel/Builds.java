@@ -43,7 +43,10 @@ class Builds {
     }
 
     long submitSource(String id, String revision, UUID delivery) {
-        var source = sources.pin(id,revision);
+        return sources.pin(id,revision,source->enqueue(source,revision,delivery));
+    }
+
+    private long enqueue(GitSources.Source source,String revision,UUID delivery) {
         // One SQL statement keeps the run and its immutable checkout metadata atomic.
         return db.queryForObject("""
             WITH queued AS (INSERT INTO job_run(job) VALUES ('worker-ci') RETURNING id)

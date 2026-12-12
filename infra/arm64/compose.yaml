@@ -19,7 +19,7 @@ services:
   app:
     build:
       context: ./image
-    image: flowkernel:0.14.0-arm64
+    image: flowkernel:0.15.0-arm64
     platform: linux/arm64
     restart: unless-stopped
     init: true
@@ -37,6 +37,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/flowkernel
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?run init.sh}
       FLOWKERNEL_ADMIN_PASSWORD: ${CONSOLE_PASSWORD:?run init.sh}
+      FLOWKERNEL_GIT_HOSTS: ${GIT_HOSTS:-github.com}
       FLOWKERNEL_MASTER_KEY: ${MASTER_KEY:-}
       FLOWKERNEL_TOKEN: ${WORKER_TOKEN:?run init.sh}
       FLOWKERNEL_METRICS_TOKEN: ${METRICS_TOKEN:?run init.sh}

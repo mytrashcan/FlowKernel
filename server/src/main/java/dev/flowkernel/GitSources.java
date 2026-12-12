@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.file.*;
 import java.util.*;
+import java.util.function.*;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import org.springframework.http.HttpStatus;
@@ -15,7 +16,7 @@ final class GitSources {
     static final String LOCAL = "flowkernel";
     record Source(String id, String branch, String module, String image) {}
     record Entry(String id, String origin, String branch, String module, String image) {}
-    private record Remote(Source source, String origin, ReentrantLock lock) {}
+    private record Remote(Source source,String origin,ReentrantLock lock,Supplier<Map<String,String>> environment) {}
 
     private final Path repository, cache;
     private final Map<String,Remote> entries = new LinkedHashMap<>();
@@ -23,7 +24,7 @@ final class GitSources {
     GitSources(Path repository, Path storage, String config) {
         this.repository = repository;
         cache = storage.resolve(".git-cache");
-        entries.put(LOCAL, new Remote(new Source(LOCAL,"main","worker",""), "", new ReentrantLock()));
+        entries.put(LOCAL, new Remote(new Source(LOCAL,"main","worker",""), "", new ReentrantLock(),Map::of));
         if (config.isBlank()) return;
         Entry[] configured;
         try {
@@ -33,18 +34,34 @@ final class GitSources {
         }
         if (configured == null) throw new IllegalArgumentException("Expected a Git source list");
         for (Entry entry : configured) {
-            if (entry == null) throw new IllegalArgumentException("Missing Git source");
-            String id = entry.id(), branch = entry.branch(), module = entry.module();
-            String image = Objects.requireNonNullElse(entry.image(),"");
-            if (!image.isEmpty() && (image.length()>255 || !image.matches("[a-z0-9][a-z0-9._/:-]*(@sha256:[a-f0-9]{64})?")))
-                throw new IllegalArgumentException("Invalid build image");
-            if (id == null || !id.matches("[a-z][a-z0-9_-]{0,39}") || entries.containsKey(id)
-                    || !validPath(branch) || !(".".equals(module) || validPath(module))
-                    || !validOrigin(entry.origin())) {
-                throw new IllegalArgumentException("Invalid or duplicate Git source");
-            }
-            entries.put(id,new Remote(new Source(id,branch,module,image),entry.origin(),new ReentrantLock()));
+            add(entry,Map::of);
         }
+    }
+
+    static Source validate(Entry entry) {
+        if (entry==null) throw new IllegalArgumentException("Missing Git source");
+        String id=entry.id(), branch=entry.branch(), module=entry.module();
+        String image=Objects.requireNonNullElse(entry.image(),"");
+        if (!image.isEmpty() && (image.length()>255 || !image.matches("[a-z0-9][a-z0-9._/:-]*(@sha256:[a-f0-9]{64})?")))
+            throw new IllegalArgumentException("Invalid build image");
+        if (id==null || !id.matches("[a-z][a-z0-9_-]{0,39}") || !validPath(branch)
+                || !(".".equals(module) || validPath(module)) || !validOrigin(entry.origin()))
+            throw new IllegalArgumentException("Invalid Git source");
+        return new Source(id,branch,module,image);
+    }
+
+    synchronized void add(Entry entry,Supplier<Map<String,String>> environment) {
+        Source source=validate(entry);
+        if (entries.putIfAbsent(source.id(),new Remote(source,entry.origin(),new ReentrantLock(),environment))!=null)
+            throw new IllegalArgumentException("Duplicate Git source ID");
+    }
+
+    synchronized boolean registered(String id) { return entries.containsKey(id); }
+
+    <T> T exclusive(String id,Supplier<T> action) {
+        var lock=find(id).lock();
+        if (!lock.tryLock()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"Source busy");
+        try { return action.get(); } finally { lock.unlock(); }
     }
 
     private static boolean validPath(String value) {
@@ -63,9 +80,9 @@ final class GitSources {
         } catch (IllegalArgumentException e) { return false; }
     }
 
-    List<Source> list() { return entries.values().stream().map(Remote::source).toList(); }
+    synchronized List<Source> list() { return entries.values().stream().map(Remote::source).toList(); }
 
-    private Remote find(String id) {
+    private synchronized Remote find(String id) {
         var entry = entries.get(id);
         if (entry == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Unknown Git source");
         return entry;
@@ -82,14 +99,22 @@ final class GitSources {
     String head(String id) {
         Remote remote = find(id);
         if (LOCAL.equals(id)) return sha(git(repository,"rev-parse","--verify","refs/heads/main^{commit}"));
-        String ref = "refs/heads/" + remote.source().branch();
-        String result = git(repository,"ls-remote","--exit-code","--refs",remote.origin(),ref);
+        return exclusive(id,()->probe(remote.origin(),remote.source().branch(),remote.environment().get()));
+    }
+
+    String probe(String origin,String branch,Map<String,String> environment) {
+        String ref = "refs/heads/" + branch;
+        String result = git(repository,environment,"ls-remote","--exit-code","--refs",origin,ref);
         if (!result.endsWith("\t" + ref)) throw unavailable();
         return sha(result.substring(0,result.indexOf('\t')));
     }
 
     // Fetch outside the DB transaction. Never enqueue a different revision from the one reviewed.
-    Source pin(String id, String expected) {
+    long pin(String id,String expected,ToLongFunction<Source> enqueue) {
+        return exclusive(id,()->enqueue.applyAsLong(checkout(id,expected)));
+    }
+
+    private Source checkout(String id,String expected) {
         Remote remote = find(id);
         if (expected == null || !expected.matches("[0-9a-f]{40}"))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid commit");
@@ -97,11 +122,11 @@ final class GitSources {
             if (!head(id).equals(expected)) throw changed();
             return remote.source();
         }
-        if (!remote.lock().tryLock()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"Fetch in progress");
+        var environment=remote.environment().get();
         try {
             Path dir = Files.createDirectories(cache.resolve("repo-" + id + ".git"));
             if (!Files.exists(dir.resolve("HEAD"))) git(dir,"init","--bare","--quiet");
-            git(dir,"fetch","--quiet","--no-tags","--no-auto-maintenance","--depth=1",
+            git(dir,environment,"fetch","--quiet","--no-tags","--no-auto-maintenance","--depth=1",
                 remote.origin(),"refs/heads/" + remote.source().branch());
             String actual = sha(git(dir,"rev-parse","--verify","FETCH_HEAD^{commit}"));
             if (!actual.equals(expected)) throw changed();
@@ -109,7 +134,7 @@ final class GitSources {
             return remote.source();
         } catch (IOException e) {
             throw unavailable();
-        } finally { remote.lock().unlock(); }
+        }
     }
 
     private static String sha(String value) {
@@ -125,8 +150,12 @@ final class GitSources {
     }
 
     private static String git(Path dir, String... args) {
+        return git(dir,Map.of(),args);
+    }
+
+    private static String git(Path dir,Map<String,String> environment,String... args) {
         var command = new ArrayList<>(List.of("git","-C",dir.toString(),"-c","credential.helper=",
-            "-c","http.followRedirects=false","-c","fetch.recurseSubmodules=false"));
+            "-c","http.sslVerify=true","-c","http.followRedirects=false","-c","fetch.recurseSubmodules=false"));
         Collections.addAll(command,args);
         var builder = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD);
         var env = builder.environment();
@@ -135,6 +164,7 @@ final class GitSources {
         env.put("GIT_TERMINAL_PROMPT","0");
         env.put("GIT_CONFIG_NOSYSTEM","1");
         env.put("GIT_CONFIG_GLOBAL",System.getProperty("os.name").startsWith("Windows") ? "NUL" : "/dev/null");
+        env.putAll(environment);
         Process process = null;
         try {
             process = builder.start();

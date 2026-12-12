@@ -15,6 +15,7 @@ interface Build {
 
 async function get<T>(path:string):Promise<T>{
  const response=await apiFetch('/api/builds'+path,{cache:'no-store'})
+ if(response.status===423)throw Error('저장소 동기화가 일시중지됐습니다. 기존 빌드는 계속 조회할 수 있습니다.')
  if(!response.ok)throw new Error('빌드 정보를 가져오지 못했습니다.')
  return response.json()
 }
@@ -115,7 +116,7 @@ function BuildPanel({labels,writable,sources,current,change}:Props & {
   let closed=false
   setLoading(true)
   get<{revision:string}>('/source'+query).then(s=>{if(!closed)setRevision(s.revision)})
-   .catch(()=>{if(!closed){setRevision('');setError('브랜치를 확인할 수 없습니다. 저장소 설정과 연결 상태를 확인하세요.')}})
+   .catch(e=>{if(!closed){setRevision('');setError(e instanceof Error?e.message:'브랜치를 확인할 수 없습니다.')}})
    .finally(()=>{if(!closed)setLoading(false)})
   return ()=>{closed=true}
  },[query,refresh])
@@ -145,6 +146,7 @@ function BuildPanel({labels,writable,sources,current,change}:Props & {
     setRevision('');reload(n=>n+1)
     throw Error('브랜치가 변경됐습니다. 새 커밋을 확인하고 다시 실행하세요.')
    }
+   if(res.status===423){setRevision('');throw Error('저장소 동기화가 일시중지됐습니다.')}
    if(res.status===429)throw Error('저장소 동기화가 진행 중입니다. 잠시 후 다시 시도하세요.')
    if(res.status===503)throw Error('Git에서 커밋을 가져오지 못했습니다.')
    if(!res.ok)throw Error('빌드 시작 실패 · '+res.status)

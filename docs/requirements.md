@@ -118,3 +118,11 @@ GET /api/session에서 username, role, csrf를 읽는다. 로그인 전에도 �
 GET /api/operations는 로그인한 모든 역할에 허용된다. recordedAt은 수집 시각이며 queue는 즉시 실행 가능, 재시도 대기, 선행 대기, 실행 중, 최장 대기 초를 담는다. workers는 등록 및 온라인 수, hour는 종료한 시도와 P95 지연 시간(ms), buckets는 오래된 순으로 정렬한 5분 구간 12개다.
 
 GET /actuator/prometheus는 전용 Bearer 토큰을 요구한다. 로컬 개발 실행 시 .data/metrics-token에 난수를 생성한다. 콘솔 세션만으로 수집하거나 일반 워커에 토큰을 전달하지 않는다.
+
+## 관리자 저장소 API
+
+GET /api/admin/sources는 콘솔에서 등록한 저장소, 허용 호스트와 암호화 가능 여부를 반환한다. 각 항목의 authenticated는 인증 정보 저장 여부다. POST 요청은 관리자 세션과 CSRF 토큰이 필요하다.
+
+- POST /api/admin/sources에 source 객체(id, origin, branch, module, image)를 전달한다. 비공개 저장소는 최상위에 username과 token을 함께 보낸다. 브랜치 확인에 성공하면 201과 프로젝트 ID, 커밋을 반환한다.
+- POST /api/admin/sources/{id}/{action}에 현재 generation을 보낸다. check는 연결을 검사하고 pause는 신규 실행을 막는다. resume은 연결 확인 후 재개한다. rotate는 새 username과 token을 검증한 뒤 교체한다. forget은 저장한 인증 정보를 지우고 일시중지한다.
+- 허용되지 않은 호스트는 403, ID 중복과 버전 충돌은 409, 일시중지한 프로젝트의 일반 커밋 조회와 신규 빌드는 423이다. 대기 중인 작업과 과거 이력은 유지한다.

@@ -1,4 +1,4 @@
-# FlowKernel 0.14.0 · Linux ARM64
+# FlowKernel 0.15.0 · Linux ARM64
 
 OCI Ampere A1 2 OCPU, RAM 12GB 기준이다. Linux ARM64에 Docker Engine, Compose v2(권장 2.39 이상), OpenSSL, curl, GNU coreutils와 tar가 필요하다. 첫 빌드에서 Docker Hub 이미지와 Go 모듈을 내려받는다. 패키지에는 서버와 웹 콘솔, ARM64 워커, 자체 CI용 main 브랜치 Git 번들, 모니터링 설정이 들어 있다. 번들의 커밋은 REVISION에 기록된다.
 
@@ -9,9 +9,9 @@ OCI Ampere A1 2 OCPU, RAM 12GB 기준이다. Linux ARM64에 Docker Engine, Compo
 배포 파일과 체크섬을 같은 디렉터리에 두고 실행한다. 기존에 flowkernel이라는 Compose 프로젝트가 없는 호스트에서 시작한다.
 
 ```sh
-sha256sum -c FlowKernel-0.14.0-linux-arm64.tar.gz.sha256
-tar -xzf FlowKernel-0.14.0-linux-arm64.tar.gz
-cd flowkernel-0.14.0
+sha256sum -c FlowKernel-0.15.0-linux-arm64.tar.gz.sha256
+tar -xzf FlowKernel-0.15.0-linux-arm64.tar.gz
+cd flowkernel-0.15.0
 sh start.sh
 ```
 
@@ -50,7 +50,7 @@ Compose 앱을 다시 생성하면 변경한 설정을 읽는다. 키가 없으�
 
 ## 빈 호스트로 복원하기
 
-같은 버전 패키지와 신뢰된 백업만 사용한다. 원본 서버는 중지해 예약 실행이 중복되지 않도록 한다. 새 호스트에서 압축을 풀고 flowkernel-0.14.0 디렉터리로 이동한다. 아래 경로를 실제 백업 디렉터리로 바꾼다. 기존 볼륨이 있는 환경에서는 실행하지 않는다.
+같은 버전 패키지와 신뢰된 백업만 사용한다. 원본 서버는 중지해 예약 실행이 중복되지 않도록 한다. 새 호스트에서 압축을 풀고 flowkernel-0.15.0 디렉터리로 이동한다. 아래 경로를 실제 백업 디렉터리로 바꾼다. 기존 볼륨이 있는 환경에서는 실행하지 않는다.
 
 ```sh
 set -eu
@@ -70,7 +70,9 @@ sh start.sh
 
 ## 다른 Git 저장소 연결
 
-추가 저장소가 필요하면 압축을 푼 디렉터리에서 sources.json과 compose.override.yaml을 별도로 만든다. 원본 compose.yaml은 체크섬 검사를 위해 유지한다. 아래 예시는 공개 FlowKernel 저장소의 main 브랜치를 HTTPS로 가져온다. 실행 전 표시된 커밋을 검토한다.
+관리 화면에서 HTTPS 저장소를 추가하려면 아래 빌드 전용 Docker 데몬과 이미지를 먼저 준비한다. 기본 허용 호스트는 github.com이다. 사내 Git은 .env에 `GIT_HOSTS=github.com,git.example.org:8443`처럼 정확한 호스트와 명시한 포트를 적고 앱을 다시 생성한다. 사설 인증 기관을 쓰면 compose.override.yaml에서 앱에 CA 번들을 읽기 전용으로 마운트하고 FLOWKERNEL_GIT_CA_FILE에 컨테이너 내부 경로를 지정한다. 관리 → 저장소 관리에서 등록할 때만 읽기 전용 토큰을 입력한다. MASTER_KEY는 DB와 분리해 백업한다.
+
+파일 설정으로 추가 저장소가 필요하면 압축을 푼 디렉터리에서 sources.json과 compose.override.yaml을 별도로 만든다. 원본 compose.yaml은 체크섬 검사를 위해 유지한다. 아래 예시는 공개 FlowKernel 저장소의 main 브랜치를 HTTPS로 가져온다. 실행 전 표시된 커밋을 검토한다.
 
 ```json
 [{"id":"upstream","origin":"https://github.com/mytrashcan/FlowKernel.git","branch":"main","module":"worker"}]

@@ -2,7 +2,7 @@ name: Docker builds
 on:
   push:
     branches: [main, 'feature/**']
-    paths: ['worker/**', 'server/**', 'frontend/**', 'scripts/verify-sources.mjs', 'examples/ci/**', '.github/workflows/docker.yml']
+    paths: ['worker/**', 'server/**', 'frontend/**', 'scripts/verify-sources.mjs', 'scripts/verify-managed.mjs', 'examples/ci/**', '.github/workflows/docker.yml']
   workflow_dispatch:
 permissions:
   contents: read

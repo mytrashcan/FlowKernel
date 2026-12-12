@@ -30,6 +30,7 @@ function fingerprint(db){
  if(sql(db,"SELECT to_regclass('flowkernel.project_grant') IS NOT NULL")==='t')names.push('project_grant')
  if(sql(db,"SELECT to_regclass('flowkernel.project_secret') IS NOT NULL")==='t')names.push('project_secret')
  if(sql(db,"SELECT to_regclass('flowkernel.build_retention') IS NOT NULL")==='t')names.push('build_retention')
+ if(sql(db,"SELECT to_regclass('flowkernel.managed_source') IS NOT NULL")==='t')names.push('managed_source')
  return Object.fromEntries(names.map(name=>{
   // Worker heartbeats continue while taking an online backup.
   const col=name==='worker_node'?"to_jsonb(t)-'last_seen'":'to_jsonb(t)'
@@ -85,7 +86,7 @@ async function backup(){
 }
 async function smoke(db,temp,restored,binary){
  const child=spawn(join(root,'.tools/jdk/bin/java.exe'),[
-  '-jar',join(root,'server/target/server-0.14.0-SNAPSHOT.jar'),'--server.port=0',
+  '-jar',join(root,'server/target/server-0.15.0-SNAPSHOT.jar'),'--server.port=0',
   '--server.address=127.0.0.1','--flowkernel.dispatch=false','--flowkernel.local-workers=false',
   '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/'+db
  ],{cwd:root,windowsHide:true,stdio:['ignore','pipe','ignore'],env:{...env,
@@ -118,6 +119,8 @@ async function smoke(db,temp,restored,binary){
   assert.equal((await request('login',{method:'POST',body:new URLSearchParams({username:'admin',password})})).status,204)
   assert.equal((await (await request('runs')).json()).length,Math.min(100,restored.job_run.count))
   assert.equal((await (await request('admin/users')).json()).length,restored.operator_account.count)
+  const catalog=await (await request('admin/sources')).json()
+  assert.equal(catalog.items.length,restored.managed_source?.count??0)
   if(binary){
    const response=await request('builds/'+binary.id+'/artifact')
    assert.equal(response.status,200)
