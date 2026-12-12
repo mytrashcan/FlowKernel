@@ -14,8 +14,8 @@ class RunController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.ACCEPTED)
-    Map<String,Long> submit(@RequestParam String job) {
-        long id = queue.submit(job).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST));
+    Map<String,Long> submit(@RequestParam String job, @RequestParam(defaultValue="1") int priority, @RequestParam(defaultValue="0") int retries) {
+        long id = queue.submit(job, priority, retries).orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST));
         return Map.of("id", id);
     }
 

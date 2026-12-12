@@ -12,10 +12,13 @@ class RunQueue {
 
     RunQueue(JdbcTemplate db) { this.db = db; }
 
-    Optional<Long> submit(String job) {
+    Optional<Long> submit(String job) { return submit(job, 1, 0); }
+
+    Optional<Long> submit(String job, int priority, int retries) {
+        Schedules.validate(priority, retries);
         return db.queryForList("""
-            INSERT INTO job_run(job) SELECT name FROM job WHERE name=? RETURNING id
-            """, Long.class, job).stream().findFirst();
+            INSERT INTO job_run(job,priority,retries) SELECT name,?,? FROM job WHERE name=? RETURNING id
+            """, Long.class, priority, retries, job).stream().findFirst();
     }
 
     List<Map<String,Object>> recent() {
@@ -39,15 +42,18 @@ class RunQueue {
         return db.query("""
             UPDATE job_run SET status='RUNNING', started_at=now()
             WHERE id=(SELECT id FROM job_run WHERE status='QUEUED'
-                      ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED)
+                      AND available_at<=now() ORDER BY priority DESC,id LIMIT 1 FOR UPDATE SKIP LOCKED)
             RETURNING id, job
             """, (rs, i) -> new Claim(rs.getLong(1), rs.getString(2))).stream().findFirst();
     }
 
     void finish(long id, WorkerRunner.Result result) {
         db.update("""
-            UPDATE job_run SET status=?, finished_at=now(), exit_code=?, elapsed_ms=?, output=?
-            WHERE id=? AND status='RUNNING'
+            WITH done AS (UPDATE job_run SET status=?, finished_at=now(), exit_code=?, elapsed_ms=?, output=?
+            WHERE id=? AND status='RUNNING' RETURNING *)
+            INSERT INTO job_run(job,priority,retries,attempt,retry_of,available_at,schedule_id)
+            SELECT job,priority,retries,attempt+1,id,now()+interval '2 seconds' * (1 << (attempt-1)),schedule_id
+            FROM done WHERE status IN ('FAILED','TIMED_OUT') AND attempt<=retries
             """, result.status(), result.exitCode(), result.elapsedMs(), result.output(), id);
     }
 
