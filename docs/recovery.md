@@ -1,6 +1,8 @@
-# 백업 검증과 ARM64 패키지
+# Backup verification and ARM64 packaging
 
-PowerShell 7에서 로컬 개발 서버를 한 번 실행해 초기 관리자를 생성한 뒤 저장소 루트에서 실행한다. Node.js와 Git이 필요하다.
+## Windows recovery drill
+
+Start the local development server once to create the admin account. Use PowerShell 7, Node.js and Git at the repository root. Pick a quiet window without running jobs or upcoming schedules.
 
 ```powershell
 ./scripts/dev.ps1
@@ -8,17 +10,31 @@ PowerShell 7에서 로컬 개발 서버를 한 번 실행해 초기 관리자를
 node scripts/recovery.mjs verify
 ```
 
-backup 명령은 .data/backups 아래에 백업만 생성한다. verify에 백업 ID를 붙이면 해당 백업을 재검증한다. 인자 없이 verify를 실행하면 새 백업을 만들고 검증한다. 비밀번호가 변경된 경우 백업 시점의 관리자 비밀번호를 FLOWKERNEL_RECOVERY_PASSWORD로 지정한다. 이 경로는 Windows 로컬 개발용이다. Linux Compose 백업은 [배포 가이드](../infra/arm64/DEPLOY.md)의 별도 형식을 사용한다.
+| Command | Effect |
+| --- | --- |
+| `node scripts/recovery.mjs backup` | Create a backup under `.data/backups`. |
+| `node scripts/recovery.mjs verify` | Create a backup and test it in isolation. |
+| `node scripts/recovery.mjs verify <id>` | Verify a specific backup again. |
 
-- PostgreSQL flowkernel 스키마와 빌드 로그, 성공한 바이너리를 저장한다. 실행 중인 작업이 있거나 백업 전후 테이블 지문이 바뀌면 중단한다. 워커의 last_seen은 비교 대상에서 제외한다. 작업과 예약이 없는 시간에 실행한다.
-- 체크섬과 DB의 파일 크기 및 해시를 확인한다. 체크섬은 파일 손상 검출용이다. 신뢰할 수 있는 백업만 복원한다.
-- 무작위 이름의 새 DB와 임시 파일 트리를 사용한다. 복원한 13개 테이블(이전 백업은 스키마에 따라 9~12개)의 행 수와 내용을 비교한 후 별도 루프백 포트로 서버를 실행한다. 워커와 예약을 끄고 인증, 이력, 계정, 가장 최근 성공 파일의 다운로드를 검증한다. ID 발급을 시험하고 임시 DB와 파일을 정리한다. 원본 DB를 덮어쓰지 않는다.
-- 보존 정책과 파일별 만료 상태도 복원한다. 만료된 파일은 로컬 백업에서 제외한다. 기존 백업은 영향을 받지 않는다. 복구 검증 서버는 자동 정리를 실행하지 않지만 일반 서버는 복원한 정책을 사용하므로 가동 전에 확인한다.
-- 시크릿의 암호문과 난수는 DB에 포함되며 마스터 키는 포함되지 않는다. .data/master-key 또는 외부에서 주입한 FLOWKERNEL_MASTER_KEY를 별도 보관한다. 원래 키와 동일한 저장소 설정으로 복구한다. verify는 암호문의 동일성을 검증한다. 실제 사용 가능 여부는 복구한 서버에서 해당 이름을 참조하는 신뢰된 빌드를 실행해 확인한다.
-- 백업은 계정 해시와 로그가 포함된 민감 자료다. 저장소와 배포본에서 제외하며 보존 기간은 운영자가 관리한다.
+If the password changed, supply the admin password at backup time through `FLOWKERNEL_RECOVERY_PASSWORD`. Linux Compose uses a [separate backup format](../infra/arm64/DEPLOY.md#backup-and-restart).
 
-깨끗한 main에서 `./scripts/package-arm64.ps1`을 실행하면 테스트와 빌드 후 .tools/releases 아래 패키지와 체크섬을 생성한다. -OutDir로 경로를 변경할 수 있다. 배포 이미지에서 Git 번들을 복제하여 로컬 main을 고정한다. JVM과 두 워커는 루프백 gRPC를 사용하고 빌드 디렉터리만 볼륨에 보존한다.
+## What the drill verifies
 
-## 콘솔에 등록한 저장소 복구
+1. Capture the PostgreSQL `flowkernel` schema, available build logs, step snapshots and successful artifacts. Active work or changed table fingerprints abort the backup. The comparison excludes worker `last_seen`.
+2. Check file checksums against the manifest and artifact sizes and hashes against the database. Checksums detect corruption. Restore only trusted backups.
+3. Restore into a randomly named database and temporary file tree. Compare row counts and contents for 13 tables, or 9–12 for older schemas. Leave the original database untouched.
+4. Start a separate loopback server with worker dispatch, scheduling and automatic cleanup disabled. Verify authentication, history, accounts, managed source count and the latest available successful download. Test ID allocation and clean up the temporary database and files.
 
-managed_source에 저장한 주소, 상태와 암호화한 인증 정보는 DB 백업에 포함된다. 마스터 키, 허용 호스트, 신뢰할 CA 파일과 별도 JSON 설정은 따로 보관한다. 복원 검증은 관리자 API에서 등록 건수를 대조하며 원격 서버에 접속하지 않는다. 운영 재개 전 기존 키와 호스트 설정을 복구하고 관리 화면에서 연결을 확인한다. 예전 백업에는 폐기한 인증 정보가 남을 수 있으므로 Git 서비스에서도 교체한 토큰을 취소한다.
+The backup preserves retention policies and expiry markers. Expired files are omitted from new local backups. Older backups remain unchanged. Review restored policies before starting a regular server.
+
+## Keys and sources
+
+Store `.data/master-key` or the injected `FLOWKERNEL_MASTER_KEY` separately. The database contains ciphertext and nonces for project secrets and Git credentials. Restore the original key and project configuration. The drill compares encrypted data. To verify decryption, run a trusted workflow that requests a restored secret.
+
+The `managed_source` table includes origins, state and encrypted credentials. Preserve the allowed hosts, CA bundle and file-based source configuration separately. Verification counts registrations without contacting remotes. Test connections in the admin console before resuming operations. Revoke replaced tokens at the provider because old backups may retain them.
+
+Backups contain logs and password hashes. Restrict access, set a retention period and exclude them from Git and distribution archives.
+
+## Package Linux ARM64
+
+From a clean `main` checkout run `./scripts/package-arm64.ps1`. Tests and builds precede packaging. The archive and checksum appear under `.tools/releases` unless you supply `-OutDir`. The app image clones the bundled Git history to pin local main. The JVM and two workers communicate over loopback gRPC and share a persistent build directory. Follow the [ARM64 guide](../infra/arm64/DEPLOY.md) for installation and recovery.

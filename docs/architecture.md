@@ -1,141 +1,142 @@
-# FlowKernel v0.8 설계
+# Architecture decision records
 
-브라우저 → Spring MVC → PostgreSQL job_run ← WorkerPool ↔ gRPC ↔ Go 워커 → 작업 프로세스
+[System diagram](../README.md#architecture) · [API reference](requirements.md) · [Recovery](recovery.md)
 
-## ADR 001 · 고정된 작업만 실행
+A single Spring Boot controller coordinates PostgreSQL and local Go workers over gRPC. The records below follow the system’s evolution. The original built-in jobs, console pipelines and repository workflows have different execution rules.
 
-서버는 127.0.0.1에서 동작한다. 워커 경로는 FLOWKERNEL_WORKER로 주입한다. 작업명은 job 테이블에 등록된 값으로 제한하고 셸을 거치지 않는다. 워커는 고정된 한 줄 출력을 버퍼에 받아 보고한다. 서버는 4096바이트를 초과하는 출력을 거절한다. 일반 빌드 명령으로 확장하기 전에 실시간 스트림 소비, 프로세스 트리 종료와 자원 격리가 필요하다.
+| Area | Decisions |
+| --- | --- |
+| Scheduling | [Jobs](#adr-001--built-in-jobs) · [Queue](#adr-002--postgresql-queue) · [Retries](#adr-003--schedules-and-retries) · [Leases](#adr-004--worker-leases) · [Pipelines](#adr-005--pipeline-attempts) |
+| Builds | [Self-build](#adr-006--worker-self-build) · [Git](#adr-009--commit-pinning) · [Docker](#adr-010--container-builds) · [Parallel steps](#adr-011--parallel-steps) · [Output](#adr-012--logs-and-downloads) |
+| Access | [Sessions](#adr-007--console-sessions) · [Grants](#adr-013--project-access) · [Secrets](#adr-014--project-secrets) · [HTTPS](#adr-016--managed-https-repositories) |
+| Operations | [Metrics](#adr-008--operational-metrics) · [Retention](#adr-015--file-retention) |
 
-## ADR 002 · PostgreSQL 대기열
+## ADR 001 · Built-in jobs
 
-Flyway가 작업 정의(job)와 실행 이력(job_run)을 관리한다. API는 저장 직후 202를 반환한다. 각 워커가 실행을 요청하며 대기열이 비었으면 500ms 뒤 다시 요청한다. 단일 UPDATE 안에서 우선순위 내림차순과 id 오름차순으로 FOR UPDATE SKIP LOCKED를 적용해 여러 소비자가 같은 행을 선점하지 않도록 한다. 별도 프로세스가 실행되는 동안 트랜잭션을 유지하지 않는다.
+The local server listens on loopback. `FLOWKERNEL_WORKER` selects the executable. Built-in jobs use names from the `job` table and run fixed operations without a shell. The worker buffers a single line and the controller rejects output over 4,096 bytes. Repository builds later added separate paths for streaming, process cleanup and resource limits.
 
-대기 취소는 QUEUED 조건을 만족하는 행만 변경한다. 워커 실행 제한은 1.5초다. 2초 간격으로 임대가 만료된 RUNNING을 INTERRUPTED로 분류한다. 이전 실행의 부작용을 확인할 수 없으므로 자동으로 재시도하지 않는다. 현재 단일 조정 서버가 두 워커를 관리하며 정확히 한 번 실행을 보장하지 않는다.
+## ADR 002 · PostgreSQL queue
 
-## 검증 범위
+Flyway manages job definitions in `job` and attempts in `job_run`. The API returns HTTP 202 after persisting a request. A single update claims a row using `FOR UPDATE SKIP LOCKED`, highest priority first and lowest ID first on ties. The transaction ends before the process runs. Workers originally polled every 500 ms. [Adaptive polling](benchmarks/README.md) now shortens the wait after a job.
 
-Go 단위 테스트와 실제 PostgreSQL 기반 통합 테스트에서 작업 선택, 대기 취소, 동시 선점, 중단 처리 및 실행 결과를 확인한다. 로컬 HTTP 검증에서는 slow, inventory, success 등록 후 마지막 요청을 취소하여 TIMED_OUT, SUCCEEDED, CANCELLED를 확인했다.
+Queue cancellation updates only `QUEUED` rows. Built-in jobs have a 1.5-second execution limit. Every two seconds the controller marks expired running leases `INTERRUPTED`. Their side effects are unknown, so automatic retries exclude them. A single controller manages two workers. Execution has no exactly-once guarantee.
 
-목표 환경은 OCI Ampere A1 2 OCPU, 12GB RAM이다. ARM64 실기 검증과 인증 도입 전까지 외부에 공개하지 않는다.
+**Verification.** Go tests and PostgreSQL integration tests cover selection, cancellation, competing claims, interruption and results. A local HTTP run submitted `slow`, `inventory` and `success`, then cancelled the last request. The respective outcomes were `TIMED_OUT`, `SUCCEEDED` and `CANCELLED`.
 
-## ADR 003 · 예약 누락과 재시도
+## ADR 003 · Schedules and retries
 
-예약 폴러는 500ms 간격으로 만기가 된 예약을 최대 50개 선점한다. 한 트랜잭션에서 실행을 등록하고 다음 시간을 갱신한다. 예약 ID와 예정 시각의 조합은 유일하다. 서버 중단으로 여러 회차를 놓치면 한 건만 등록하고 현재 이후로 이동한다. 일시 정지 후 재개할 때는 과거 회차를 생략한다.
+Every 500 ms the poller claims up to 50 due schedules. It inserts the run and advances the next occurrence in one transaction. A unique schedule ID and due-time pair prevents duplicates. After downtime the controller submits one missed occurrence and advances beyond the present. Resuming a paused schedule skips missed occurrences.
 
-FAILED와 TIMED_OUT만 설정에 따라 2초, 4초, 8초 후 재시도한다. 원래 행의 상태 변경과 다음 시도 생성은 하나의 SQL 문에서 처리한다. retry_of의 고유 제약으로 중복 후속 실행을 막는다. INTERRUPTED는 자동 재시도하지 않는다. 높은 우선순위 작업이 계속 유입되면 낮은 우선순위의 대기 시간이 길어질 수 있다.
+Only `FAILED` and `TIMED_OUT` attempts qualify for configured retries after 2, 4 and 8 seconds. One SQL statement records the outcome and creates the next attempt. A unique constraint on `retry_of` prevents duplicate successors. Sustained high-priority traffic can starve lower priorities.
 
-React 화면은 1.5초마다 최근 100건과 예약 목록을 새로 읽는다. 집계는 화면의 최근 100건에 한정된다. 개발 스크립트가 TypeScript 검증과 Vite 빌드를 실행하고 Maven이 정적 파일을 JAR에 포함한다.
+The React console refreshes the latest 100 runs and schedules every 1.5 seconds. List summaries cover those 100 runs. The development script checks TypeScript and runs Vite. Maven packages the static files into the server JAR.
 
-## ADR 004 · 워커별 실행 슬롯과 임대
+## ADR 004 · Worker leases
 
-Poll 요청에서 worker_node를 갱신하고 해당 이름의 실행 중인 작업이 없는지 검사한다. 워커별 RUNNING 행은 부분 고유 인덱스로 1개까지 허용한다. 선점할 때 서버가 UUID를 발급하고 PostgreSQL 기준 8초간 유효한 임대를 부여한다. 워커는 실행 중 매초 임대를 갱신한다. 결과 보고는 담당 이름, 실행 ID, 토큰, 미만료 상태를 같은 트랜잭션에서 검증한다. 만료되거나 이미 종료된 실행은 뒤늦은 보고를 받아들이지 않는다.
+Each poll updates `worker_node` and checks for active work under that name. A partial unique index permits one `RUNNING` row per worker. A claim gets a UUID and an eight-second lease measured by PostgreSQL. Workers renew every second. The result transaction checks the worker name, run ID, token and expiry. Late reports cannot change a finished run.
 
-로컬 개발 실행은 3초마다 alpha와 beta 프로세스를 확인하고 종료된 프로세스를 재시작한다. 동일 이름으로 재연결해도 만료되지 않은 이전 실행이 있으면 새 작업을 가져가지 않는다. 서버와 15초 넘게 통신하지 못한 로컬 워커는 종료된다. 공유 토큰은 워커 간 신원을 구분하지 않으므로 다른 호스트로 확장할 때는 별도 인증과 전송 암호화가 필요하다.
+The local supervisor checks `alpha` and `beta` every three seconds and restarts exited processes. A replacement waits for its predecessor’s lease to expire. Local workers exit after losing contact for over 15 seconds. Moving workers to separate hosts requires individual authentication and transport encryption because the current token is shared.
 
-## 장애 검증 기록
+**Failure drill.** On Windows x64 with PostgreSQL 17.12 and two loopback workers, two timeout jobs occupied separate workers. After terminating alpha, beta completed an inventory job and alpha’s run became `INTERRUPTED`. With supervision enabled, terminating idle alpha yielded a new PID four seconds later. Two more timeout jobs ran on separate workers. The drill covered process failure only.
 
-Windows x64, PostgreSQL 17.12, Go 워커 2개, 로컬 루프백에서 검증했다. 시간 초과 샘플을 두 건 등록하고 두 워커에 각각 배정된 것을 확인했다. 실행 중인 alpha를 종료한 뒤 시스템 정보 수집을 추가했다. beta가 추가 작업을 성공시켰고 alpha의 실행은 INTERRUPTED로 남았다. 감독 기능을 추가한 뒤 유휴 alpha를 종료했고 4초 뒤 새 PID를 확인했다. 이어 시간 초과 샘플 두 건을 등록하자 각각 다른 워커가 처리했다. 두 검증은 프로세스 장애에 한정되며 호스트 장애 복구는 검증하지 않았다.
+## ADR 005 · Pipeline attempts
 
-## ADR 005 · 파이프라인과 단계별 시도
+The controller validates a built-in pipeline and persists every step in one transaction. Roots start as `QUEUED` and other steps as `WAITING`. Worker availability and priority determine actual start times.
 
-실행 요청은 정의를 검증하고 모든 단계를 한 트랜잭션으로 저장한다. 선행 작업이 있는 단계는 WAITING으로 시작한다. 루트 단계만 QUEUED가 되므로 기존 워커의 선점 규칙을 그대로 사용한다. 병렬 실행 가능한 단계도 실제 실행 시점은 워커 여유와 우선순위에 따라 달라진다.
+Every 300 ms the controller locks up to 32 active pipelines in order of last inspection. It reads each step’s latest attempt and queues a step once every dependency succeeds. Atomic retry creation keeps descendants waiting through backoff. Exhaustion, cancellation or interruption skips only dependent steps. The pipeline finishes after independent paths settle. The controller can resume reconciliation from `RUNNING` rows after a restart.
 
-300ms 간격으로 최대 32개의 진행 중인 파이프라인을 마지막 확인 시각 순으로 잠근다. 각 단계의 가장 최근 시도를 읽어 선행 단계가 모두 성공했으면 대기열에 넣는다. 실패한 시도와 다음 재시도 행은 원자적으로 저장되므로 재시도 대기 중에는 후속 단계도 계속 기다린다. 재시도가 소진되거나 취소·중단되면 의존하는 단계만 SKIPPED로 전환한다. 독립된 경로까지 종료한 뒤 전체 상태를 확정한다. 조정 서버가 중단돼도 DB의 RUNNING 파이프라인에서 진행을 재개할 수 있다.
+**Verification.** On Windows x64 with two Go workers and PostgreSQL 17.12, the timeout steps in [retry.yaml](../examples/retry.yaml) overlapped. After the second `timeoutB` attempt, `publish` and `notify` were skipped and `separate` succeeded. The browser displayed all four successful steps of [parallel.yaml](../examples/parallel.yaml). A cycle returned HTTP 400.
 
-### 로컬 검증
+## ADR 006 · Worker self-build
 
-Windows x64에서 Go 워커 두 개와 PostgreSQL 17.12를 사용했다. examples/retry.yaml을 실행해 두 시간 초과 단계의 시작·종료 시각이 겹치는 것을 확인했다. timeoutB의 두 번째 시도까지 종료된 후 publish와 notify는 실행 없이 건너뛰었고 separate는 성공했다. 브라우저에서 examples/parallel.yaml과 같은 정의를 검증하고 실행해 네 단계의 성공과 그래프 표시를 확인했다. 순환 참조를 넣은 정의는 검증 API가 HTTP 400으로 거절했다.
+The controller saves the build and commit together. Ordinary jobs, cron and pipeline YAML cannot submit `worker-ci` directly. The worker receives the run ID and SHA over gRPC and extracts `worker/` with `git archive` into a temporary workspace, rejecting symlinks and traversal. It uses a prepared Go module cache, runs tests and builds a Linux ARM64 binary. It renews the lease during the 180-second build window.
 
-## ADR 006 · 신뢰하는 워커 저장소의 CI
+Workers and controller share per-run directories under `.data/builds`. Logs are capped at 512 KiB and streamed over SSE. Success records the reported size and digest. Downloads recompute the digest. See ADR 015 for retention. Separate hosts would need shared storage. Go tests run as the host user and require trusted code.
 
-빌드 요청과 Git 커밋을 같은 트랜잭션에 저장한다. 일반 작업, Cron, YAML 경로에서 worker-ci를 직접 등록할 수 없다. gRPC로 실행 ID와 커밋을 받은 워커는 git archive로 worker 디렉터리를 임시 작업 공간에 풀고 심볼릭 링크와 상위 디렉터리 접근을 거부한다. 준비된 Go 모듈 캐시를 사용해 테스트 후 Linux ARM64 바이너리를 생성한다. 빌드 시간 제한은 180초이며 진행 중에는 임대를 연장한다.
+**Reproducibility check.** Runs 23–25 built `dd45967` on Windows x64 with Go 1.27.5 and local PostgreSQL. All three produced 15,415,044 bytes with SHA-256 `070c6226740dc1a92cc3e76bdd93a260e17595c1e9731293c95a27c69d5175d0`. Run 25 streamed the same 559 bytes as the saved log. Execution on ARM64 hardware remains unverified.
 
-서버와 워커는 .data/builds 아래 실행별 저장소를 공유한다. 로그는 512 KiB까지만 기록하고 SSE로 전달한다. 워커가 보고한 해시와 크기는 성공 처리와 함께 저장한다. 다운로드 시 서버가 다시 해시를 계산한다. 보존 정책은 ADR 015를 따르며 다른 호스트로 분리할 때는 공용 저장소가 필요하다. Go 테스트 코드는 호스트 사용자로 실행되며 격리된 환경이 아니다.
+## ADR 007 · Console sessions
 
-### 자체 빌드 검증 기록
+PostgreSQL holds BCrypt password hashes. The browser keeps a session cookie and sends CSRF tokens for form login and writes. Each API request checks account status and the session’s authorization version. Roles are admin, operator and viewer. Webhooks use separate signature verification.
 
-Windows x64, Go 1.27.5, 로컬 PostgreSQL 환경에서 커밋 dd45967를 실행 23~25번으로 빌드했다. 세 번 모두 15,415,044바이트의 Linux ARM64 바이너리를 생성했다. SHA-256은 070c6226740dc1a92cc3e76bdd93a260e17595c1e9731293c95a27c69d5175d0으로 같았다. 25번의 SSE 수신 데이터는 저장 로그 559바이트와 일치했다. 이 결과는 같은 호스트에서 생성된 파일의 일치 여부만 확인하며 ARM64 실기 실행은 별도 검증이 필요하다.
+The audit trail records POST requests, artifact downloads and HTTP 403 responses with time, principal, method, path, target ID and status. It excludes bodies, query strings, cookies and authorization headers. The audit write follows request handling and can fail independently of the operation. The log has no tamper protection.
 
-## ADR 007 · 세션 기반 콘솔 접근 제어
+## ADR 008 · Operational metrics
 
-비밀번호는 PostgreSQL에 BCrypt 해시로 저장한다. 브라우저가 세션 쿠키를 유지하고 폼 로그인 및 쓰기 요청에 CSRF 토큰을 첨부한다. 역할은 관리자, 운영자, 조회자로 구분한다. API 요청마다 계정의 활성 상태와 세션 생성 시의 권한 버전을 대조한다. 웹훅은 사용자 세션 대신 별도의 서명을 요구한다.
+Every five seconds a PostgreSQL `REPEATABLE READ` transaction samples the preceding hour. Buckets exclude the start and include the end. Completion time determines the bucket for success, failure, timeout or interruption. Retries count separately. Empty P95 values appear blank in the console and as NaN in Prometheus. Queue delay is `started_at - available_at`, excluding scheduled waits and retry backoff.
 
-감사 기록은 POST, 결과물 다운로드, 403 응답을 대상으로 시각, 인증 주체, 메서드와 경로, 대상 식별자, HTTP 응답 코드를 보관한다. 본문, 쿼리 문자열, 쿠키, 인증 헤더는 기록하지 않는다. 요청 처리 후 별도 쓰기로 남기는 운영 기록이므로 업무 변경과 원자적으로 저장되지 않으며 변조 방지 저장소가 아니다.
+Partial indexes support queue and completion queries. Micrometer exposes the latest sample and timestamp. Prometheus checks scrape failures, stale samples, absent workers and excessive queue wait. Grafana queries local Prometheus. See the [benchmark](benchmarks/README.md) for workload limits.
 
-## ADR 008 · 운영 통계와 수집
+## ADR 009 · Commit pinning
 
-5초마다 PostgreSQL REPEATABLE READ 트랜잭션으로 일관된 통계를 수집한다. 최근 60분의 각 구간은 시작 시각을 제외하고 종료 시각을 포함한다. 종료 시각을 기준으로 성공, 실패, 시간 초과, 중단을 집계하며 재시도는 별도 시도다. 시간 표본이 없으면 P95는 콘솔에서 빈 값, Prometheus에서 NaN이다. 대기 시간은 started_at에서 available_at을 뺀 값으로 예약과 재시도 지연을 제외한다.
+At startup the controller reads a JSON array from `FLOWKERNEL_SOURCES`. The Windows launcher defaults to `.data/sources.json` when present. Give each origin, branch and module its own permanent ID. ADR 013 defines grants and ADR 016 adds console registration.
 
-Micrometer가 최근 표본을 노출한다. 대기열과 완료 시각의 부분 인덱스를 사용하며 새로고침이 지연될 때를 위해 표본 시각도 제공한다. Prometheus는 수집 실패, 표본 지연, 워커 부재, 최장 대기 시간 초과를 평가한다. Grafana는 서버 대신 로컬 Prometheus를 조회한다. 실험 결과와 제한은 [벤치마크 기록](benchmarks/README.md)에 있다.
+The built-in `flowkernel` project reads `worker/` on local `main`. File entries accept absolute local paths or public HTTPS URLs. Build requests select an ID. The server shows the SHA from `git ls-remote`, fetches the branch at depth one on submission and compares the SHA again. Concurrent fetches for one ID return HTTP 429. Other IDs proceed independently. Git commands have a 30-second limit.
 
-## ADR 009 · 등록된 Git 저장소와 커밋 고정
+Network calls finish outside the database transaction. The server pins matching commits under separate refs in `builds/.git-cache/repo-<id>.git` and writes the run and source metadata in one statement. The worker receives the SHA and module path over gRPC, extracts that tree with `git archive` and builds in a temporary directory. Upgrade workers and server together. Logs and outputs are separate per run.
 
-서버 시작 시 FLOWKERNEL_SOURCES가 가리키는 JSON 배열을 읽는다. Windows 개발 스크립트는 .data/sources.json이 있으면 기본값으로 사용한다. 한 항목은 신뢰한 저장소, 브랜치, Go 모듈 하나를 묶는다. 브랜치나 모듈을 추가하려면 서로 다른 ID를 준다. 과거 이력과 구별할 수 있게 기존 ID를 다른 프로젝트에 재사용하지 않는다. 등록은 서버 관리자가 담당한다. 저장소별 권한은 ADR 013을 따른다.
+Cache cleanup is manual. Drain the queue before a Windows backup because it excludes the cache and file configuration. Compose build-volume backups include cached source and need restricted access. Review all executable code, including changes from contributors who can write to a connected repository.
 
-기본 flowkernel은 이전처럼 로컬 main의 worker 디렉터리를 읽는다. 추가 저장소는 API가 받은 URL을 사용하지 않고 등록된 절대 경로나 인증이 필요 없는 HTTPS 주소만 사용한다. git ls-remote로 브랜치의 SHA를 먼저 보여준다. 제출 시 해당 브랜치를 깊이 1로 fetch하고 SHA를 다시 비교한다. 같은 ID의 동시 fetch는 429로 거절한다. 다른 ID는 독립적으로 진행한다. Git 명령별 제한은 30초다.
+## ADR 010 · Container builds
 
-네트워크 작업은 DB 트랜잭션 밖에서 수행한다. 일치한 커밋은 builds/.git-cache/repo-<id>.git에 별도 ref로 보존한다. 단일 SQL로 작업과 소스 정보를 함께 기록한다. 워커는 gRPC로 받은 SHA와 모듈 경로로 git archive를 실행하고, 작업별 임시 폴더에서 Go 테스트와 빌드를 수행한다. 워커와 서버를 함께 업그레이드한다. 로그와 파일은 실행 ID별로 분리되며, 다운로드 이름은 저장소 ID를 반영한다.
+The approved image and `.flowkernel.yml` define the project toolchain. Go implements the worker. The console’s built-in job DAG uses a separate schema. The `module` field selects the working directory. The workflow image must exactly match the registered image, which travels with the build metadata through PostgreSQL and gRPC. Host Go compatibility mode requires both an empty image and an absent workflow file.
 
-캐시 자동 정리는 아직 지원하지 않는다. Windows 백업은 Git 캐시와 등록 설정을 포함하지 않으므로 대기열을 비운 뒤 백업하고 설정을 따로 보관한다. Linux Compose의 빌드 볼륨 백업은 캐시의 소스도 포함하므로 접근을 제한한다. Git 접근 권한과 빌드 코드 실행 권한은 별개다. 워커 프로세스가 호스트 권한으로 테스트를 실행하므로 외부 기여자의 미검토 코드는 실행하지 않는다.
+Each build gets one container. The worker validates the pinned files and streams a tar archive over stdin. The container receives neither a host workspace mount nor a Docker socket. It runs offline as UID 10001 with a read-only root and Linux capabilities dropped. Limits are one CPU, 1,536 MiB RAM, 128 processes and 1 GiB of temporary space. The engine must enforce these limits. Killing the CLI can leave a container running, so cancellation also requests removal by name. The internal command timeout is 175 seconds.
 
-## ADR 010 · 언어에 독립적인 컨테이너 빌드
+A workflow is one YAML document up to 16 KiB. Version 1 requires 1–24 steps with `name` and `run`. Each runs in a fresh `/bin/sh -e` in the shared workspace. A nonzero exit stops execution. The wrapper routes logs to stderr and reserves stdout for the optional artifact. Each relative path component starts with a letter, digit or underscore and may also contain dots and hyphens. Omitting the artifact produces no download. The server validates the display name separately and stores up to 64 MiB in `artifact.bin`. The Go builder retains its original filename and ELF checks.
 
-Go는 워커의 구현 언어다. 빌드 대상 언어는 저장소 관리자가 선택한 이미지와 프로젝트의 .flowkernel.yml이 결정한다. 콘솔에서 작성하는 내장 작업 DAG와 저장소 빌드 파일은 별도 형식이다. 추가 저장소의 module은 Go 모듈 또는 저장소 안의 작업 시작 디렉터리다. 운영자가 설정한 image와 워크플로의 image가 정확히 같아야 한다. 승인 이미지와 소스 정보는 등록 시 DB에 함께 기록하고 gRPC로 전달한다. v0.10 호환 모드는 image가 비어 있고 워크플로 파일도 없을 때만 기존 Go 명령을 호스트에서 실행한다. 서버와 워커를 함께 교체한다.
+Prepare dependencies in trusted images without passwords, tokens or private keys. This single-host model assumes trusted repositories and images. It provides no isolation guarantee between hostile tenants.
 
-빌드마다 컨테이너 한 개를 생성한다. 워커가 커밋의 파일을 검증한 뒤 tar로 표준 입력에 보내므로 호스트 작업 공간과 Docker 소켓을 빌드 컨테이너에 공유하지 않는다. 네트워크와 Linux capability를 끄고 UID 10001, 읽기 전용 루트, CPU 1개, 메모리 1536 MiB, 프로세스 128개, 임시 공간 1 GiB를 지정한다. Docker 호스트가 자원 제한을 지원해야 한다. CLI 종료와 컨테이너 종료는 별개이므로 취소 시 이름으로 강제 정리를 요청하고 내부 명령에도 175초 제한을 둔다.
+## ADR 011 · Parallel steps
 
-YAML은 16 KiB 이하의 단일 문서다. version은 1이다. steps는 1~24개이며 각 단계의 name과 run은 필수다. 단계는 작업 공간을 공유하고 각각 별도 /bin/sh -e에서 실행한다. 종료 코드가 0이 아니면 중단한다. 표준 오류로 로그를 전송하고 표준 출력은 선택한 파일의 바이트에만 사용한다. artifact는 상대 경로 하나로 지정한다. 각 경로 요소는 영문자·숫자·밑줄로 시작하며 마침표와 하이픈을 포함할 수 있다. 생략하면 성공하더라도 다운로드가 없다. 서버 저장 파일명은 artifact.bin으로 고정하고 표시용 이름은 별도로 검증한다. 최대 크기는 64 MiB다. 기존 Go 산출물은 기존 파일명과 ELF 검사를 유지한다.
+Version 2 adds unique step IDs up to 40 characters starting with a letter. The worker rejects missing, duplicate and cyclic dependencies before starting the container. The `needs` list determines readiness regardless of declaration order.
 
-빌드 컨테이너는 네트워크를 사용하지 않는다. 프로젝트별 패키지와 도구가 필요하면 관리자가 미리 준비한 이미지를 등록한다. 이미지 안에 비밀번호, 토큰, 개인 키를 넣지 않는다. 신뢰된 저장소와 이미지에만 적용하며 여러 조직이 공유하는 적대적 환경에서의 격리는 보장하지 않는다.
+Built-in pipelines distribute jobs across workers. A repository workflow keeps one workspace and uses `docker exec` to run up to two steps concurrently in one container. Parallel steps should write to distinct paths. Each free slot can immediately take a ready step. Failed steps cause descendants to become `SKIPPED`. Independent branches continue. Only complete success publishes an artifact.
 
-## ADR 011 · 저장소 워크플로 병렬 실행
+On state changes the worker replaces `steps.json` via a temporary file. Snapshots omit commands. The console refreshes active runs and reads once more at completion. If a worker exits before its final update, terminal builds display stale `RUNNING` steps as `INTERRUPTED` and `WAITING` steps as `SKIPPED`. Older backups can lack snapshots.
 
-.flowkernel.yml 형식 1은 기존 순차 실행을 유지한다. 형식 2의 각 단계는 영문자로 시작하는 40자 이하의 고유 id를 가진다. needs 배열에는 선행 단계 ID를 적는다. 존재하지 않는 의존 관계, 중복과 순환은 컨테이너 실행 전에 거부한다. 파일에 적힌 순서와 무관하게 모든 선행 단계가 성공하면 시작할 수 있다.
+## ADR 012 · Logs and downloads
 
-기존 내장 작업 DAG는 서로 다른 워커에 작업을 배정한다. 저장소 워크플로는 작업 공간을 공유해야 하므로 한 워커가 하나의 빌드 컨테이너에서 docker exec로 최대 두 단계를 동시에 실행한다. 병렬 단계는 별도 파일에 쓰도록 구성한다. 하나가 끝나면 같은 깊이의 나머지 단계가 끝나기 전이라도 다음 실행 가능한 단계를 배정한다. 실패한 단계의 후속 작업은 SKIPPED 처리한다. 독립 분기는 계속 실행하며 전체 성공 시에만 결과물을 내보낸다.
+Each parallel step buffers a line before acquiring the write lock and adding its ID. Completion flushes a final unterminated line. The buffer is bounded by the 512 KiB log limit, so progress output without newlines can appear late.
 
-워커는 상태 변경 시 실행 디렉터리에 steps.json을 임시 파일로 쓴 뒤 교체한다. 명령문은 스냅샷에 저장하지 않는다. 콘솔은 실행 중에 상태를 갱신하고 종료 시 다시 읽는다. 워커가 갑자기 종료되어 스냅샷이 갱신되지 않아도 종료된 빌드에서 RUNNING은 INTERRUPTED, WAITING은 SKIPPED로 표시한다. 백업은 기존 실행의 스냅샷이 없어도 처리한다.
+SSE readers of one run share a status lookup for 250 ms within the controller process. The last disconnect discards the cached result. Each reader keeps its own file handle, byte offset and authorization checks. Reconnects resume at `Last-Event-ID`.
 
-## ADR 012 · 빌드 출력의 일관성과 자원 사용
+The controller copies the artifact into a temporary file through a 64 KiB buffer while computing SHA-256. Both size and digest must match before the response starts. Serving that snapshot protects the download against later changes to the original. Each download needs up to 64 MiB of temporary disk space until completion or disconnect.
 
-병렬 단계마다 줄바꿈까지 출력을 모은 뒤 한 줄씩 잠금을 잡아 단계 ID와 함께 기록한다. 명령이 끝나면 줄바꿈이 없는 마지막 출력도 기록한다. 줄바꿈이 없는 스트림의 버퍼는 빌드 로그 한도인 512 KiB로 제한한다. 진행률처럼 줄바꿈 없이 갱신되는 출력은 화면에 늦게 나타날 수 있다.
+## ADR 013 · Project access
 
-같은 실행의 SSE 구독자는 서버 프로세스 안에서 250 ms 동안 상태 조회 결과를 공유한다. 마지막 구독자가 떠나면 조회 결과를 버린다. 파일은 구독마다 한 번 열고 각자 읽은 바이트 위치를 유지한다. 재연결 시 Last-Event-ID부터 다시 읽는다. 연결 수만큼 파일 핸들이 필요하며 권한 판단은 공유하지 않는다.
+The source ID defines the project boundary. Separate modules can have distinct grants. Use a new ID for a different origin, branch or module. Removing a file registration blocks regular users. Admins can revoke residual grants. Reusing an ID would inherit history and permissions.
 
-산출물은 크기를 확인하고 64 KiB 버퍼로 임시 파일에 복사하면서 SHA-256을 계산한다. 저장된 크기와 해시가 모두 일치해야 응답을 시작한다. 전송하는 도중 원본 파일이 변경되어도 검증한 내용만 전달한다. 다운로드 한 건당 서버의 임시 디렉터리에 최대 64 MiB가 추가로 필요하며 전송이 끝나거나 연결이 끊기면 파일을 닫고 삭제한다.
+Admins manage every project. Other users start without access, including to `flowkernel`. A project viewer can read its logs and artifacts. Submitting or cancelling requires operator privileges at both account and project level. Account demotion reduces operator grants to viewer. Promotion to admin clears individual grants. Signed webhooks target only the built-in source.
 
-## ADR 013 · 프로젝트별 접근 권한
+Login reads the account and grants in one `REPEATABLE READ` snapshot. Updates lock the account row and change grants and session version together. Existing sessions expire on the next request. SSE checks the version roughly every second. Accepted runs and active downloads can finish. Audits record the actor, target, grant and response status.
 
-프로젝트 경계는 저장소 설정의 ID다. 같은 원격 저장소의 다른 모듈에도 별도 ID와 권한을 줄 수 있다. Git 원본, 브랜치, 모듈을 바꾸어 다른 프로젝트로 운영할 때는 새 ID를 사용한다. 등록을 해제하면 일반 계정은 접근할 수 없으며 관리자는 남은 권한을 회수할 수 있다. ID를 재사용하면 과거 이력과 권한까지 이어지므로 금지한다.
+SQL filters build and run history before pagination. Worker listings hide inaccessible run IDs. Built-in jobs and operational totals remain shared across accounts.
 
-ADMIN은 모든 프로젝트를 관리한다. 나머지 사용자는 내장 flowkernel 저장소를 포함해 기본 접근 권한이 없다. VIEWER는 배정된 프로젝트의 로그와 파일을 읽는다. 실행과 취소에는 계정과 프로젝트 양쪽에 OPERATOR가 필요하다. 계정이 VIEWER로 바뀌면 프로젝트 실행 권한도 조회 권한으로 낮춘다. 관리자 승격 시 개별 권한은 제거한다. 서명된 웹훅은 내장 저장소에서만 작동한다.
+## ADR 014 · Project secrets
 
-로그인 시 계정과 권한을 같은 REPEATABLE READ 스냅샷에서 읽는다. 관리자가 사용자 행을 잠그고 프로젝트 권한과 세션 버전을 한 트랜잭션으로 변경한다. 기존 세션은 다음 요청에서 무효화하며 SSE는 약 1초마다 계정 버전을 다시 확인한다. 이미 시작한 다운로드나 접수된 실행은 중단하지 않는다. 프로젝트를 변경한 계정, 대상, 권한과 응답 코드를 감사 로그에 기록한다.
+Admins can store values for Docker projects. AES-256-GCM uses a 32-byte master key and a fresh 12-byte nonce. Associated data binds the source ID, origin, branch, module, image and secret name. PostgreSQL stores the nonce and authenticated ciphertext. The API audits creation, rotation and removal and never returns the value.
 
-빌드와 실행 이력은 SQL에서 권한 필터를 적용한 뒤 페이지 크기를 제한한다. 워커 목록은 접근 불가 실행 ID를 숨긴다. 내장 작업과 시스템 전체의 운영 집계는 계속 공유하므로 조직 간 완전한 격리는 제공하지 않는다.
+After validating a version 2 workflow the worker requests the declared names once over local gRPC. The controller checks the run, worker, lease token, expiry, status and approved Docker configuration. The run supplies the project ID. A missing or undecipherable value prevents container startup. Changes apply at the next lookup.
 
-## ADR 014 · 프로젝트 시크릿의 저장과 전달
+Each step reads only its declared values from stdin, one per line, and exports them into its shell. Values stay out of Docker arguments and the source archive. The worker masks whole lines containing literal values and rejects artifacts containing them, even across chunk boundaries. Transformations can bypass literal checks. Trust all workflow authors because steps share a workspace and container. Keep both processes on a trusted host because local gRPC is unencrypted.
 
-관리자는 Docker 이미지가 등록된 프로젝트에만 값을 등록한다. 서버는 32바이트 마스터 키와 매번 새로 생성한 12바이트 난수로 AES-256-GCM을 사용한다. 추가 인증 데이터에는 저장소 ID, 원본, 브랜치, 모듈, 이미지, 시크릿 이름을 넣는다. DB에는 난수와 인증 태그를 포함한 암호문을 저장한다. 등록, 교체, 삭제 요청은 감사 기록에 남기고 값은 API로 반환하지 않는다.
+## ADR 015 · File retention
 
-워커는 형식 2의 워크플로 검증 후 요청한 이름만 모아 로컬 gRPC로 한 번 조회한다. 서버는 실행 ID, 워커, 임대 토큰, 유효 기간, 실행 상태, 승인된 Docker 설정을 확인한다. 프로젝트 ID는 실행 정보에서 가져온다. 하나라도 복호화하거나 조회할 수 없으면 컨테이너를 시작하지 않는다. 실행 중에 교체하거나 삭제한 값은 다음 조회부터 반영된다.
+Automatic cleanup defaults to off per registered source. The first scan starts one minute after startup. Subsequent scans start one hour after the preceding scan ends. Recovery verification disables both dispatch and cleanup.
 
-각 단계의 셸은 선언한 값만 표준 입력으로 한 줄씩 읽고 환경 변수에 넣는다. Docker 명령행이나 소스 tar에 값이 들어가지 않는다. 표준 출력과 오류에서 원문을 포함한 줄은 통째로 가린다. 산출물은 청크 경계를 포함해 원문이 검출되면 게시하지 않는다. 임의로 변환한 값의 유출을 막을 수는 없다. 단계가 컨테이너와 작업 공간을 공유하므로 같은 저장소의 워크플로를 수정할 수 있는 사람을 모두 신뢰해야 한다. 워커와 서버는 같은 호스트의 신뢰 경계 안에 두며 로컬 gRPC는 암호화하지 않는다.
+Age uses 24-hour days since completion. Pending and active runs are excluded. Newest completion wins, with higher IDs breaking ties. Queued cancellations consume no protected log slots. Separate artifact ranking counts only runs with SHA-256 values, protecting successful outputs through later failures. Each pass covers up to 100 runs per project, oldest new candidates first.
 
-## ADR 015 · 빌드 파일 보존과 복구
+A preview hashes the policy version, run IDs, file types, sizes and path checks. This SHA-256 identifies the selection only. Manual cleanup rereads the saved policy and requires a matching preview. One controller serializes policy changes and manual and scheduled cleanup.
 
-저장소별 자동 정리는 기본적으로 꺼져 있다. 저장소가 설정에 등록돼 있어야 정리할 수 있다. 서버 시작 1분 뒤 첫 검사를 실행하고 이후 검사 종료 시점부터 한 시간 후에 다시 검사한다. 복구 검증 서버는 작업 배정과 자동 정리를 함께 끈다.
+The controller commits expiry times and per-file deletion markers and records the decision before deleting files. Expiry remains effective after deletion failures. The next pass retries pending deletions and treats already absent files as complete after a crash. When automatic cleanup is off, preview and run again manually. Estimated bytes sum file lengths. Actual space reclaimed depends on the filesystem.
 
-작업 종료 시각을 기준으로 24시간을 하루로 계산한다. 실행 중이거나 대기 중인 작업은 제외한다. 종료 시각 내림차순으로 정렬하고 같으면 실행 ID가 큰 작업이 먼저다. 대기 중 취소한 실행은 로그 보호 건수에 포함하지 않는다. 산출물은 SHA-256이 있는 실행만 별도로 순위를 계산하므로 실패가 이어져도 최근 성공 파일을 지킨다. 한 번에 프로젝트당 최대 100건을 처리하며 새 대상 중 오래된 실행을 먼저 처리한다.
+Cleanup touches only `build.log`, `artifact.bin` and `flowkernel-worker-linux-arm64` in numeric run directories under the administrator-controlled build root. It avoids links and recursive deletion. Open streams may finish. Step snapshots, run history, audits, Git caches and backups survive cleanup.
 
-관리자는 정책과 대상 목록의 SHA-256 요약을 미리보기에서 받는다. 수동 실행은 저장된 정책을 다시 조회해서 같은 요약일 때만 허용한다. 요약에는 정책 버전, 실행 ID, 파일 종류, 크기와 경로 검사 결과가 들어간다. 실제 파일 내용의 동일성을 보장하는 용도는 아니다. 단일 조정 서버에서 정책 저장, 수동 정리와 예약 정리를 직렬화한다.
+## ADR 016 · Managed HTTPS repositories
 
-DB 트랜잭션에 만료 시각과 파일별 삭제 대기 표시를 기록하고 감사 로그를 남긴 뒤 디스크에서 삭제한다. 만료가 확정된 파일은 다시 공개하지 않는다. 삭제에 실패하면 다음 정리에서 재시도한다. 자동 정리가 꺼진 경우 관리자가 다시 미리보기와 수동 실행을 진행한다. 서버가 삭제 직후 중단돼도 이미 없는 파일은 다음 검사에서 처리 완료로 기록한다. 미리보기의 예상 용량은 파일 길이의 합이며 실제 디스크 여유 공간 변화는 파일 시스템에 따라 다르다.
+The controller persists admin registrations in PostgreSQL and reloads them alongside file entries. It rejects ID collisions and fixes each origin, branch, directory and Docker image at registration. A per-source lock keeps credential and state changes separate from commit verification and queue insertion. A generation counter detects concurrent edits.
 
-관리자가 소유한 빌드 루트 아래 숫자 ID 폴더의 build.log, artifact.bin 또는 flowkernel-worker-linux-arm64만 다룬다. 링크와 디렉터리는 따라가지 않으며 재귀 삭제하지 않는다. 로그 스트림이나 다운로드가 이미 열려 있다면 기존 데이터 전송이 끝날 수 있다. steps.json, 실행 이력, 감사 기록, Git 캐시와 백업 파일은 보존한다.
+The controller checks the exact HTTPS host and port and rejects redirects. AES-256-GCM protects the username and read token together, binding the credential purpose and project configuration as associated data. Only the Git process receives the URL-specific authorization header in its environment. Accounts able to inspect that environment must be trusted. Workers read a pinned local repository.
 
-## ADR 016 · 콘솔에서 관리하는 HTTPS 저장소
-
-단일 서버에서 관리자가 등록한 프로젝트를 DB에 저장하고 시작 시 파일 설정과 함께 읽는다. 서로 다른 프로젝트가 권한이나 이력을 공유하지 않도록 ID 충돌을 거부한다. 주소, 브랜치, 빌드 경로와 Docker 이미지를 고정한다. 같은 저장소에서 커밋 확인과 큐 등록 중에 인증 정보나 상태가 바뀌지 않도록 잠금을 사용한다. 관리자 간 동시 수정은 generation으로 감지한다.
-
-서버는 HTTPS 호스트와 포트를 대조하고 리다이렉트를 거부한다. 사용자 이름과 읽기 토큰을 묶어 AES-256-GCM으로 암호화한다. 인증 데이터에 용도와 프로젝트 설정을 포함한다. Git 명령에 한해 해당 URL의 인증 헤더를 프로세스 환경으로 전달한다. 서버 프로세스의 환경을 읽을 수 있는 계정은 신뢰 경계 안에 둔다. 워커에는 커밋을 고정한 로컬 저장소를 제공한다.
+Rotation probes the replacement before saving. Pausing blocks new submissions while preserving accepted work and history. Forgetting credentials clears the active database entry’s authentication fields and pauses the source. Revoke the token at its provider as well.

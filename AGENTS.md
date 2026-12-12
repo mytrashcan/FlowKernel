@@ -1,9 +1,8 @@
-# FlowKernel 개발 원칙
+# FlowKernel contributor guide
 
-- 포트폴리오용 제품 개발을 우선한다. Codex가 설계, 구현, 테스트, 코드 리뷰와 문서화를 맡는다.
-- 사용자가 요청하지 않는 한 실습이나 질문으로 개발을 중단하지 않는다.
-- 설명과 설계 문서는 한국어로, 코드와 커밋 메시지는 영어로 작성한다.
-- 변경 전 git status를 확인한다. 기능 단위 브랜치에서 작업하고 ./scripts/dev.ps1로 검증한다.
-- 성능 수치는 측정 환경과 재현 절차를 함께 기록한다. 주요 설계 결정은 docs에 남긴다.
-- 자격 증명, 로컬 도구, DB 데이터, 빌드 결과물은 커밋하지 않는다.
-- 목표 환경은 OCI Ampere A1 2 OCPU, 12GB RAM이다.
+- Check `git status` before editing. Keep each change on a focused branch and run `./scripts/dev.ps1` before merging.
+- Write code, commit messages and documentation in English. Use Conventional Commits and record significant design decisions in `docs/architecture.md`.
+- Cover behavior changes with tests. Review the diff and update the relevant examples, API reference and operating instructions.
+- Report performance results with the test environment, workload and reproduction commands.
+- Keep credentials, local tools, database files and generated builds out of Git.
+- Target a single OCI Ampere A1 host with 2 OCPUs and 12 GB of RAM. Distinguish cross-build checks from tests on ARM64 hardware.

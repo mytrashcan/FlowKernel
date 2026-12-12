@@ -1,8 +1,8 @@
 ![FlowKernel — A self-hosted CI server. From a pinned commit through a worker to a build artifact.](docs/build-flow.svg)
 
 <p align="center">
-  <strong>Self-hosted CI for projects across languages and Git repositories.</strong><br>
-  Define your build in YAML. Watch it run in Docker. Download the result with a verified SHA-256 digest.
+  <strong>Self-hosted CI for trusted teams, from Git commit to verified artifact.</strong><br>
+  Connect a private repository, run tests in Docker and follow each step from a single console.
 </p>
 
 <p align="center">
@@ -12,12 +12,25 @@
   <a href="#parallel-builds">Parallel builds</a> &nbsp; · &nbsp;
   <a href="#architecture">Architecture</a> &nbsp; · &nbsp;
   <a href="#benchmark">Benchmark</a> &nbsp; · &nbsp;
-  <a href="#operations">Operations</a>
+  <a href="#operations">Operations</a> &nbsp; · &nbsp;
+  <a href="#roadmap">Roadmap</a>
 </p>
+
+<p align="center">
+  <a href="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml"><img alt="Docker integration tests on main" src="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml/badge.svg?branch=main"></a>
+</p>
+
+**Current milestone · v0.15.0** &nbsp; Register public or private HTTPS repositories without restarting the server. [Check a connection, rotate a read token or pause new builds](#add-a-repository) from the admin console.
+
+| What you need | Where to start |
+| --- | --- |
+| Try CI locally without Docker | [Build the Go worker](#run-locally) from the current commit. |
+| Test a project in your own toolchain | [Choose an example](#inside-a-build) and run sequential or [parallel steps](#parallel-builds) in a preloaded Linux image. |
+| Operate a shared instance | [Grant project access](#operations), [manage secrets](#project-secrets) and [preview file cleanup](#build-retention). |
 
 ## Inside a build
 
-Choose a registered repository and select **Test & build**. FlowKernel fetches the branch, checks the commit you reviewed, and queues a job in PostgreSQL. A Go worker runs your project’s commands in a fresh Linux container. The console streams logs and verifies the output hash on download.
+Choose a registered repository and select **Test & build**. FlowKernel fetches the branch, checks the commit you reviewed, and queues a job in PostgreSQL. A Go worker runs your project’s commands in a fresh Linux container. The console streams logs as the build runs. The server checks the artifact’s size and SHA-256 before sending a download.
 
 | Project | Workflow | Result |
 | --- | --- | --- |
@@ -66,10 +79,10 @@ cd FlowKernel
 
 The first run downloads and verifies the JDK, Maven, Go and PostgreSQL, builds the React console, runs the tests, then starts the server and two workers.
 
-The default demo builds FlowKernel’s own Go worker locally. For a containerized project, [add a repository](#add-a-repository).
+The console currently uses Korean labels. This guide translates them into English. The default demo builds FlowKernel’s own Go worker locally. For a containerized project, [add a repository](#add-a-repository).
 
 1. Open [localhost:8787](http://127.0.0.1:8787/) and sign in as `admin`. The initial password is in `.data/admin-password.txt`.
-2. Open **Builds** (빌드) and select **Test & build** (테스트 및 빌드). The console shows the current local `main` commit.
+2. Open **Builds** and select **Test & build**. The console shows the current local `main` commit.
 3. Follow the live test output. If the tests pass, download `flowkernel-worker-linux-arm64-<run-id>` and compare its hash with the one shown in the console.
 
 ```powershell
@@ -86,9 +99,9 @@ Prefer a scripted check? With the server running, open a second terminal in the 
 
 ### Connect a public or private repository from the console
 
-1. Preload the workflow's Docker image on the worker. As an admin, open **관리 → 저장소 관리 → 저장소 추가**.
-2. Enter a unique project ID, the final HTTPS clone URL, the branch, the build directory (use `.` for root) and the exact image. For private Git, choose **읽기 토큰** and supply a username and a repository-scoped read token over a protected connection.
-3. Choose **연결 확인 후 등록**. FlowKernel checks the branch before saving. Grant project access and review the commit in Builds. No restart is needed.
+1. Preload the workflow's Docker image on the worker. As an admin, open **Administration → Repository management → Add repository**.
+2. Enter a unique project ID, the final HTTPS clone URL, the branch, the build directory (use `.` for root) and the exact image. For private Git, choose **Read token** and supply a username and a repository-scoped read token over a protected connection.
+3. Choose **Verify and register**. FlowKernel checks the branch before saving. Grant project access and review the commit in Builds. No restart is needed.
 
 The server accepts exact hosts from `FLOWKERNEL_GIT_HOSTS` (default `github.com`, comma-separated, include explicit ports). Redirects are disabled. Set `FLOWKERNEL_GIT_CA_FILE` to a trusted PEM bundle for internal Git. The server encrypts credentials with the master key (`FLOWKERNEL_MASTER_KEY`) and passes them to Git only during the connection check or fetch. Build steps never need the clone token.
 
@@ -164,7 +177,7 @@ Each step needs a unique `id`. Steps without `needs` are eligible immediately, r
 
 ## Project secrets
 
-Admins can add or rotate a value under **관리 → 프로젝트 권한 → 빌드 시크릿** for a registered Docker project. Only names and update times are returned. A version 2 step requests environment variables by name. For example, a Python test can read a fixture signing key from `os.environ["FK_TEST_KEY"]`.
+Admins can add or rotate a value under **Administration → Project permissions → Build secrets** for a registered Docker project. Only names and update times are returned. A version 2 step requests environment variables by name. For example, a Python test can read a fixture signing key from `os.environ["FK_TEST_KEY"]`.
 
 ```yaml
 version: 2
@@ -182,17 +195,17 @@ steps:
 
 ## Build retention
 
-**Automatic cleanup starts off.** In the admin console, select a project under **관리 → 프로젝트 권한**, then open **파일 보존**. Set log and artifact lifetimes separately. A value of zero keeps that file type indefinitely. The suggested settings are 30 days for logs, 14 for artifacts and five recent runs protected independently for each type.
+**Automatic cleanup starts off.** In the admin console, select a project under **Administration → Project permissions**, then open **File retention**. Set log and artifact lifetimes separately. A value of zero keeps that file type indefinitely. The suggested settings are 30 days for logs, 14 for artifacts and five recent runs protected independently for each type.
 
 1. Preview the affected run IDs, file types and estimated bytes. Changing the settings clears the preview.
 2. Save the policy. Enable hourly cleanup only if future matching outputs should expire automatically.
-3. To clean up once, preview the saved policy and confirm **지금 정리**. Each pass handles at most 100 runs per project. A stale preview returns HTTP 409.
+3. To clean up once, preview the saved policy and confirm **Clean up now**. Each pass handles at most 100 runs per project. A stale preview returns HTTP 409.
 
 The server preserves build history, step snapshots and SHA-256 metadata. Expired logs and downloads return HTTP 410. The audit log records expiry decisions and deletion results. A pending deletion can be retried even if the policy later changes. Git caches, database history and existing backups have separate lifecycles and are not pruned.
 
 ## Try a pipeline
 
-The console also has a separate DAG editor for built-in jobs. What happens when two jobs depend on the same step? Paste this into **Pipelines** (파이프라인), select **Validate** (검증) to preview the graph, then **Run** (실행).
+The console also has a separate DAG editor for built-in jobs. What happens when two jobs depend on the same step? Paste this into **Pipelines**, select **Validate** to preview the graph, then **Run**.
 
 ```yaml
 name: System check
@@ -279,7 +292,7 @@ Most of the gain came before the first claim. More frequent polling can increase
 | Operator | ✓ | ✓ | |
 | Admin | ✓ | ✓ | ✓ |
 
-**Upgrade notice** — Existing non-admin accounts need explicit project grants. In the admin console, open **관리 → 프로젝트 권한**, select a repository and choose a permission for each user. Keep source IDs stable. Reusing an ID carries over its history and grants.
+**Upgrade notice** — Existing non-admin accounts need explicit project grants. In the admin console, open **Administration → Project permissions**, select a repository and choose a permission for each user. Keep source IDs stable. Reusing an ID carries over its history and grants.
 
 | Project grant | Read history, logs and artifacts | Submit and cancel builds |
 |---|---|---|
@@ -310,7 +323,21 @@ Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the depl
 
 </details>
 
-**More documentation in Korean** · [API](docs/requirements.md) · [Design decisions](docs/architecture.md) · [Recovery](docs/recovery.md) · [ARM64 deployment](infra/arm64/DEPLOY.md)
+## Roadmap
+
+FlowKernel currently stops at a verified build artifact. The next milestone focuses on deploying that exact file and recovering from a failed rollout. The following targets are proposed and may change as testing progresses.
+
+| Milestone | Scope | How we’ll verify it |
+| --- | --- | --- |
+| **v0.16 · Deployment controls** | Bind approval to a project, commit, artifact digest and target. Run a health check after deployment. | In a local test environment, reject a changed artifact and restore the previous healthy version after a failed check. Record both outcomes in the audit log. |
+| **Next · ARM64 validation** | Exercise installation, upgrades and recovery on an OCI Ampere A1 with 2 OCPUs and 12 GB RAM. | Restore to a clean host, reconnect a private project and compare downloaded artifacts with the original digests. |
+| **v1.0 target · Internal pilot** | Document operating limits, incident response and upgrade procedures for a small team. | Have separate operators reproduce a deployment, a rollback and a backup restore from the published instructions. |
+
+Korean documentation is planned as a separate translation once the English guides stabilize.
+
+## Documentation
+
+[API reference](docs/requirements.md) · [Architecture decisions](docs/architecture.md) · [Recovery](docs/recovery.md) · [ARM64 deployment](infra/arm64/DEPLOY.md)
 
 ---
 

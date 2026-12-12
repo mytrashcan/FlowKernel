@@ -1,27 +1,28 @@
-# 짧은 작업이 연속으로 유입될 때 워커 폴링 간격의 영향
+# Worker polling after a burst of short jobs
 
-Windows x64 한 대에서 시스템 정보 수집 100건을 등록한 시점부터 마지막 완료까지의 시간을 비교했다. 워커 두 개를 사용했을 때 중앙값은 기존 1,030.34ms에서 변경 후 562.90ms로 45.4% 줄었다. 첫 선점 이후 처리에 걸린 시간은 542.65ms에서 539.86ms로 비슷했다. 개선은 대부분 첫 선점 전의 대기 시간에서 발생했다.
+With two workers on Windows x64, adaptive polling reduced median time from submission to final completion by **45.4%**. Time after the first claim changed by less than 3 ms. Most of the improvement came from noticing the new batch sooner.
 
-| 폴링 방식 | 워커 | 100건 전체 시간 | 첫 선점 이후 | 대기 P95 | 실행 P95 |
-|---|---:|---:|---:|---:|---:|
-| 고정 | 1 | 1,506.96 | 1,035.68 | 1,444.62 | 9 |
-| 고정 | 2 | 1,030.34 | 542.65 | 998.17 | 9 |
-| 적응형 | 1 | 999.97 | 986.44 | 942.34 | 8 |
-| 적응형 | 2 | 562.90 | 539.86 | 530.69 | 9 |
+| Polling | Workers | Full batch (ms) | After first claim (ms) | Queue P95 (ms) | Execution P95 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fixed | 1 | 1,506.96 | 1,035.68 | 1,444.62 | 9 |
+| Fixed | 2 | 1,030.34 | 542.65 | 998.17 | 9 |
+| Adaptive | 1 | 999.97 | 986.44 | 942.34 | 8 |
+| Adaptive | 2 | 562.90 | 539.86 | 530.69 | 9 |
 
-단위는 ms다. 각 열은 세 번 측정한 값의 중앙값이다. P95 열은 각 회차의 P95 세 개에서 중앙값을 구했다. 두 비교군의 본 측정 1,200건이 모두 성공했다. 워커별 처리 건수와 각 회차의 원본은 [고정 간격](fixed.csv) 및 [적응형](adaptive.csv)에서 확인할 수 있다.
+Each cell is the median of three trials. P95 columns report the median of three per-trial percentiles. All 1,200 measured jobs succeeded. See the raw [fixed](fixed.csv) and [adaptive](adaptive.csv) results for per-worker counts and individual trials.
 
-## 측정 방법
+## Method
 
-- Java 25, Spring Boot 4.2, Go 1.27.5, PostgreSQL 17.12, 논리 CPU 16개. 로컬 gRPC 연결과 실제 Go 프로세스를 사용했다.
-- 운영 데이터와 분리된 flowkernel_benchmark 스키마에 워커 수별로 준비 작업 20건을 넣는다. 준비 작업이 모두 끝나면 해당 실행 이력을 지우고 inventory 100건을 단일 SQL로 삽입한다.
-- 워커 한 개와 두 개를 번갈아 세 번 측정한다. 각 조건마다 gRPC 서버와 워커를 새로 시작한다. 준비 작업, HTTP 요청, 화면 갱신은 측정에서 제외한다.
-- 고정 간격 워커는 빈 큐를 확인한 후 500ms를 쉰다. 적응형 워커는 직전 작업이 끝난 뒤 빈 큐를 확인하면 25ms부터 두 배씩 늘려 최대 500ms까지 쉰다. 최초 시작 시의 빈 큐 폴링 간격은 양쪽 모두 500ms다.
-- 측정은 2026년 12월 12일 로컬 개발 PC에서 수행했다. 장기간 유휴 상태, 실제 빌드, OCI ARM64 처리량에 그대로 적용할 수 없다. 적응형은 작업 직후 빈 큐를 더 자주 확인하므로 DB 요청이 늘 수 있다.
+- On December 12, 2026, one Windows x64 development machine ran Java 25, Spring Boot 4.2, Go 1.27.5 and PostgreSQL 17.12 with 16 logical CPUs and real Go processes over loopback gRPC.
+- Each trial started a fresh gRPC server and workers. After 20 warm-up jobs in the isolated `flowkernel_benchmark` schema, the test cleared run history and inserted 100 `inventory` jobs in one SQL statement.
+- Trials alternated one and two workers for three rounds. Timing excluded warm-up, HTTP requests and UI refreshes.
+- Both workers initially wait 500 ms on an empty queue. Fixed polling keeps that interval. Adaptive polling starts at 25 ms after finishing a job and doubles on each empty poll up to 500 ms.
 
-## 재현
+More frequent polling can increase database load. This workload does not measure long idle periods, actual build throughput or OCI ARM64 performance.
 
-루트에서 두 명령을 순차 실행한다. 기준 워커는 로컬 Git의 2240fe0 커밋에서 읽으며 두 경우 모두 현재 서버 코드를 사용한다. 첫 측정 뒤 결과를 별도로 복사해야 두 번째 실행이 덮어쓰지 않는다.
+## Reproduce
+
+Run the commands in order at the repository root. Both use the current server. The baseline worker comes from local commit `2240fe0`. Copy each CSV before the next run overwrites it.
 
 ~~~powershell
 ./scripts/benchmark.ps1 -Baseline
@@ -30,4 +31,4 @@ Copy-Item server/target/worker-benchmark.csv .tools/fixed.csv
 Copy-Item server/target/worker-benchmark.csv .tools/adaptive.csv
 ~~~
 
-테스트 소스는 [WorkerBenchmarkTest](../../server/src/test/java/dev/flowkernel/WorkerBenchmarkTest.java)에 있다. 일반 빌드에서는 이 테스트를 건너뛰며 벤치마크 명령에서만 실행한다.
+[WorkerBenchmarkTest](../../server/src/test/java/dev/flowkernel/WorkerBenchmarkTest.java) runs only when explicitly enabled. Normal builds skip it.
