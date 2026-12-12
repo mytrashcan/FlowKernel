@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlowKernel · 작업 실행 실습</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101923;color:#ecf5ff;font:16px/1.65 system-ui,sans-serif}
+main{max-width:810px;margin:7vh auto;padding:24px}header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #354251;padding-bottom:20px}
+strong{font-size:21px}small{color:#63dfbc;font:14px monospace}h1{font-size:clamp(26px,5vw,38px);letter-spacing:-.04em;margin:48px 0 0}
+p{color:#afbfce}button{background:#203246;color:white;border:1px solid #48617a;border-radius:9px;padding:14px 18px;font:inherit;cursor:pointer;margin:5px 5px 5px 0}
+button:hover,button:focus-visible{border-color:#63dfbc}button:first-child{background:#63dfbc;color:#08191b;font-weight:bold}
+section{margin:28px 0;background:#0b121b;border:1px solid #304255;border-radius:12px;padding:20px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.8 monospace;color:#cbe1fa}summary{cursor:pointer;color:#63dfbc}
+</style>
+<main>
+<header><strong>FlowKernel</strong><small>LOCAL / 0.1</small></header>
+<h1>작업 실행 실습</h1>
+<p>Java 서버가 Go 워커를 실행합니다. 슬롯은 1개이고 제한 시간은 1.5초입니다.</p>
+<div><button data-id="success">정상 작업</button><button data-id="failure">오류 작업</button><button data-id="slow">5초 작업</button></div>
+<section><small>RUN LOG</small><pre aria-live="polite">작업을 선택하면 여기에 실행 결과가 표시됩니다.</pre></section>
+<details><summary>첫 번째 실습 · 두 작업이 겹치면?</summary>
+<p>5초 작업을 누르고 바로 정상 작업을 누르세요. 두 요청의 HTTP 상태와 워커 종료 코드를 비교해 보세요. 2초 뒤 정상 작업을 다시 실행하면 무엇이 달라지나요?</p></details>
+</main>
+<script>
+const log = document.querySelector('pre')
+let seq = 0
+for (const btn of document.querySelectorAll('button')) btn.onclick = async () => {
+  if (!seq) log.textContent = ''
+  const row = document.createElement('div')
+  const title = '#' + (++seq) + ' ' + btn.textContent
+  row.textContent = title + ' · 요청 중…'
+  log.prepend(row)
+  if (log.children.length > 10) log.lastChild.remove()
+  try {
+    const res = await fetch('/api/demo/' + btn.dataset.id, {method:'POST'})
+    row.textContent = title + ' · HTTP ' + res.status
+    if (!res.ok) return
+    const run = await res.json()
+    row.textContent += ' · ' + run.status + ' · ' + run.elapsedMs + ' ms · exit ' + (run.exitCode ?? '—') + '\n' + run.output + '\n'
+  } catch { row.textContent = title + ' · 서버 연결 실패' }
+}
+</script>
+</html>
