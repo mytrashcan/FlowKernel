@@ -69,6 +69,7 @@ Invoke-RestMethod "$uri/$($result.id)" -WebSession $web
 | GET /api/builds/source?source=upstream | 지정한 브랜치의 커밋 해시 조회. 생략하면 로컬 flowkernel 사용 |
 | POST /api/builds | JSON의 source와 revision을 검증하고 202와 실행 ID 반환. source 기본값은 flowkernel. 미등록 404, 커밋 변경 409, 동기화 중 429, Git 오류 503 |
 | GET /api/builds?source=upstream | 해당 저장소의 최근 50건과 브랜치, 모듈, 커밋, 워커, 이미지, 결과물 이름, 상태, 크기, SHA-256. 필터 생략 시 전체 최근 50건 |
+| GET /api/builds/{id}/steps | 버전 2 단계별 id, name, needs, status, elapsedMs. 스냅샷이 없으면 빈 배열, 알 수 없는 실행은 404 |
 | GET /api/builds/{id}/events | SSE chunk 이벤트는 Base64 바이트, ID는 로그 오프셋. end 이벤트는 최종 상태 |
 | GET /api/builds/{id}/artifact | 성공한 결과만 다운로드. 테스트 전용 실행은 404, 기록된 파일이 소실되면 410, 해시가 다르면 409 |
 | POST /api/builds/github | GitHub push 서명과 저장소, 브랜치, 커밋을 검증하고 전달 ID별로 한 번 등록 |

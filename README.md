@@ -9,7 +9,7 @@
   <a href="#inside-a-build">Workflow</a> &nbsp; · &nbsp;
   <a href="#run-locally"><strong>Quick start</strong></a> &nbsp; · &nbsp;
   <a href="#add-a-repository">Add a repository</a> &nbsp; · &nbsp;
-  <a href="#try-a-pipeline">Pipeline example</a> &nbsp; · &nbsp;
+  <a href="#parallel-builds">Parallel builds</a> &nbsp; · &nbsp;
   <a href="#architecture">Architecture</a> &nbsp; · &nbsp;
   <a href="#benchmark">Benchmark</a> &nbsp; · &nbsp;
   <a href="#operations">Operations</a>
@@ -25,6 +25,7 @@ Choose a registered repository and select **Test & build**. FlowKernel fetches t
 | [C++20](examples/ci/cpp) | [Compile with G++ and test word counting](examples/ci/cpp/.flowkernel.yml) | `unique-words` |
 | [Java](examples/ci/java) | [Compile, test and package](examples/ci/java/.flowkernel.yml) | `app.jar` |
 | [Node.js](examples/ci/node) | [Test and build a static page](examples/ci/node/.flowkernel.yml) | `index.html` |
+| [Parallel checks](examples/ci/dag) | [Run independent checks and combine their output](examples/ci/dag/.flowkernel.yml) | `report.txt` |
 | [Python](examples/ci/python) | [Run unit tests](examples/ci/python/.flowkernel.yml) | Logs only |
 
 These are working examples. To build a different stack, choose a compatible image and commit a `.flowkernel.yml` file in the configured project directory.
@@ -40,7 +41,7 @@ steps:
 artifact: dist/index.html
 ```
 
-Each step gets a fresh `/bin/sh -e` process in the same workspace. A failed step stops the build. Omit `artifact` for checks that produce no download. The [Docker integration tests](.github/workflows/docker.yml) run the examples through both the worker and the HTTP API.
+Each step gets a fresh `/bin/sh -e` process in the same workspace. Version 1 runs sequentially and stops on the first failure. Omit `artifact` for checks that produce no download. The [Docker integration tests](.github/workflows/docker.yml) run the examples through both the worker and the HTTP API.
 
 <details>
 <summary>See a real build in the console</summary>
@@ -109,6 +110,45 @@ Choose **java-demo** in the Builds tab, review the displayed commit and start a 
 - **Access** — Set `FLOWKERNEL_SOURCES` to use a different configuration file. All authenticated users can read all projects’ logs and artifacts. Only operators and admins can submit builds. The optional signed GitHub webhook still targets the built-in source.
 
 For a local integration check, run `./scripts/pg-tools.ps1` and `node scripts/verify-sources.mjs` after building. To include the Docker examples, preload `gcc:14-bookworm`, `eclipse-temurin:21-jdk-jammy`, `node:22-bookworm-slim` and `python:3.13-slim` and set `$env:FLOWKERNEL_TEST_DOCKER='1'`. The check uses temporary Git repositories and a separate database.
+
+## Parallel builds
+
+Set `version: 2` to use dependencies inside a repository workflow. In the [working example](examples/ci/dag), two checks can start as soon as the output directory exists. Packaging waits for both. To run it, register `examples/ci/dag` as the module and preload `python:3.13-slim`.
+
+```mermaid
+flowchart LR
+    prepare --> unit
+    prepare --> format
+    unit --> publish
+    format --> publish
+```
+
+```yaml
+version: 2
+image: python:3.13-slim
+steps:
+  - id: prepare
+    run: mkdir results
+  - id: unit
+    name: Test arithmetic
+    needs: [prepare]
+    run: python check.py unit
+  - id: format
+    name: Test formatting
+    needs: [prepare]
+    run: python check.py format
+  - id: publish
+    name: Package results
+    needs: [unit, format]
+    run: cat results/unit.txt results/format.txt > report.txt
+artifact: report.txt
+```
+
+Each step needs a unique `id`. Steps without `needs` are eligible immediately, regardless of their position in the file. Unknown dependencies, repeated IDs and cycles are rejected before the container starts.
+
+- Up to two steps share a container and its resource budget. Use distinct output paths for parallel writes. The image must also include `sleep` for the container lifetime limit.
+- A failure skips dependent steps. Independent branches can finish, and the failed build publishes no artifact.
+- The Builds tab shows dependencies, status and elapsed time per step. Select a dependency to jump to its row. The log prefixes each step’s output with its ID.
 
 ## Try a pipeline
 
