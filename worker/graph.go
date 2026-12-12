@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -184,19 +185,36 @@ func scheduleGraph(ctx context.Context, steps []step, file string, run func(cont
 	return first
 }
 
+// Each command has one output writer for stdout and stderr. Only complete
+// lines reach the shared log. Bound even a newline-free stream by the log cap.
 type stepLog struct {
-	lock *sync.Mutex
-	dst  io.Writer
-	id   string
+	lock    *sync.Mutex
+	dst     io.Writer
+	id      string
+	pending []byte
 }
 
-func (l stepLog) Write(p []byte) (int, error) {
+func (l *stepLog) Write(p []byte) (int, error) {
+	total := len(p)
+	for len(p) > 0 {
+		line, rest, complete := bytes.Cut(p, []byte{'\n'})
+		l.pending = append(l.pending, line[:min(len(line), (512<<10)-len(l.pending))]...)
+		if complete || len(l.pending) == 512<<10 {
+			if err := l.flush(); err != nil {
+				return total - len(p), err
+			}
+		}
+		p = rest
+	}
+	return total, nil
+}
+
+func (l *stepLog) flush() error {
 	l.lock.Lock()
 	defer l.lock.Unlock()
-	if _, err := fmt.Fprintf(l.dst, "[%s] ", l.id); err != nil {
-		return 0, err
-	}
-	return l.dst.Write(p)
+	_, err := fmt.Fprintf(l.dst, "[%s] %s\n", l.id, l.pending)
+	l.pending = l.pending[:0]
+	return err
 }
 
 func executeGraph(ctx context.Context, w workflow, name string, input io.Reader, out io.Writer, dir string, log io.Writer) (err error) {
@@ -226,11 +244,17 @@ func executeGraph(ctx context.Context, w workflow, name string, input io.Reader,
 	}
 	var lock sync.Mutex
 	err = scheduleGraph(ctx, w.Steps, filepath.Join(dir, "steps.json"), func(ctx context.Context, s step) error {
-		stream := stepLog{&lock, log, s.ID}
-		fmt.Fprintln(stream, "[step]", s.Name)
+		stream := &stepLog{lock: &lock, dst: log, id: s.ID}
+		if _, err := fmt.Fprintln(stream, "[step]", s.Name); err != nil {
+			return err
+		}
 		cmd := dockerCLI(ctx, "exec", "--workdir=/tmp/work", name, "/bin/sh", "-ec", s.Run)
 		cmd.Stdout, cmd.Stderr = stream, stream
-		return cmd.Run()
+		runErr := cmd.Run()
+		if len(stream.pending) > 0 {
+			return errors.Join(runErr, stream.flush())
+		}
+		return runErr
 	})
 	if err != nil || w.Artifact == "" {
 		return err

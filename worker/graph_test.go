@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -161,5 +162,28 @@ func TestDockerGraph(t *testing.T) {
 	states := readStates(t, filepath.Join(dir, "steps.json"))
 	if states["unit"] != "FAILED" || states["format"] != "SUCCEEDED" || states["publish"] != "SKIPPED" {
 		t.Fatal(states)
+	}
+}
+
+func TestParallelLogLines(t *testing.T) {
+	var dst bytes.Buffer
+	var lock sync.Mutex
+	a, b := &stepLog{lock: &lock, dst: &dst, id: "a"}, &stepLog{lock: &lock, dst: &dst, id: "b"}
+	for _, v := range []struct {
+		l *stepLog
+		s string
+	}{{a, "hel"}, {b, "ok\r\n\nnext\n"}, {a, "lo\nlast"}} {
+		if n, err := v.l.Write([]byte(v.s)); err != nil || n != len(v.s) {
+			t.Fatal(n, err)
+		}
+	}
+	if err := a.flush(); err != nil {
+		t.Fatal(err)
+	}
+	if dst.String() != "[b] ok\r\n[b] \n[b] next\n[a] hello\n[a] last\n" {
+		t.Fatalf("%q", dst.String())
+	}
+	if _, err := a.Write(bytes.Repeat([]byte("x"), 2<<20)); err != nil || len(a.pending) > 512<<10 {
+		t.Fatal(err)
 	}
 }

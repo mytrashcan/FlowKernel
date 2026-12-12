@@ -21,6 +21,12 @@ import (
 
 const artifact = "flowkernel-worker-linux-arm64"
 
+var (
+	revisionPattern = regexp.MustCompile("^[0-9a-f]{40}$")
+	sourcePattern   = regexp.MustCompile("^[a-z][a-z0-9_-]{0,39}$")
+	modulePattern   = regexp.MustCompile("^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$")
+)
+
 type cappedLog struct {
 	file      *os.File
 	remaining int
@@ -106,18 +112,18 @@ func buildEnv() []string {
 
 // The controller already fetched this commit. Workers never resolve a moving branch.
 func checkout(a *rpc.Assignment, repo, base string) (string, string, error) {
-	if !regexp.MustCompile("^[0-9a-f]{40}$").MatchString(a.Revision) {
+	if !revisionPattern.MatchString(a.Revision) {
 		return "", "", errors.New("invalid commit")
 	}
 	if a.Source == "" || a.Source == "flowkernel" {
 		return repo, a.Revision + ":worker", nil
 	}
-	if !regexp.MustCompile("^[a-z][a-z0-9_-]{0,39}$").MatchString(a.Source) {
+	if !sourcePattern.MatchString(a.Source) {
 		return "", "", errors.New("invalid source")
 	}
 	tree := a.Revision
 	if a.ModuleDir != "." {
-		if !regexp.MustCompile("^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$").MatchString(a.ModuleDir) || strings.Contains(a.ModuleDir, "..") {
+		if !modulePattern.MatchString(a.ModuleDir) || strings.Contains(a.ModuleDir, "..") {
 			return "", "", errors.New("invalid module directory")
 		}
 		tree += ":" + a.ModuleDir
