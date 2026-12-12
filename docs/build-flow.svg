@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 250" role="img" aria-labelledby="title desc">
+  <title id="title">FlowKernel build pipeline</title>
+  <desc id="desc">Pin the local main commit. Queue a job in PostgreSQL. A Go worker runs tests and cross-compiles a Linux ARM64 executable with a SHA-256 digest.</desc>
+  <defs>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#253650"/>
+    </pattern>
+    <linearGradient id="track">
+      <stop stop-color="#96a8ff"/><stop offset="1" stop-color="#54e5bb"/>
+    </linearGradient>
+  </defs>
+  <rect width="1040" height="250" rx="18" fill="#0b1220"/>
+  <rect width="1040" height="250" rx="18" fill="url(#grid)"/>
+  <g font-family="Consolas, monospace" font-size="15" letter-spacing="2">
+    <text x="34" y="37" fill="#9eadc7">FLOWKERNEL / BUILD PIPELINE</text>
+    <text x="1006" y="37" text-anchor="end" fill="#65e4bd">LINUX / ARM64</text>
+  </g>
+  <path d="M130 106H910" stroke="url(#track)" stroke-width="3"/>
+  <path d="M254 99l8 7-8 7m260-14 8 7-8 7m260-14 8 7-8 7" stroke="#d4e5fc" stroke-width="3" fill="none"/>
+  <g text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">
+    <g transform="translate(130 106)">
+      <g stroke="#a5b4fc" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="-34" y="-34" width="68" height="68" rx="19" fill="#111e32" stroke-width="2"/>
+        <circle r="9"/><path d="M-19 0H-9M9 0H19"/>
+      </g>
+      <text y="79" fill="#f4f7ff" font-size="23" font-weight="bold">Pin revision</text>
+      <text y="108" fill="#a5b4fc" font-size="18" font-family="Consolas, monospace">local main</text>
+    </g>
+    <g transform="translate(390 106)">
+      <g stroke="#8ccaff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="-34" y="-34" width="68" height="68" rx="19" fill="#111e32" stroke-width="2"/>
+        <path d="M-12-12H14M-12 0H14M-12 12H14m-7-18 7 6-7 6"/>
+      </g>
+      <text y="79" fill="#f4f7ff" font-size="23" font-weight="bold">Queue job</text>
+      <text y="108" fill="#8ccaff" font-size="18" font-family="Consolas, monospace">PostgreSQL</text>
+    </g>
+    <g transform="translate(650 106)">
+      <g stroke="#66dfeb" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="-34" y="-34" width="68" height="68" rx="19" fill="#111e32" stroke-width="2"/>
+        <path d="m-14-10 10 10-10 10M1 10H15"/>
+      </g>
+      <text y="79" fill="#f4f7ff" font-size="23" font-weight="bold">Test &amp; build</text>
+      <text y="108" fill="#66dfeb" font-size="18" font-family="Consolas, monospace">Go worker</text>
+    </g>
+    <g transform="translate(910 106)">
+      <g stroke="#54e5bb" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="-34" y="-34" width="68" height="68" rx="19" fill="#111e32" stroke-width="2"/>
+        <path d="M0-16V6m-9-8 9 9 9-9M-15 6v9h30V6"/>
+      </g>
+      <text y="79" fill="#f4f7ff" font-size="23" font-weight="bold">Download</text>
+      <text y="108" fill="#54e5bb" font-size="18" font-family="Consolas, monospace">ELF + SHA-256</text>
+    </g>
+  </g>
+</svg>
