@@ -25,6 +25,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: '1.27.5'
@@ -53,5 +54,8 @@ jobs:
           printf '%s' "$CI_DB_PASSWORD" > .data/password
           (cd frontend && npm ci --ignore-scripts --no-audit && npm run build)
           (cd worker && go build -o ../.tools/worker .)
-          mvn -B -q -f server/pom.xml -DskipTests package
+          git show-ref --verify --quiet refs/heads/main || git branch main refs/remotes/origin/main
+          export FLOWKERNEL_REPO="$PWD" FLOWKERNEL_BUILDS="$PWD/.data/builds" FLOWKERNEL_WORKER="$PWD/.tools/worker"
+          SPRING_DATASOURCE_PASSWORD="$CI_DB_PASSWORD" mvn -B -q -f server/pom.xml verify
+          grep -h 'Tests run:' server/target/surefire-reports/*.txt
           node scripts/verify-sources.mjs

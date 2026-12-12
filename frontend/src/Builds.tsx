@@ -6,6 +6,7 @@ import './builds.css'
 interface Source {writable:boolean;id:string;branch:string;module:string;image:string}
 interface Props {labels:Record<string,string>;writable:boolean}
 interface Build {
+ log_expired_at:string|null;artifact_expired_at:string|null
  source_id:string;branch:string;module_dir:string;image:string;artifact_name:string|null
  run_id:number;revision:string;sha256:string|null;artifact_size:number|null
  status:string;created_at:string;worker_name:string|null;elapsed_ms:number|null
@@ -97,6 +98,7 @@ function BuildPanel({labels,writable,sources,current,change}:Props & {
  const [reconnecting,setReconnecting]=useState(false)
  const active=items.find(item=>item.run_id===selected)??items[0]
  const id=active?.run_id
+ const expired=active?.log_expired_at
  useEffect(()=>{
   let closed=false,timer:number
   async function poll(){
@@ -119,7 +121,7 @@ function BuildPanel({labels,writable,sources,current,change}:Props & {
  },[query,refresh])
  useEffect(()=>{
   setLog('');setReconnecting(false)
-  if(!id)return
+  if(!id||expired)return
   const events=new EventSource('/api/builds/'+id+'/events')
   const decoder=new TextDecoder()
   events.onopen=()=>setReconnecting(false)
@@ -134,7 +136,7 @@ function BuildPanel({labels,writable,sources,current,change}:Props & {
    if(tail)setLog(prev=>prev+tail)
   })
   return ()=>events.close()
- },[id])
+ },[id,expired])
  async function submit(){
   setBusy(true);setError('')
   try{
@@ -182,13 +184,13 @@ function BuildPanel({labels,writable,sources,current,change}:Props & {
     <div className="line"><strong><Terminal size={16}/> #{id} · {active.worker_name??'배정 대기'}</strong>
      <small>{reconnecting?'로그 재연결 중':active.elapsed_ms==null?labels[active.status]:active.elapsed_ms+' ms'}</small></div>
     {active.image&&<WorkflowSteps key={active.run_id} run={active} labels={labels}/> }
-    <pre tabIndex={0} aria-label="빌드 로그">{log||'출력 대기 중'}</pre>
+    <pre tabIndex={0} aria-label="빌드 로그">{expired?'로그 보존 기간이 만료됐습니다.':log||'출력 대기 중'}</pre>
     <p>{active.output}</p>
     <small>{active.source_id} · {active.branch} · {active.module_dir} · {active.image||'Go · Linux ARM64'}</small>
      <small>Git SHA · {active.revision}</small>
     {active.sha256&&active.status==='SUCCEEDED'&&<>
      <small>SHA-256 · {active.sha256}</small>
-     <a className="download" href={'/api/builds/'+id+'/artifact'} download><Download size={16}/> {active.artifact_name||'실행 파일'} 다운로드 · {(active.artifact_size??0).toLocaleString()} B</a>
+     {active.artifact_expired_at?<small>산출물 보존 기간 만료</small>:<a className="download" href={'/api/builds/'+id+'/artifact'} download><Download size={16}/> {active.artifact_name||'실행 파일'} 다운로드 · {(active.artifact_size??0).toLocaleString()} B</a>}
     </>}
    </div>
   </div>}

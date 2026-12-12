@@ -168,6 +168,16 @@ steps:
 - **Trust boundary** — Anyone who can change the workflow can request project secrets. Steps share the same container and workspace. The worker masks log lines containing literal values and rejects artifacts containing those bytes. Encoding, compression and other transformations can bypass these checks. Use reviewed code and trusted images only.
 - **Recovery** — AES-256-GCM binds each value to its name and source configuration. Keep the original master key separate from database backups. Local development generates `.data/master-key` unless `FLOWKERNEL_MASTER_KEY` is supplied. ARM64 setup creates `MASTER_KEY` in the private `.env`. Changing the origin, branch, module or image requires re-entering the project’s values.
 
+## Build retention
+
+**Automatic cleanup starts off.** In the admin console, select a project under **관리 → 프로젝트 권한**, then open **파일 보존**. Set log and artifact lifetimes separately. A value of zero keeps that file type indefinitely. The suggested settings are 30 days for logs, 14 for artifacts and five recent runs protected independently for each type.
+
+1. Preview the affected run IDs, file types and estimated bytes. Changing the settings clears the preview.
+2. Save the policy. Enable hourly cleanup only if future matching outputs should expire automatically.
+3. To clean up once, preview the saved policy and confirm **지금 정리**. Each pass handles at most 100 runs per project. A stale preview returns HTTP 409.
+
+The server preserves build history, step snapshots and SHA-256 metadata. Expired logs and downloads return HTTP 410. The audit log records expiry decisions and deletion results. A pending deletion can be retried even if the policy later changes. Git caches, database history and existing backups have separate lifecycles and are not pruned.
+
 ## Try a pipeline
 
 The console also has a separate DAG editor for built-in jobs. What happens when two jobs depend on the same step? Paste this into **Pipelines** (파이프라인), select **Validate** (검증) to preview the graph, then **Run** (실행).

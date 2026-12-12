@@ -29,8 +29,8 @@ const workflows=docker?[
  {id:'python',image:'python:3.13-slim',artifact:null}
 ].map(s=>({...s,origin:join(temp,s.id),branch:'main',module:'.'})):[]
 const config=join(temp,'sources.json')
-const sql=statement=>execFileSync(windows?join(tools,'pgcli/psql.exe'):'psql',['-X','-w','-v','ON_ERROR_STOP=1',
- '-h','127.0.0.1','-p','55432','-U','flowkernel','-d','postgres','-c',statement],
+const sql=(statement,database='postgres')=>execFileSync(windows?join(tools,'pgcli/psql.exe'):'psql',['-X','-w','-v','ON_ERROR_STOP=1',
+ '-h','127.0.0.1','-p','55432','-U','flowkernel','-d',database,'-c',statement],
  {env:{...process.env,PGPASSWORD:password},timeout:20000})
 function git(source,...args){
  return execFileSync('git',['-c','core.autocrlf=false','-c','maintenance.auto=false','-c','user.name=Fixture','-c','user.email=fixture@localhost',
@@ -153,7 +153,7 @@ try {
   FLOWKERNEL_MASTER_KEY:randomBytes(32).toString('hex'),FLOWKERNEL_TOKEN:randomBytes(32).toString('hex'),FLOWKERNEL_WORKER:join(tools,windows?'worker.exe':'worker'),
   GOCACHE:join(tools,'go-cache'),GOPATH:join(tools,'gopath'),PATH:windows?join(tools,'go/bin')+';'+process.env.PATH:process.env.PATH}
  delete env.FLOWKERNEL_WEBHOOK_SECRET
- child=spawn(windows?join(tools,'jdk/bin/java.exe'):'java',['-jar',join(root,'server/target/server-0.13.0-SNAPSHOT.jar'),
+ child=spawn(windows?join(tools,'jdk/bin/java.exe'):'java',['-jar',join(root,'server/target/server-0.14.0-SNAPSHOT.jar'),
   '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/'+db,'--server.address=127.0.0.1','--server.port=0',
   '--flowkernel.grpc-port=0','--flowkernel.local-workers=true'],{cwd:root,env,windowsHide:true,stdio:['ignore','pipe','pipe']})
  exited=new Promise(resolve=>child.once('exit',resolve))
@@ -219,6 +219,35 @@ try {
  await request('admin/secrets/dag/FK_TEST',403,{value:secret})
  cookie=adminCookie
  csrf=adminToken
+ const old=restricted.run_id
+ assert.match(db,/^fk_sources_[0-9a-f]+$/)
+ assert.ok(Number.isSafeInteger(old))
+ sql("UPDATE flowkernel.job_run SET finished_at=now()-interval '90 days' WHERE id="+old,db)
+ const replacement=await json('builds',202,{source:'ledger',revision:restricted.revision})
+ const finished=await (await request('builds/'+replacement.id+'/events')).text()
+ assert.match(finished,/^data: ?SUCCEEDED$/m)
+ const retention='admin/retention/ledger'
+ const defaults=await json(retention)
+ assert.equal(defaults.enabled,false)
+ const policy={...defaults,keepLast:1,logDays:30,artifactDays:14}
+ const preview=await json(retention+'/preview',200,policy)
+ assert.deepEqual(preview.items.map(i=>[i.id,i.log,i.artifact]),[[old,true,true]])
+ assert.ok(preview.bytes>restricted.artifact_size)
+ assert.ok((await readFile(join(temp,'builds',String(old),'build.log'))).length>0)
+ const saved=await json(retention+'/save',200,{policy,token:preview.token})
+ await request(retention+'/run',409,{token:preview.token})
+ const approved=await json(retention+'/preview',200,saved)
+ const result=await json(retention+'/run',200,{token:approved.token})
+ assert.deepEqual(result,{runs:1,pending:0,deletedBytes:preview.bytes})
+ await request('builds/'+old+'/artifact',410)
+ await request('builds/'+old+'/events',410)
+ await request('builds/'+old+'/steps',200)
+ const [fresh,expired]=await json('builds?source=ledger')
+ assert.equal(expired.sha256,restricted.sha256)
+ assert.ok(expired.log_expired_at&&expired.artifact_expired_at)
+ assert.equal(fresh.artifact_expired_at,null)
+ assert.equal((await json(retention+'/preview',200,saved)).items.length,0)
+ console.log('Verified retention preview, stale confirmation, expiry and preserved build metadata.')
  console.log('Verified project grants across history, logs, steps, checkout and verified downloads.')
  await request('admin/secrets/flowkernel/FK_TEST',400,{value:secret})
  if(docker){

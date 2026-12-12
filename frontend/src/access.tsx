@@ -1,6 +1,7 @@
 import {useEffect,useState,type FormEvent,type ReactNode} from 'react'
 import {Layers,LogIn,RefreshCw,UserPlus} from 'lucide-react'
 import './access.css'
+import {Retention} from './Retention'
 
 export const roles={ADMIN:'관리자',OPERATOR:'운영자',VIEWER:'조회자'}
 type Role=keyof typeof roles
@@ -200,10 +201,11 @@ export function Admin({username}:{username:string}){
     <td>{new Date(s.updated_at).toLocaleString('sv-SE',{timeZone:'Asia/Seoul'})}</td>
     <td><button disabled={busy} onClick={()=>saveSecret(s.name)}>삭제</button></td></tr>)}</tbody>
   </table></div>}
+  {registered&&<Retention key={current} source={current}/>}
   <div className="line">
    <h2>감사 로그</h2>
    <select value={actor} aria-label="감사 로그 사용자" onChange={e=>setActor(e.target.value)}>
-    <option value="">전체 · 최근 100건</option>{[...new Set([...users.map(u=>u.username),'anonymous','github'])].map(a=><option key={a}>{a}</option>)}
+    <option value="">전체 · 최근 100건</option>{[...new Set([...users.map(u=>u.username),'anonymous','github','system:retention'])].map(a=><option key={a}>{a}</option>)}
    </select>
    <button onClick={refresh}><RefreshCw/>새로고침</button>
   </div>

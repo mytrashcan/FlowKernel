@@ -61,7 +61,7 @@ class Builds {
     List<Map<String,Object>> recent(String source,ProjectAccess.Scope scope) {
         if (source!=null) sources.source(source);
         return db.queryForList("""
-            SELECT b.run_id,b.revision,b.sha256,b.artifact_size,r.status,r.created_at,
+            SELECT b.run_id,b.revision,b.sha256,b.artifact_size,b.log_expired_at,b.artifact_expired_at,r.status,r.created_at,
                    b.source_id,b.branch,b.module_dir,b.image,b.artifact_name,r.worker_name,r.elapsed_ms,r.output,b.delivery IS NOT NULL AS webhook
             FROM ci_build b JOIN job_run r ON b.run_id=r.id
             WHERE (?::text IS NULL OR b.source_id=?) AND (? OR b.source_id=ANY(?::text[])) ORDER BY r.id DESC LIMIT 50
@@ -83,6 +83,12 @@ class Builds {
 
     Path logs(long id) { return storage.resolve(Long.toString(id)).resolve("build.log"); }
 
+    void requireLog(long id) {
+        if (Boolean.TRUE.equals(db.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM ci_build WHERE run_id=? AND log_expired_at IS NOT NULL)",
+                Boolean.class,id))) throw new ResponseStatusException(HttpStatus.GONE);
+    }
+
     @FunctionalInterface
     interface Download {
         void send(InputStream verified, long size) throws IOException;
@@ -90,9 +96,10 @@ class Builds {
 
     void artifact(long id, Download download) throws IOException,NoSuchAlgorithmException {
         var row=db.queryForList("""
-            SELECT sha256,artifact_name,artifact_size FROM ci_build JOIN job_run ON id=run_id
+            SELECT sha256,artifact_name,artifact_size,artifact_expired_at FROM ci_build JOIN job_run ON id=run_id
             WHERE run_id=? AND status='SUCCEEDED' AND sha256 IS NOT NULL
             """,id).stream().findFirst().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if (row.get("artifact_expired_at")!=null) throw new ResponseStatusException(HttpStatus.GONE);
         String expected = (String)row.get("sha256");
         Path file=storage.resolve(Long.toString(id)).resolve(row.get("artifact_name")==null ? FILE : "artifact.bin");
         if (!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS))

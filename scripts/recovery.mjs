@@ -29,6 +29,7 @@ function fingerprint(db){
  const names=[...tables]
  if(sql(db,"SELECT to_regclass('flowkernel.project_grant') IS NOT NULL")==='t')names.push('project_grant')
  if(sql(db,"SELECT to_regclass('flowkernel.project_secret') IS NOT NULL")==='t')names.push('project_secret')
+ if(sql(db,"SELECT to_regclass('flowkernel.build_retention') IS NOT NULL")==='t')names.push('build_retention')
  return Object.fromEntries(names.map(name=>{
   // Worker heartbeats continue while taking an online backup.
   const col=name==='worker_node'?"to_jsonb(t)-'last_seen'":'to_jsonb(t)'
@@ -37,7 +38,9 @@ function fingerprint(db){
  }))
 }
 function artifacts(db) {
- return JSON.parse(sql(db,`SELECT coalesce(json_agg(json_build_object('id',run_id,'hash',sha256,'size',artifact_size,
+ return JSON.parse(sql(db,`SELECT coalesce(json_agg(json_build_object('id',run_id,
+    'logExpired',to_jsonb(b)->>'log_expired_at' IS NOT NULL,
+    'hash',CASE WHEN to_jsonb(b)->>'artifact_expired_at' IS NULL THEN sha256 END,'size',artifact_size,
     'file',CASE WHEN to_jsonb(b)->>'artifact_name' IS NULL THEN 'flowkernel-worker-linux-arm64' ELSE 'artifact.bin' END)
     ORDER BY run_id),'[]'::json) FROM flowkernel.ci_build b`))
 }
@@ -51,7 +54,7 @@ async function backup(){
   assert.equal(source("SELECT count(*) FROM flowkernel.job_run WHERE status='RUNNING'"),'0','Retry after active jobs finish')
   pg('pg_dump',['-Fc','-n','flowkernel','--no-acl','-f',join(stage,'database.dump'),'-d','postgres'])
   const files=['database.dump']
-  for(const {id,hash,size,file:artifact} of artifacts('postgres')){
+  for(const {id,hash,size,logExpired,file:artifact} of artifacts('postgres')){
    assert(Number.isSafeInteger(id))
    const path='builds/'+id
    await mkdir(join(stage,path),{recursive:true})
@@ -59,6 +62,7 @@ async function backup(){
     const relative=path+'/'+file
     const origin=join(data,relative)
     if(file===artifact&&!hash)continue
+    if(file==='build.log'&&logExpired)continue
     if(file==='steps.json'&&!(await stat(origin).catch(()=>null)))continue
     if(file==='build.log'&&!hash&&!(await stat(origin).catch(()=>null)))continue
     const dest=join(stage,relative)
@@ -81,7 +85,7 @@ async function backup(){
 }
 async function smoke(db,temp,restored,binary){
  const child=spawn(join(root,'.tools/jdk/bin/java.exe'),[
-  '-jar',join(root,'server/target/server-0.13.0-SNAPSHOT.jar'),'--server.port=0',
+  '-jar',join(root,'server/target/server-0.14.0-SNAPSHOT.jar'),'--server.port=0',
   '--server.address=127.0.0.1','--flowkernel.dispatch=false','--flowkernel.local-workers=false',
   '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/'+db
  ],{cwd:root,windowsHide:true,stdio:['ignore','pipe','ignore'],env:{...env,

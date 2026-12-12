@@ -1,4 +1,4 @@
-# FlowKernel 0.13.0 · Linux ARM64
+# FlowKernel 0.14.0 · Linux ARM64
 
 OCI Ampere A1 2 OCPU, RAM 12GB 기준이다. Linux ARM64에 Docker Engine, Compose v2(권장 2.39 이상), OpenSSL, curl, GNU coreutils와 tar가 필요하다. 첫 빌드에서 Docker Hub 이미지와 Go 모듈을 내려받는다. 패키지에는 서버와 웹 콘솔, ARM64 워커, 자체 CI용 main 브랜치 Git 번들, 모니터링 설정이 들어 있다. 번들의 커밋은 REVISION에 기록된다.
 
@@ -9,9 +9,9 @@ OCI Ampere A1 2 OCPU, RAM 12GB 기준이다. Linux ARM64에 Docker Engine, Compo
 배포 파일과 체크섬을 같은 디렉터리에 두고 실행한다. 기존에 flowkernel이라는 Compose 프로젝트가 없는 호스트에서 시작한다.
 
 ```sh
-sha256sum -c FlowKernel-0.13.0-linux-arm64.tar.gz.sha256
-tar -xzf FlowKernel-0.13.0-linux-arm64.tar.gz
-cd flowkernel-0.13.0
+sha256sum -c FlowKernel-0.14.0-linux-arm64.tar.gz.sha256
+tar -xzf FlowKernel-0.14.0-linux-arm64.tar.gz
+cd flowkernel-0.14.0
 sh start.sh
 ```
 
@@ -38,6 +38,10 @@ fi
 
 Compose 앱을 다시 생성하면 변경한 설정을 읽는다. 키가 없으면 시크릿 저장과 조회를 사용하는 빌드는 실패한다. 시크릿을 쓰지 않는 빌드는 기존처럼 동작한다.
 
+## 보존 정책
+
+관리 → 프로젝트 권한에서 저장소를 고른 뒤 파일 보존 설정의 정리 대상을 미리 확인한다. 자동 정리는 기본적으로 꺼져 있다. 활성화하면 시작 1분 후부터 매시간 저장소별로 최대 100건의 만료 파일을 정리한다. DB를 복구하면 이전 보존 정책도 적용된다. 백업과 Git 캐시는 별도 관리한다.
+
 ## 백업과 재시작
 
 실행 중인 작업이 없는 시간에 `sh backup.sh`를 실행한다. 앱이 잠시 중단되고 종료 시 다시 시작된다. backups/UTC시각/ 아래 DB 덤프, 빌드 디렉터리와 체크섬을 만든다. .tmp로 끝나는 디렉터리는 미완성이다. 백업에는 계정 해시와 로그가 있으므로 접근을 제한하고 암호화해 별도 보관한다. Prometheus 시계열과 Grafana에서 수동으로 바꾼 설정은 포함되지 않는다.
@@ -46,7 +50,7 @@ Compose 앱을 다시 생성하면 변경한 설정을 읽는다. 키가 없으�
 
 ## 빈 호스트로 복원하기
 
-같은 버전 패키지와 신뢰된 백업만 사용한다. 원본 서버는 중지해 예약 실행이 중복되지 않도록 한다. 새 호스트에서 압축을 풀고 flowkernel-0.13.0 디렉터리로 이동한다. 아래 경로를 실제 백업 디렉터리로 바꾼다. 기존 볼륨이 있는 환경에서는 실행하지 않는다.
+같은 버전 패키지와 신뢰된 백업만 사용한다. 원본 서버는 중지해 예약 실행이 중복되지 않도록 한다. 새 호스트에서 압축을 풀고 flowkernel-0.14.0 디렉터리로 이동한다. 아래 경로를 실제 백업 디렉터리로 바꾼다. 기존 볼륨이 있는 환경에서는 실행하지 않는다.
 
 ```sh
 set -eu

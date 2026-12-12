@@ -124,6 +124,7 @@ class BuildController {
     @GetMapping(value="/{id}/events",produces=MediaType.TEXT_EVENT_STREAM_VALUE)
     SseEmitter stream(Authentication auth,@PathVariable long id,@RequestHeader(value="Last-Event-ID",defaultValue="0") int offset) {
         projects.requireRun(auth,id,false);
+        builds.requireLog(id);
         if (offset<0 || offset>530000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         var poll=polls.compute(id,(key,current)->{
             if (current==null) current=new StatusPoll();

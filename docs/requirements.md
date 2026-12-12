@@ -98,6 +98,21 @@ GET /api/session에서 username, role, csrf를 읽는다. 로그인 전에도 �
 
 시크릿 이름은 FK_ 다음에 영문 대문자로 시작하는 1~48자의 대문자, 숫자, 밑줄을 사용한다. 값은 공백만 있는 문자열을 제외한 인쇄 가능 ASCII 8~4096자다. 형식 2의 각 단계가 secrets 배열로 요청한다. 빌드당 고유 이름은 최대 16개다. 마스터 키가 없으면 저장 요청에 503을 반환한다. 호스트 빌드용 저장소에는 등록할 수 없다.
 
+## 빌드 파일 보존
+
+관리자 전용 경로는 /api/admin/retention/{source}이다. 모든 POST 요청은 세션과 CSRF 토큰을 요구한다.
+
+| 요청 | 동작 |
+| --- | --- |
+| GET | logDays, artifactDays, keepLast, enabled, generation 반환 |
+| POST /preview | 수정한 정책을 받아 최대 100건의 items, bytes, more, token 반환 |
+| POST /save | policy와 미리보기 token을 받고 정책을 저장한 뒤 새 generation 반환 |
+| POST /run | 현재 저장된 정책의 미리보기 token을 받아 즉시 정리하고 runs, pending, deletedBytes 반환 |
+
+보존일은 0~3650일이며 0은 무기한이다. 최근 보호 건수는 1~1000이다. 로그와 산출물이 모두 무기한이면 자동 정리를 켤 수 없다. 검증 오류는 400, 저장소 미등록은 404, 정책 버전이나 대상 변경은 409다. 미리보기는 파일을 변경하지 않는다. 자동 정리를 켜면 향후 조건에 맞는 파일도 삭제된다.
+
+빌드 목록은 log_expired_at과 artifact_expired_at을 제공한다. 만료된 로그의 events 요청과 만료된 산출물 요청은 410으로 응답한다. 해당 프로젝트 접근 권한이 없으면 만료 여부와 관계없이 404다. 자동 실행 기록은 관리자 감사 로그에서 system:retention으로 필터링한다.
+
 ## 운영 지표
 
 GET /api/operations는 로그인한 모든 역할에 허용된다. recordedAt은 수집 시각이며 queue는 즉시 실행 가능, 재시도 대기, 선행 대기, 실행 중, 최장 대기 초를 담는다. workers는 등록 및 온라인 수, hour는 종료한 시도와 P95 지연 시간(ms), buckets는 오래된 순으로 정렬한 5분 구간 12개다.

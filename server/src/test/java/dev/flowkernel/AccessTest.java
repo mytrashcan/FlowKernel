@@ -136,6 +136,9 @@ class AccessTest {
             assertThat(user.call("builds",submit).statusCode()).isEqualTo(404);
             assertThat(user.call(path,operate).statusCode()).isEqualTo(403);
             assertThat(user.call("admin/projects",null).statusCode()).isEqualTo(403);
+            assertThat(user.call("admin/retention/flowkernel",null).statusCode()).isEqualTo(403);
+            for (String route:new String[]{"preview","save","run"})
+                assertThat(user.call("admin/retention/flowkernel/"+route,"{}").statusCode()).isEqualTo(403);
             assertThat(admin.call("admin/projects/flowkernel/reader",operate).statusCode()).isEqualTo(409);
             assertThat(admin.call("admin/projects/missing/operator",view).statusCode()).isEqualTo(404);
             assertThat(admin.call(path,view).statusCode()).isEqualTo(204);

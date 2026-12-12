@@ -12,3 +12,13 @@ nav .identity{font-size:13px;font-weight:400;letter-spacing:0;color:#d0def3;over
 
 @media(min-width:851px){.admin form.secretForm{grid-template-columns:1fr 1fr auto}}
 .admin .line select{max-width:100%}
+
+.retention .line h2{overflow-wrap:anywhere}
+.retention .line .badge,.retentionPlan button{margin-left:auto}
+.retentionPlan{padding:14px;border:1px solid #d6e1ed;border-radius:10px;background:#f7faff}
+.retentionPlan .line{margin:0;gap:10px}
+.retentionPlan .scroll{max-height:255px}
+.retentionPlan table{background:white}
+.retentionPlan button:not(.primary){color:#aa3030}
+@media(min-width:851px){.admin .retention form{grid-template-columns:repeat(4,minmax(0,1fr)) auto}}
+.admin .retention{padding:18px;margin:28px 0 0}.retention>.line{margin:0 0 10px}
