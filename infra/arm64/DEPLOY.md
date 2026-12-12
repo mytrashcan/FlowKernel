@@ -66,4 +66,29 @@ services:
       - ./sources.json:/etc/flowkernel/sources.json:ro
 ```
 
-컨테이너 사용자 UID 10001에 설정 파일 읽기 권한을 부여한다. URL에 토큰이나 비밀번호를 넣지 않는다. 처음 적용할 때 sh start.sh를 실행한다. 설정 파일만 변경한 경우 docker compose restart app으로 다시 읽는다. 빌드에 필요한 Go 모듈은 이미지에 미리 준비해야 한다. 워커 격리와 프로젝트별 열람 권한은 제공하지 않는다. 설정 두 파일은 별도 보관한다. 볼륨 백업은 Git 소스 캐시를 포함한다.
+컨테이너 사용자 UID 10001에 설정 파일 읽기 권한을 부여한다. URL에 토큰이나 비밀번호를 넣지 않는다. 처음 적용할 때 sh start.sh를 실행한다. 설정 파일만 변경한 경우 docker compose restart app으로 다시 읽는다. 빌드에 필요한 Go 모듈은 이미지에 미리 준비해야 한다. image를 생략한 기존 Go 빌드는 앱 컨테이너에서 직접 실행한다. 프로젝트별 열람 권한은 제공하지 않는다. 설정 두 파일은 별도 보관한다. 볼륨 백업은 Git 소스 캐시를 포함한다.
+
+## 범용 빌드용 Docker 연결
+
+앱 이미지에 Docker CLI를 포함한다. 기본 Compose 구성은 빌드용 데몬 접근 권한을 부여하지 않는다. Docker 워크플로를 사용하려면 빌드 전용 Linux Docker 호스트를 준비한다. 아래는 상호 TLS가 설정된 전용 데몬의 예다. 기존 compose.override.yaml의 app 설정에 병합하고 실제 호스트 이름으로 바꾼다.
+
+```yaml
+services:
+  app:
+    environment:
+      FLOWKERNEL_SOURCES: /etc/flowkernel/sources.json
+      DOCKER_HOST: tcp://build-engine.internal:2376
+      DOCKER_TLS_VERIFY: "1"
+      DOCKER_CERT_PATH: /run/build-client
+    volumes:
+      - ./sources.json:/etc/flowkernel/sources.json:ro
+      - ./private/build-client:/run/build-client:ro
+```
+
+빌드 전용 데몬에 대한 클라이언트 인증서 ca.pem, cert.pem, key.pem을 private/build-client에 두고 UID 10001만 읽을 수 있게 제한한다. Docker 접근 권한은 해당 데몬을 제어할 수 있는 권한이다. 앱 호스트의 시스템 Docker 소켓을 공유하지 않는다. HTTP 평문으로 데몬을 공개하지 않는다.
+
+```json
+[{"id":"java-demo","origin":"https://github.com/mytrashcan/FlowKernel.git","branch":"main","module":"examples/ci/java","image":"eclipse-temurin:21-jdk-jammy"}]
+```
+
+예제 사용 전 빌드용 데몬에서 docker pull eclipse-temurin:21-jdk-jammy를 실행한다. 이미지 내부에 /bin/sh, tar, timeout, cat, mkdir와 빌드 도구가 필요하다. 프로젝트 안의 .flowkernel.yml에 선언된 이미지가 설정과 일치해야 한다. 빌드는 네트워크 없이 실행하며 의존성은 미리 준비한다. 연결이나 이미지가 없으면 빌드가 실패한다. 애플리케이션의 호스트 모드로 재시도하지 않는다.
