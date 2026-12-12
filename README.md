@@ -1,14 +1,31 @@
-# FlowKernel
+![FlowKernel — A self-hosted CI server. Follow a commit from main through a job queue and worker to a Linux ARM64 executable.](docs/build-flow.svg)
 
-**A self-hosted CI server that builds its own Go worker.** Build the latest commit on local `main`, watch the tests run in your browser, and download a Linux ARM64 executable with its SHA-256 checksum.
+<p align="center">
+  <strong>Run a CI server on one machine and watch it build its own Go worker.</strong><br>
+  Queue a commit, follow live test logs, then download a Linux ARM64 binary with a SHA-256 checksum.
+</p>
 
-![From a pinned Git revision through a PostgreSQL queue and Go worker to a downloadable Linux ARM64 binary](docs/build-flow.svg)
+<p align="center">
+  <a href="#run-locally"><strong>Quick start</strong></a> &nbsp; · &nbsp;
+  <a href="#try-a-pipeline">Pipeline example</a> &nbsp; · &nbsp;
+  <a href="#architecture">Architecture</a> &nbsp; · &nbsp;
+  <a href="#benchmark">Benchmark</a> &nbsp; · &nbsp;
+  <a href="#operations">Operations</a>
+</p>
 
-[Run locally](#run-locally) · [Try a pipeline](#try-a-pipeline) · [Architecture](#architecture) · [Benchmark](#benchmark) · [Operations](#operations)
+## Inside a build
 
-If you’ve used GitHub Actions, the workflow will feel familiar. A controller queues jobs, workers execute them, and the console streams logs. FlowKernel runs on one machine, so you can follow a build from a database row to a running process.
+If you’ve used GitHub Actions, the workflow will feel familiar. Select **Test & build** and FlowKernel pins the current commit on local `main`. A Go worker picks up the job, runs `go test`, then cross-compiles the executable if the tests pass.
 
-**Scope in v0.9** — The CI target is this repository’s [Go worker](worker). The pipeline editor supports a small YAML format for built-in jobs. GitHub Actions workflow files, arbitrary shell steps, and untrusted pull requests are outside its scope.
+![Build 31 in the Korean console, with the selected commit, passing Go tests, Linux ARM64 target, checksum and download button](docs/build-console.png)
+
+*Run #31 · [Commit `2458c70`](https://github.com/mytrashcan/FlowKernel/commit/2458c700f29a0df7ffa31fcdd0c002e3ea02e307) · Local Windows x64 build targeting Linux ARM64*
+
+| Build | Orchestrate | Inspect |
+| --- | --- | --- |
+| Test the [Go worker](worker) at a pinned revision. | Connect built-in jobs with [YAML dependencies](examples/parallel.yaml), schedules and retries. | Follow streamed logs, check artifact hashes and trace each attempt back to its worker. |
+
+**Scope** · FlowKernel v0.9 builds this repository’s worker. Its YAML format is specific to FlowKernel. GitHub Actions workflows, arbitrary shell steps and untrusted pull requests are unsupported.
 
 ## Run locally
 
@@ -27,7 +44,7 @@ The first run downloads and verifies the JDK, Maven, Go and PostgreSQL, builds t
 3. Follow the live test output. If the tests pass, download `flowkernel-worker-linux-arm64-<run-id>` and compare its hash with the one shown in the console.
 
 ```powershell
-$runId = 29  # Replace with the run number shown in the console
+$runId = 31  # Replace with the run number shown in the console
 Get-FileHash "$HOME/Downloads/flowkernel-worker-linux-arm64-$runId" -Algorithm SHA256
 ```
 
@@ -62,6 +79,10 @@ flowchart LR
     prepare --> verify
     inspect --> finish
     verify --> finish
+    classDef boundary fill:#103044,stroke:#57d9b6,color:#effffa
+    classDef task fill:#192949,stroke:#9cb6ff,color:#f0f5ff
+    class prepare,finish boundary
+    class inspect,verify task
 ```
 
 After `prepare` succeeds, two workers can run `inspect` and `verify` in parallel. The controller releases `finish` only when both succeed.
@@ -69,6 +90,8 @@ After `prepare` succeeds, two workers can run `inspect` and `verify` in parallel
 Now try [the retry example](examples/retry.yaml). The `timeoutB` step times out twice. Its dependents, `publish` and `notify`, are skipped while the independent `separate` step can still finish. Open the run to inspect each attempt and its assigned worker.
 
 ## Architecture
+
+The Spring Boot controller owns scheduling and run history. Two Go processes execute jobs. PostgreSQL keeps the queue and the results, while build logs and binaries live on disk.
 
 ```mermaid
 flowchart TB
@@ -80,6 +103,8 @@ flowchart TB
     API -->|Serve downloads| F
     P["Prometheus"] -->|Scrape metrics| API
     D["Grafana"] -->|Query| P
+    style API fill:#103044,stroke:#57d9b6,stroke-width:2px,color:#effffa
+    style W fill:#192949,stroke:#9cb6ff,stroke-width:2px,color:#f0f5ff
 ```
 
 | Design question | Implementation |
@@ -140,4 +165,4 @@ Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the depl
 
 ---
 
-If FlowKernel helped you understand how a CI runner works, consider starring the repository.
+<p align="center"><strong>Found FlowKernel useful?</strong> Star the project or <a href="https://github.com/mytrashcan/FlowKernel/issues">share feedback</a>.</p>

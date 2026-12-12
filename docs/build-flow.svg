@@ -1,54 +1,59 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 250" role="img" aria-labelledby="title desc">
-  <title id="title">FlowKernel build pipeline</title>
-  <desc id="desc">Pin the local main commit. Queue a job in PostgreSQL. A Go worker runs tests and cross-compiles a Linux ARM64 executable with a SHA-256 digest.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 298" width="1080" height="298" role="img" aria-labelledby="title desc">
+  <title id="title">FlowKernel — Self-hosted CI</title>
+  <desc id="desc">A Git commit moves through a queue and a Go worker to produce a Linux ARM64 binary.</desc>
   <defs>
-    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
-      <circle cx="2" cy="2" r="1" fill="#253650"/>
-    </pattern>
-    <linearGradient id="track">
-      <stop stop-color="#96a8ff"/><stop offset="1" stop-color="#54e5bb"/>
+    <linearGradient id="bg" x2="1" y2=".5">
+      <stop stop-color="#0b1225"/><stop offset="1" stop-color="#102943"/>
     </linearGradient>
+    <linearGradient id="mint" x2=".9" y2=".4">
+      <stop stop-color="#94efff"/><stop offset="1" stop-color="#5bf1bd"/>
+    </linearGradient>
+    <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse">
+      <circle cx="9" cy="9" r="1.2" fill="#7bb5dc" opacity=".19"/>
+    </pattern>
+    <pattern id="stripes" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+      <rect width="3" height="8" fill="#61e8c5" opacity=".25"/>
+    </pattern>
   </defs>
-  <rect width="1040" height="250" rx="18" fill="#0b1220"/>
-  <rect width="1040" height="250" rx="18" fill="url(#grid)"/>
-  <g font-family="Consolas, monospace" font-size="15" letter-spacing="2">
-    <text x="34" y="37" fill="#9eadc7">FLOWKERNEL / BUILD PIPELINE</text>
-    <text x="1006" y="37" text-anchor="end" fill="#65e4bd">LINUX / ARM64</text>
+  <rect width="1080" height="298" rx="22" fill="url(#bg)"/>
+  <rect x="444" width="636" height="298" rx="22" fill="url(#dots)"/>
+  <g font-family="Consolas, monospace" font-size="16" letter-spacing="3" fill="#75edce">
+    <path d="M54 61l15-8 15 8-15 8zM54 68l15 8 15-8" stroke="#75edce" fill="none" stroke-width="3" stroke-linejoin="round"/>
+    <text x="99" y="71">SELF-HOSTED CI</text>
   </g>
-  <path d="M130 106H910" stroke="url(#track)" stroke-width="3"/>
-  <path d="M254 99l8 7-8 7m260-14 8 7-8 7m260-14 8 7-8 7" stroke="#d4e5fc" stroke-width="3" fill="none"/>
-  <g text-anchor="middle" font-family="Segoe UI,Arial,sans-serif">
-    <g transform="translate(130 106)">
-      <g stroke="#a5b4fc" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="-34" y="-34" width="68" height="68" rx="19" fill="#111e32" stroke-width="2"/>
-        <circle r="9"/><path d="M-19 0H-9M9 0H19"/>
-      </g>
-      <text y="79" fill="#f4f7ff" font-size="23" font-weight="bold">Pin revision</text>
-      <text y="108" fill="#a5b4fc" font-size="18" font-family="Consolas, monospace">local main</text>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <text x="48" y="161" font-size="78" letter-spacing="-4" font-weight="bold" fill="#f4f8ff">Flow<tspan fill="url(#mint)">Kernel</tspan></text>
+    <text x="53" y="212" fill="#bfd0e8" font-size="24">From Git commit to ARM64 binary.</text>
+  </g>
+  <g fill="none" stroke-linecap="round" stroke-width="3">
+    <path d="M510 146H627Q654 146 654 119V103Q654 76 681 76H746" stroke="#77e9ca"/>
+    <path d="M820 76H843Q868 76 868 101V120Q868 146 842 146H712Q686 146 686 172V190Q686 216 712 216H853Q880 216 880 189V173Q880 146 907 146H1027" stroke="#869ffa"/>
+    <path d="M510 146h58m387 0h72" stroke="#142a41" stroke-dasharray="1 7"/>
+    <path d="M697 70l7 6-7 6M754 140l-7 6 7 6M846 210l7 6-7 6" stroke="#d3f5ff"/>
+  </g>
+  <g stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+    <g transform="translate(603 146)" stroke="#76ead2">
+      <rect x="-34" y="-34" width="68" height="68" rx="17" fill="#0e293b"/>
+      <g fill="none"><circle cx="-8" cy="-13" r="4"/><circle cx="10" cy="-6" r="4"/><circle cx="-8" cy="13" r="4"/><path d="M-8-9V9M10-2C10 8-8 2-8 9"/></g>
     </g>
-    <g transform="translate(390 106)">
-      <g stroke="#8ccaff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="-34" y="-34" width="68" height="68" rx="19" fill="#111e32" stroke-width="2"/>
-        <path d="M-12-12H14M-12 0H14M-12 12H14m-7-18 7 6-7 6"/>
-      </g>
-      <text y="79" fill="#f4f7ff" font-size="23" font-weight="bold">Queue job</text>
-      <text y="108" fill="#8ccaff" font-size="18" font-family="Consolas, monospace">PostgreSQL</text>
+    <g transform="translate(777 76)" stroke="#76ead2">
+      <rect x="-44" y="-28" width="88" height="56" rx="15" fill="#103044"/>
+      <path d="M-23-10H23M-23 0H23M-23 10H6" fill="none"/>
     </g>
-    <g transform="translate(650 106)">
-      <g stroke="#66dfeb" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="-34" y="-34" width="68" height="68" rx="19" fill="#111e32" stroke-width="2"/>
-        <path d="m-14-10 10 10-10 10M1 10H15"/>
-      </g>
-      <text y="79" fill="#f4f7ff" font-size="23" font-weight="bold">Test &amp; build</text>
-      <text y="108" fill="#66dfeb" font-size="18" font-family="Consolas, monospace">Go worker</text>
+    <g transform="translate(777 216)" stroke="#a9bbff">
+      <rect x="-44" y="-28" width="88" height="56" rx="15" fill="#182945"/>
+      <path d="M-19-9l10 9-10 9M0 10H18" fill="none"/>
     </g>
-    <g transform="translate(910 106)">
-      <g stroke="#54e5bb" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="-34" y="-34" width="68" height="68" rx="19" fill="#111e32" stroke-width="2"/>
-        <path d="M0-16V6m-9-8 9 9 9-9M-15 6v9h30V6"/>
-      </g>
-      <text y="79" fill="#f4f7ff" font-size="23" font-weight="bold">Download</text>
-      <text y="108" fill="#54e5bb" font-size="18" font-family="Consolas, monospace">ELF + SHA-256</text>
+    <g transform="translate(953 146)" stroke="#76ead2">
+      <rect x="-40" y="-40" width="80" height="80" rx="21" fill="#113448"/>
+      <path d="M0-23l21 11V12L0 23l-21-11v-24z" fill="url(#stripes)"/>
+      <path d="M-21-12L0-1l21-11M0-1v24" fill="none"/>
     </g>
+  </g>
+  <g font-family="Consolas, monospace" text-anchor="middle" font-size="16" fill="#d9e6fb">
+    <text x="603" y="209">main</text>
+    <text x="777" y="38">queue</text>
+    <text x="777" y="269">worker</text>
+    <text x="953" y="215">linux/arm64</text>
   </g>
 </svg>
