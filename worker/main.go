@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"runtime"
 	"time"
 )
 
@@ -11,6 +12,9 @@ func run(args []string) int {
 		return 2
 	}
 	switch args[0] {
+	case "inventory":
+		fmt.Printf("OS=%s ARCH=%s CPU=%d Go=%s\n", runtime.GOOS, runtime.GOARCH, runtime.NumCPU(), runtime.Version())
+		return 0
 	case "success":
 		fmt.Println("Processed 3 records")
 		return 0

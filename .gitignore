@@ -11,3 +11,4 @@
 *.iml
 *.pem
 *.key
+.data/

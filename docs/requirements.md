@@ -1,18 +1,16 @@
-# v0.1 요구사항과 API
+# v0.2 API
 
-운영자는 고정된 세 가지 작업을 실행하여 요청의 처리 결과와 프로세스의 종료 결과를 구별할 수 있어야 한다.
+모든 경로는 로컬 서버 기준이다. v0.1의 동기식 /api/demo 경로는 제거했다.
 
-| POST 경로 | 기대 결과 | 종료 코드 |
-|---|---|---|
-| /api/demo/success | SUCCEEDED, 처리 건수 출력 | 0 |
-| /api/demo/failure | FAILED, 누락 필드 출력 | 1 |
-| /api/demo/slow | TIMED_OUT, 1.5초 경과 후 종료 요청 | null |
+| 요청 | 응답 |
+|---|---|
+| POST /api/runs?job=inventory | 202와 새 실행의 id. 미등록 작업명은 400 |
+| GET /api/runs | id 내림차순 최근 100건 |
+| GET /api/runs/{id} | 실행 상세. 존재하지 않으면 404 |
+| POST /api/runs/{id}/cancel | 대기 중이면 204. 취소할 수 없으면 409 |
 
-요청 본문은 필요 없다. 서버는 실행이 끝나면 HTTP 200과 함께 id(UUID), status, exitCode, elapsedMs, output을 반환한다. 시간은 프로세스 시작부터 결과 처리까지의 경과 밀리초다. 강제 종료 시 워커가 정상 반환한 코드가 없으므로 null을 사용한다.
+inventory는 운영체제, CPU 아키텍처, 논리 CPU 수와 Go 버전을 수집한다. success, failure, slow는 각각 정상 처리, 오류, 제한 시간 초과를 재현하는 샘플이다.
 
-- 허용 목록 이외의 작업은 HTTP 400으로 거절한다.
-- 실행 슬롯이 점유된 동안 추가 요청은 HTTP 429로 거절한다. 대기열은 아직 없다.
-- 실행 파일 시작 또는 출력 읽기에 실패하면 HTTP 503을 반환한다.
-- 시간 초과 후 정상 작업을 다시 실행할 수 있어야 한다.
+작업은 QUEUED에서 RUNNING으로 이동한다. 대기 중에는 CANCELLED로 전환할 수 있다. 실행 후에는 SUCCEEDED, FAILED, TIMED_OUT, INTERRUPTED 중 하나로 종료한다.
 
-검증은 worker/main_test.go와 server의 DemoTest에서 수행한다. 동시 요청은 실습 01로 확인한다.
+조회 결과에는 id, job, status, created_at, started_at, finished_at, elapsed_ms, exit_code, output이 포함된다. 시작 또는 종료 전에는 해당 시각이 null이다. 정상 종료 코드를 얻지 못한 경우 exit_code는 null이다.
