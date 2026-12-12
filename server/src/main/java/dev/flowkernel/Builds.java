@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.file.*;
 import java.security.*;
 import java.util.*;
-import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,29 +15,20 @@ import org.springframework.web.server.ResponseStatusException;
 class Builds {
     static final String FILE="flowkernel-worker-linux-arm64";
     private final JdbcTemplate db;
-    private final Path repository;
+    private final GitSources sources;
     private final Path storage;
 
+    GitSources sources() { return sources; }
+
     Builds(JdbcTemplate db,@Value("${FLOWKERNEL_REPO}") String repo,
-           @Value("${FLOWKERNEL_BUILDS}") String builds) {
+           @Value("${FLOWKERNEL_BUILDS}") String builds,
+           @Value("${FLOWKERNEL_SOURCES:}") String config) {
         this.db=db;
-        repository=Path.of(repo).toAbsolutePath();
         storage=Path.of(builds).toAbsolutePath();
+        sources=new GitSources(Path.of(repo).toAbsolutePath(),storage,config);
     }
 
-    String head() {
-        try {
-            var git=new ProcessBuilder("git","-C",repository.toString(),"rev-parse","--verify","refs/heads/main^{commit}").start();
-            if (!git.waitFor(4,TimeUnit.SECONDS)) git.destroyForcibly();
-            else if (git.exitValue()==0) {
-                String revision=git.inputReader().readLine();
-                if (revision!=null && revision.matches("[0-9a-f]{40}")) return revision;
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } catch (IOException ignored) {}
-        throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Git main unavailable");
-    }
+    String head() { return sources.head(GitSources.LOCAL); }
 
     @Transactional
     public long submit(String revision,UUID delivery) {
@@ -47,18 +37,34 @@ class Builds {
             var existing=db.queryForList("SELECT run_id FROM ci_build WHERE delivery=?",Long.class,delivery);
             if (!existing.isEmpty()) return existing.getFirst();
         }
-        if (!head().equals(revision)) throw new ResponseStatusException(HttpStatus.CONFLICT,"main changed");
-        long id=db.queryForObject("INSERT INTO job_run(job) VALUES ('worker-ci') RETURNING id",Long.class);
-        db.update("INSERT INTO ci_build(run_id,revision,delivery) VALUES (?,?,?)",id,revision,delivery);
-        return id;
+        return submitSource(GitSources.LOCAL,revision,delivery);
     }
 
-    List<Map<String,Object>> recent() {
+    long submitSource(String id, String revision, UUID delivery) {
+        var source = sources.pin(id,revision);
+        // One SQL statement keeps the run and its immutable checkout metadata atomic.
+        return db.queryForObject("""
+            WITH queued AS (INSERT INTO job_run(job) VALUES ('worker-ci') RETURNING id)
+            INSERT INTO ci_build(run_id, revision, delivery, source_id, branch, module_dir)
+            SELECT id, ?, ?, ?, ?, ? FROM queued RETURNING run_id
+            """,Long.class,revision,delivery,source.id(),source.branch(),source.module());
+    }
+
+    List<Map<String,Object>> recent() { return recent(null); }
+
+    List<Map<String,Object>> recent(String source) {
+        if (source!=null) sources.source(source);
         return db.queryForList("""
             SELECT b.run_id,b.revision,b.sha256,b.artifact_size,r.status,r.created_at,
-                   r.worker_name,r.elapsed_ms,r.output,b.delivery IS NOT NULL AS webhook
-            FROM ci_build b JOIN job_run r ON b.run_id=r.id ORDER BY r.id DESC LIMIT 50
-            """);
+                   b.source_id,b.branch,b.module_dir,r.worker_name,r.elapsed_ms,r.output,b.delivery IS NOT NULL AS webhook
+            FROM ci_build b JOIN job_run r ON b.run_id=r.id
+            WHERE (?::text IS NULL OR b.source_id=?) ORDER BY r.id DESC LIMIT 50
+            """,source,source);
+    }
+
+    String filename(long id) {
+        String name = db.queryForObject("SELECT source_id FROM ci_build WHERE run_id=?",String.class,id);
+        return (GitSources.LOCAL.equals(name) ? FILE : name+"-linux-arm64")+"-"+id;
     }
 
     String status(long id) {

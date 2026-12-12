@@ -1,8 +1,13 @@
+.sourcePicker,.sourcePicker label,.sourcePicker span{display:flex;align-items:center;gap:8px}
+.sourcePicker{flex-wrap:wrap;gap:14px 22px;padding:14px 16px;background:#f5f8fc;border:1px solid #e2e9f2;border-radius:10px;margin-bottom:20px;color:#47607d;overflow-wrap:anywhere}
+.sourcePicker label{font-weight:600;color:#203958}
+.sourcePicker select{max-width:min(52vw,280px);font-weight:600}
+.sourcePicker span:last-child{font-size:12px;color:#31599e}
 .builds{padding:22px;border-top:1px solid #edf0f4}.builds>.line{justify-content:flex-start;flex-wrap:wrap}
-.builds code,.buildDetail strong,.download{display:inline-flex;gap:7px;align-items:center}
-.builds code{margin-left:auto;color:#546781}.buildLayout{display:grid;grid-template-columns:216px minmax(0,1fr);gap:22px;margin-top:22px}
+.buildActions code,.buildDetail strong,.download{display:inline-flex;gap:7px;align-items:center}
+.buildActions code{margin-left:auto;color:#546781}.buildLayout{display:grid;grid-template-columns:216px minmax(0,1fr);gap:22px;margin-top:22px}
 .buildLayout aside{max-height:520px;overflow:auto}.buildLayout aside button{display:grid;grid-template-columns:1fr;gap:5px;text-align:left;width:100%;margin-bottom:8px;padding:14px}
 .buildLayout aside button[aria-pressed=true]{background:#f1f6ff;border-color:#6189e3}
 .buildDetail{min-width:0;overflow-wrap:anywhere}.buildDetail pre{min-height:175px;max-height:340px;overflow:auto;font:13px/1.65 Consolas,monospace;white-space:pre-wrap}
 .download{margin-top:14px;color:#2054be;text-decoration:none;border:1px solid #bbcefa;padding:9px 14px;border-radius:8px;background:#f5f9ff}
-@media(max-width:720px){.buildLayout{grid-template-columns:minmax(0,1fr)}.buildLayout aside{display:flex;gap:10px}.buildLayout aside button{flex:0 0 205px}.builds{padding:14px}.builds code{margin-left:0}.tabs{flex-wrap:wrap}}
+@media(max-width:720px){.buildLayout{grid-template-columns:minmax(0,1fr)}.buildLayout aside{display:flex;gap:10px}.buildLayout aside button{flex:0 0 205px}.builds{padding:14px}.buildActions code{margin-left:0}.tabs{flex-wrap:wrap}}

@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"context"
 	"crypto/sha256"
+	"debug/elf"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -58,7 +59,7 @@ func snapshot(stream io.Reader, dir string) error {
 		if h.Typeflag == tar.TypeXGlobalHeader {
 			continue
 		}
-		if !filepath.IsLocal(h.Name) {
+		if !filepath.IsLocal(h.Name) || strings.Contains(h.Name, "\\") {
 			return errors.New("invalid archive path")
 		}
 		switch h.Typeflag {
@@ -99,10 +100,35 @@ func buildEnv() []string {
 	return env
 }
 
+// The controller already fetched this commit. Workers never resolve a moving branch.
+func checkout(a *rpc.Assignment, repo, base string) (string, string, error) {
+	if !regexp.MustCompile("^[0-9a-f]{40}$").MatchString(a.Revision) {
+		return "", "", errors.New("invalid commit")
+	}
+	if a.Source == "" || a.Source == "flowkernel" {
+		return repo, a.Revision + ":worker", nil
+	}
+	if !regexp.MustCompile("^[a-z][a-z0-9_-]{0,39}$").MatchString(a.Source) {
+		return "", "", errors.New("invalid source")
+	}
+	tree := a.Revision
+	if a.ModuleDir != "." {
+		if !regexp.MustCompile("^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$").MatchString(a.ModuleDir) || strings.Contains(a.ModuleDir, "..") {
+			return "", "", errors.New("invalid module directory")
+		}
+		tree += ":" + a.ModuleDir
+	}
+	return filepath.Join(base, ".git-cache", "repo-"+a.Source+".git"), tree, nil
+}
+
 func buildWorker(ctx context.Context, a *rpc.Assignment, report *rpc.Report) error {
 	repo, base := os.Getenv("FLOWKERNEL_REPO"), os.Getenv("FLOWKERNEL_BUILDS")
-	if repo == "" || base == "" || !regexp.MustCompile("^[0-9a-f]{40}$").MatchString(a.Revision) {
+	if repo == "" || base == "" {
 		return errors.New("build configuration unavailable")
+	}
+	repo, tree, err := checkout(a, repo, base)
+	if err != nil {
+		return err
 	}
 	if err := os.MkdirAll(base, 0700); err != nil {
 		return err
@@ -122,8 +148,12 @@ func buildWorker(ctx context.Context, a *rpc.Assignment, report *rpc.Report) err
 		return err
 	}
 	defer os.RemoveAll(temp)
-	fmt.Fprintln(log, "[checkout] main @", a.Revision)
-	git := exec.CommandContext(ctx, "git", "-C", repo, "archive", "--format=tar", a.Revision, "worker/")
+	work := filepath.Join(temp, "src")
+	if err := os.Mkdir(work, 0700); err != nil {
+		return err
+	}
+	fmt.Fprintln(log, "[checkout]", a.Source, a.Branch, "@", a.Revision)
+	git := exec.CommandContext(ctx, "git", "-C", repo, "archive", "--format=tar", tree)
 	git.Env = buildEnv()
 	git.Stderr = log
 	stream, err := git.StdoutPipe()
@@ -133,7 +163,7 @@ func buildWorker(ctx context.Context, a *rpc.Assignment, report *rpc.Report) err
 	if err = git.Start(); err != nil {
 		return err
 	}
-	err = snapshot(stream, temp)
+	err = snapshot(stream, work)
 	if err != nil {
 		_ = git.Process.Kill()
 	} else {
@@ -149,7 +179,7 @@ func buildWorker(ctx context.Context, a *rpc.Assignment, report *rpc.Report) err
 	for _, args := range [][]string{{"test", "-mod=readonly", "-count=1", "-v", "./..."}, {"build", "-mod=readonly", "-trimpath", "-buildvcs=false", "-o", "../worker.bin", "."}} {
 		cmd := exec.CommandContext(ctx, "go", args...)
 		cmd.Env = buildEnv()
-		cmd.Dir = filepath.Join(temp, "worker")
+		cmd.Dir = work
 		cmd.WaitDelay = 2 * time.Second
 		cmd.Stdout = log
 		cmd.Stderr = log
@@ -166,6 +196,11 @@ func buildWorker(ctx context.Context, a *rpc.Assignment, report *rpc.Report) err
 	f, err := os.Open(path)
 	if err != nil {
 		return err
+	}
+	binary, err := elf.NewFile(f)
+	if err != nil || binary.Machine != elf.EM_AARCH64 || binary.Class != elf.ELFCLASS64 || binary.Type != elf.ET_EXEC {
+		f.Close()
+		return errors.New("expected a Linux ARM64 executable from a Go main package")
 	}
 	digest := sha256.New()
 	size, err := io.Copy(digest, f)

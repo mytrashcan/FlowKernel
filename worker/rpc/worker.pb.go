@@ -139,6 +139,9 @@ type Assignment struct {
 	Job           string                 `protobuf:"bytes,2,opt,name=job,proto3" json:"job,omitempty"`
 	TimeoutMs     int64                  `protobuf:"varint,3,opt,name=timeout_ms,json=timeoutMs,proto3" json:"timeout_ms,omitempty"`
 	Revision      string                 `protobuf:"bytes,4,opt,name=revision,proto3" json:"revision,omitempty"`
+	Source        string                 `protobuf:"bytes,5,opt,name=source,proto3" json:"source,omitempty"`
+	Branch        string                 `protobuf:"bytes,6,opt,name=branch,proto3" json:"branch,omitempty"`
+	ModuleDir     string                 `protobuf:"bytes,7,opt,name=module_dir,json=moduleDir,proto3" json:"module_dir,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -197,6 +200,27 @@ func (x *Assignment) GetTimeoutMs() int64 {
 func (x *Assignment) GetRevision() string {
 	if x != nil {
 		return x.Revision
+	}
+	return ""
+}
+
+func (x *Assignment) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *Assignment) GetBranch() string {
+	if x != nil {
+		return x.Branch
+	}
+	return ""
+}
+
+func (x *Assignment) GetModuleDir() string {
+	if x != nil {
+		return x.ModuleDir
 	}
 	return ""
 }
@@ -348,14 +372,18 @@ const file_worker_proto_rawDesc = "" +
 	"\x05Lease\x12\x16\n" +
 	"\x06worker\x18\x01 \x01(\tR\x06worker\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\x03R\x02id\x12\x14\n" +
-	"\x05token\x18\x03 \x01(\tR\x05token\"\x85\x01\n" +
+	"\x05token\x18\x03 \x01(\tR\x05token\"\xd4\x01\n" +
 	"\n" +
 	"Assignment\x12*\n" +
 	"\x05lease\x18\x01 \x01(\v2\x14.flowkernel.v1.LeaseR\x05lease\x12\x10\n" +
 	"\x03job\x18\x02 \x01(\tR\x03job\x12\x1d\n" +
 	"\n" +
 	"timeout_ms\x18\x03 \x01(\x03R\ttimeoutMs\x12\x1a\n" +
-	"\brevision\x18\x04 \x01(\tR\brevision\"\xe2\x01\n" +
+	"\brevision\x18\x04 \x01(\tR\brevision\x12\x16\n" +
+	"\x06source\x18\x05 \x01(\tR\x06source\x12\x16\n" +
+	"\x06branch\x18\x06 \x01(\tR\x06branch\x12\x1d\n" +
+	"\n" +
+	"module_dir\x18\a \x01(\tR\tmoduleDir\"\xe2\x01\n" +
 	"\x06Report\x12*\n" +
 	"\x05lease\x18\x01 \x01(\v2\x14.flowkernel.v1.LeaseR\x05lease\x12\x1b\n" +
 	"\texit_code\x18\x02 \x01(\x05R\bexitCode\x12\x16\n" +

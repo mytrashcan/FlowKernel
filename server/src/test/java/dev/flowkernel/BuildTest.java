@@ -56,7 +56,7 @@ class BuildTest {
 
     @Test void corruptBuildIsNotDownloadable() throws Exception {
         long id=builds.submit(builds.head(),null);
-        var storage=new Builds(db,".",temp.toString());
+        var storage=new Builds(db,".",temp.toString(),"");
         Path path=Files.createDirectories(temp.resolve(""+id)).resolve(Builds.FILE);
         Files.writeString(path,"linux arm64");
         String sha=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path)));
@@ -66,5 +66,63 @@ class BuildTest {
         assertThat(storage.artifact(id)).isEqualTo(Files.readAllBytes(path));
         Files.writeString(path,"modified");
         assertThatThrownBy(()->storage.artifact(id)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Autowired WorkerPool pool;
+
+    private void git(String... args) throws Exception {
+        var command = new ArrayList<>(List.of("git","-C",temp.toString(),"-c","user.name=Test",
+            "-c","user.email=test@localhost","-c","maintenance.auto=false","-c","commit.gpgsign=false"));
+        command.addAll(List.of(args));
+        var git = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.INHERIT).start();
+        if (!git.waitFor(30,java.util.concurrent.TimeUnit.SECONDS)) {
+            git.destroyForcibly();
+            fail("Git fixture timed out");
+        }
+        assertThat(git.exitValue()).isZero();
+    }
+
+    @Test void branchMovesAndPinnedCheckoutSurvives() throws Exception {
+        git("init","--quiet","-b","release/v1");
+        git("commit","--allow-empty","-qm","first");
+        Path config = Files.writeString(temp.resolve("sources.json"),"""
+            [{"id":"demo","origin":"%s","branch":"release/v1","module":"cmd/app"}]
+            """.formatted(temp.toString().replace('\\','/')));
+        var service = new Builds(db,temp.toString(),temp.toString(),config.toString());
+        assertThat(service.sources().list()).hasSize(2);
+        assertThatThrownBy(()->service.sources().head("unknown"))
+            .isInstanceOf(ResponseStatusException.class);
+        String first = service.sources().head("demo");
+        git("commit","--allow-empty","-qm","second");
+        assertThatThrownBy(()->service.submitSource("demo",first,null))
+            .isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
+        assertThat(service.recent()).isEmpty();
+        String revision = service.sources().head("demo");
+        long id = service.submitSource("demo",revision,null);
+        git("commit","--allow-empty","-qm","third");
+        service.submitSource("demo",service.sources().head("demo"),null);
+        git("--git-dir=.git-cache/repo-demo.git","cat-file","-e",revision+"^{commit}");
+        assertThat(service.recent("demo")).hasSize(2);
+        assertThat(service.recent("flowkernel")).isEmpty();
+        assertThat(service.filename(id)).isEqualTo("demo-linux-arm64-"+id);
+        var job = pool.poll(dev.flowkernel.rpc.Node.newBuilder().setName("source-test").build());
+        assertThat(job.getSource()).isEqualTo("demo");
+        assertThat(job.getRevision()).isEqualTo(revision);
+        assertThat(job.getBranch()).isEqualTo("release/v1");
+        assertThat(job.getModuleDir()).isEqualTo("cmd/app");
+    }
+
+    @Test void rejectsUnsafeOrAmbiguousConfiguration() throws Exception {
+        String json = """
+            {"id":"demo","origin":"https://example.org/team/app.git","branch":"main","module":"."}
+            """;
+        Path file = temp.resolve("sources.json");
+        for (String invalid : List.of(json+","+json,json.replace("demo","flowkernel"),
+            json.replace("https://","https://user:pass@"),json.replace("https://","http://"),
+            json.replace("main","-option"),json.replace("main","../other"),json.replace("demo","../other"))) {
+            Files.writeString(file,"["+invalid+"]");
+            assertThatThrownBy(()->new GitSources(temp,temp,file.toString()))
+                .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 }

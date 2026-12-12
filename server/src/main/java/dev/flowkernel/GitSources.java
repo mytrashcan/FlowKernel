@@ -1,0 +1,149 @@
+package dev.flowkernel;
+
+import java.io.IOException;
+import java.net.URI;
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Only the server operator can set Git origins, refs and module paths. */
+final class GitSources {
+    static final String LOCAL = "flowkernel";
+    record Source(String id, String branch, String module) {}
+    record Entry(String id, String origin, String branch, String module) {}
+    private record Remote(Source source, String origin, ReentrantLock lock) {}
+
+    private final Path repository, cache;
+    private final Map<String,Remote> entries = new LinkedHashMap<>();
+
+    GitSources(Path repository, Path storage, String config) {
+        this.repository = repository;
+        cache = storage.resolve(".git-cache");
+        entries.put(LOCAL, new Remote(new Source(LOCAL,"main","worker"), "", new ReentrantLock()));
+        if (config.isBlank()) return;
+        Entry[] configured;
+        try {
+            configured = JsonMapper.builder().build().readValue(Files.readAllBytes(Path.of(config)),Entry[].class);
+        } catch (RuntimeException | IOException e) {
+            throw new IllegalArgumentException("Cannot read FLOWKERNEL_SOURCES");
+        }
+        if (configured == null) throw new IllegalArgumentException("Expected a Git source list");
+        for (Entry entry : configured) {
+            if (entry == null) throw new IllegalArgumentException("Missing Git source");
+            String id = entry.id(), branch = entry.branch(), module = entry.module();
+            if (id == null || !id.matches("[a-z][a-z0-9_-]{0,39}") || entries.containsKey(id)
+                    || !validPath(branch) || !(".".equals(module) || validPath(module))
+                    || !validOrigin(entry.origin())) {
+                throw new IllegalArgumentException("Invalid or duplicate Git source");
+            }
+            entries.put(id,new Remote(new Source(id,branch,module),entry.origin(),new ReentrantLock()));
+        }
+    }
+
+    private static boolean validPath(String value) {
+        return value != null && value.length() <= 160 && !value.contains("..")
+            && !value.endsWith(".") && !value.endsWith(".lock") && !value.contains(".lock/")
+            && value.matches("[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*");
+    }
+
+    private static boolean validOrigin(String origin) {
+        if (origin == null || origin.isBlank() || origin.chars().anyMatch(Character::isISOControl)) return false;
+        try {
+            if (!origin.startsWith("https://")) return Path.of(origin).isAbsolute();
+            URI uri = URI.create(origin);
+            return uri.getHost()!=null && uri.getUserInfo()==null && uri.getRawQuery()==null
+                && uri.getFragment()==null && uri.getPath().length()>1;
+        } catch (IllegalArgumentException e) { return false; }
+    }
+
+    List<Source> list() { return entries.values().stream().map(Remote::source).toList(); }
+
+    private Remote find(String id) {
+        var entry = entries.get(id);
+        if (entry == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Unknown Git source");
+        return entry;
+    }
+
+    Source source(String id) { return find(id).source(); }
+
+    String head(String id) {
+        Remote remote = find(id);
+        if (LOCAL.equals(id)) return sha(git(repository,"rev-parse","--verify","refs/heads/main^{commit}"));
+        String ref = "refs/heads/" + remote.source().branch();
+        String result = git(repository,"ls-remote","--exit-code","--refs",remote.origin(),ref);
+        if (!result.endsWith("\t" + ref)) throw unavailable();
+        return sha(result.substring(0,result.indexOf('\t')));
+    }
+
+    // Fetch outside the DB transaction. Never enqueue a different revision from the one reviewed.
+    Source pin(String id, String expected) {
+        Remote remote = find(id);
+        if (expected == null || !expected.matches("[0-9a-f]{40}"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid commit");
+        if (LOCAL.equals(id)) {
+            if (!head(id).equals(expected)) throw changed();
+            return remote.source();
+        }
+        if (!remote.lock().tryLock()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"Fetch in progress");
+        try {
+            Path dir = Files.createDirectories(cache.resolve("repo-" + id + ".git"));
+            if (!Files.exists(dir.resolve("HEAD"))) git(dir,"init","--bare","--quiet");
+            git(dir,"fetch","--quiet","--no-tags","--no-auto-maintenance","--depth=1",
+                remote.origin(),"refs/heads/" + remote.source().branch());
+            String actual = sha(git(dir,"rev-parse","--verify","FETCH_HEAD^{commit}"));
+            if (!actual.equals(expected)) throw changed();
+            git(dir,"update-ref","refs/flowkernel/" + actual,actual);
+            return remote.source();
+        } catch (IOException e) {
+            throw unavailable();
+        } finally { remote.lock().unlock(); }
+    }
+
+    private static String sha(String value) {
+        if (!value.matches("[0-9a-f]{40}")) throw unavailable();
+        return value;
+    }
+
+    private static ResponseStatusException changed() {
+        return new ResponseStatusException(HttpStatus.CONFLICT,"Branch changed");
+    }
+    private static ResponseStatusException unavailable() {
+        return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Git source unavailable");
+    }
+
+    private static String git(Path dir, String... args) {
+        var command = new ArrayList<>(List.of("git","-C",dir.toString(),"-c","credential.helper=",
+            "-c","http.followRedirects=false","-c","fetch.recurseSubmodules=false"));
+        Collections.addAll(command,args);
+        var builder = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD);
+        var env = builder.environment();
+        env.keySet().removeIf(k -> k.startsWith("FLOWKERNEL_") || k.startsWith("SPRING_") || k.startsWith("GIT_"));
+        env.put("GIT_ALLOW_PROTOCOL","file:https");
+        env.put("GIT_TERMINAL_PROMPT","0");
+        env.put("GIT_CONFIG_NOSYSTEM","1");
+        env.put("GIT_CONFIG_GLOBAL",System.getProperty("os.name").startsWith("Windows") ? "NUL" : "/dev/null");
+        Process process = null;
+        try {
+            process = builder.start();
+            process.getOutputStream().close();
+            if (process.waitFor(30,TimeUnit.SECONDS) && process.exitValue()==0) {
+                try (var output = process.getInputStream()) {
+                    return new String(output.readNBytes(512),java.nio.charset.StandardCharsets.UTF_8).strip();
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (IOException ignored) {
+        } finally {
+            if (process!=null && process.isAlive()) {
+                process.descendants().forEach(ProcessHandle::destroyForcibly);
+                process.destroyForcibly();
+            }
+        }
+        throw unavailable();
+    }
+}

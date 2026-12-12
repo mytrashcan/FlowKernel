@@ -1,9 +1,12 @@
 import {apiFetch} from './access'
 import {useEffect,useState} from 'react'
-import {Download,GitCommitHorizontal,Play,Terminal} from 'lucide-react'
+import {Download,GitCommitHorizontal,Play,Terminal,RefreshCw,GitBranch} from 'lucide-react'
 import './builds.css'
 
+interface Source {id:string;branch:string;module:string}
+interface Props {labels:Record<string,string>;writable:boolean}
 interface Build {
+ source_id:string;branch:string;module_dir:string
  run_id:number;revision:string;sha256:string|null;artifact_size:number|null
  status:string;created_at:string;worker_name:string|null;elapsed_ms:number|null
  output:string;webhook:boolean
@@ -15,7 +18,28 @@ async function get<T>(path:string):Promise<T>{
  return response.json()
 }
 
-export function Builds({labels,writable}:{labels:Record<string,string>;writable:boolean}){
+export function Builds(props:Props){
+ const [sources,setSources]=useState<Source[]>([])
+ const [name,setName]=useState('flowkernel')
+ const [failed,setFailed]=useState(false)
+ useEffect(()=>{
+  let closed=false
+  get<Source[]>('/sources').then(list=>{if(!closed)setSources(list)})
+   .catch(()=>{if(!closed)setFailed(true)})
+  return ()=>{closed=true}
+ },[])
+ const current=sources.find(s=>s.id===name)
+ if(!current)return <p className="builds">{failed?'저장소 목록을 불러오지 못했습니다.':'저장소를 확인하고 있습니다.'}</p>
+ return <BuildPanel key={name} {...props} sources={sources} current={current} change={setName}/>
+}
+
+function BuildPanel({labels,writable,sources,current,change}:Props & {
+ sources:Source[];current:Source;change:(value:string)=>void
+}){
+ const source=current.id
+ const query='?source='+encodeURIComponent(source)
+ const [refresh,reload]=useState(0)
+ const [loading,setLoading]=useState(true)
  const [revision,setRevision]=useState('')
  const [items,setItems]=useState<Build[]>([])
  const [selected,select]=useState<number>()
@@ -29,16 +53,22 @@ export function Builds({labels,writable}:{labels:Record<string,string>;writable:
   let closed=false,timer:number
   async function poll(){
    try{
-    const list=await get<Build[]>('')
+    const list=await get<Build[]>(query)
     if(!closed)setItems(list)
    }catch{if(!closed)setError('빌드 이력을 갱신할 수 없습니다.')}
    finally{if(!closed)timer=window.setTimeout(poll,1300)}
   }
-  get<{revision:string}>('/source').then(s=>{if(!closed)setRevision(s.revision)})
-   .catch(()=>{if(!closed)setError('로컬 main 브랜치를 확인할 수 없습니다.')})
   poll()
   return ()=>{closed=true;clearTimeout(timer)}
- },[])
+ },[query])
+ useEffect(()=>{
+  let closed=false
+  setLoading(true)
+  get<{revision:string}>('/source'+query).then(s=>{if(!closed)setRevision(s.revision)})
+   .catch(()=>{if(!closed){setRevision('');setError('브랜치를 확인할 수 없습니다. 저장소 설정과 연결 상태를 확인하세요.')}})
+   .finally(()=>{if(!closed)setLoading(false)})
+  return ()=>{closed=true}
+ },[query,refresh])
  useEffect(()=>{
   setLog('');setReconnecting(false)
   if(!id)return
@@ -60,23 +90,36 @@ export function Builds({labels,writable}:{labels:Record<string,string>;writable:
  async function submit(){
   setBusy(true);setError('')
   try{
-   const res=await apiFetch('/api/builds',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision})})
+   const res=await apiFetch('/api/builds',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source,revision})})
    if(res.status===409){
-    setRevision((await get<{revision:string}>('/source')).revision)
-    throw Error('main이 변경됐습니다. 새 커밋을 확인하고 다시 실행하세요.')
+    setRevision('');reload(n=>n+1)
+    throw Error('브랜치가 변경됐습니다. 새 커밋을 확인하고 다시 실행하세요.')
    }
+   if(res.status===429)throw Error('저장소 동기화가 진행 중입니다. 잠시 후 다시 시도하세요.')
+   if(res.status===503)throw Error('Git에서 커밋을 가져오지 못했습니다.')
    if(!res.ok)throw Error('빌드 시작 실패 · '+res.status)
    const next=await res.json()
    select(next.id)
-   setItems(await get<Build[]>(''))
+   setItems(await get<Build[]>(query))
   }catch(e){setError(e instanceof Error?e.message:'요청 실패')}
   finally{setBusy(false)}
  }
  return <div className="builds">
-  <div className="line">
-   <div><h2>Go 워커 빌드</h2><small>로컬 Git · main · Linux ARM64</small></div>
-   <code title={revision}><GitCommitHorizontal size={17}/>{revision.slice(0,10)}</code>
-   <button className="primary" onClick={submit} disabled={!writable||!revision||busy}><Play/>테스트 및 빌드</button>
+  <div className="sourcePicker">
+   <label>저장소
+    <select value={source} disabled={busy} onChange={e=>change(e.target.value)}>
+     {sources.map(item=><option key={item.id} value={item.id}>{item.id}</option>)}
+    </select>
+   </label>
+   <span><GitBranch size={16}/>{current.branch}</span>
+   <span>모듈 <code>{current.module}</code></span>
+   <span>Linux ARM64</span>
+  </div>
+  <div className="line buildActions">
+   <h2>빌드 이력</h2>
+   <code title={revision}><GitCommitHorizontal size={17}/>{loading?'조회 중':revision.slice(0,10)||'조회 실패'}</code>
+   <button aria-label="커밋 새로고침" disabled={busy||loading} onClick={()=>{setError('');reload(n=>n+1)}}><RefreshCw size={16}/></button>
+   <button className="primary" onClick={submit} disabled={!writable||!revision||busy||loading}><Play/>{busy?'동기화 중':'테스트 및 빌드'}</button>
   </div>
   {error&&<p role="alert">{error}</p>}
   {!active?<div className="empty">빌드를 시작하면 테스트 로그와 결과물이 여기에 표시됩니다.</div>:
@@ -91,10 +134,11 @@ export function Builds({labels,writable}:{labels:Record<string,string>;writable:
      <small>{reconnecting?'로그 재연결 중':active.elapsed_ms==null?labels[active.status]:active.elapsed_ms+' ms'}</small></div>
     <pre tabIndex={0} aria-label="빌드 로그">{log||'출력 대기 중'}</pre>
     <p>{active.output}</p>
-    <small>Git SHA · {active.revision}</small>
+    <small>{active.source_id} · {active.branch} · {active.module_dir}</small>
+     <small>Git SHA · {active.revision}</small>
     {active.sha256&&active.status==='SUCCEEDED'&&<>
      <small>SHA-256 · {active.sha256}</small>
-     <a className="download" href={'/api/builds/'+id+'/artifact'} download><Download size={16}/> 워커 다운로드 · {((active.artifact_size??0)/1048576).toFixed(1)} MiB</a>
+     <a className="download" href={'/api/builds/'+id+'/artifact'} download><Download size={16}/> 실행 파일 다운로드 · {((active.artifact_size??0)/1048576).toFixed(1)} MiB</a>
     </>}
    </div>
   </div>}

@@ -76,11 +76,11 @@ async function backup(){
 }
 async function smoke(db,temp,restored,binary){
  const child=spawn(join(root,'.tools/jdk/bin/java.exe'),[
-  '-jar',join(root,'server/target/server-0.9.0-SNAPSHOT.jar'),'--server.port=0',
+  '-jar',join(root,'server/target/server-0.10.0-SNAPSHOT.jar'),'--server.port=0',
   '--server.address=127.0.0.1','--flowkernel.dispatch=false','--flowkernel.local-workers=false',
   '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/'+db
  ],{cwd:root,windowsHide:true,stdio:['ignore','pipe','ignore'],env:{...env,
-  SPRING_DATASOURCE_PASSWORD:env.PGPASSWORD,FLOWKERNEL_REPO:root,FLOWKERNEL_BUILDS:join(temp,'builds')}})
+  FLOWKERNEL_SOURCES:'',SPRING_DATASOURCE_PASSWORD:env.PGPASSWORD,FLOWKERNEL_REPO:root,FLOWKERNEL_BUILDS:join(temp,'builds')}})
  const stopped=new Promise(resolve=>child.once('close',resolve))
  let timer
  try{

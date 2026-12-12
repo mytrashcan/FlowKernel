@@ -28,15 +28,21 @@ class BuildController {
         this.repository=repository;
     }
 
-    @GetMapping List<Map<String,Object>> recent() { return builds.recent(); }
-    @GetMapping("/source") Map<String,String> source() {
-        return Map.of("ref","main","revision",builds.head());
+    @GetMapping List<Map<String,Object>> recent(@RequestParam(required=false) String source) {
+        return builds.recent(source);
+    }
+
+    @GetMapping("/sources") List<GitSources.Source> sources() { return builds.sources().list(); }
+
+    @GetMapping("/source") Map<String,String> source(@RequestParam(defaultValue=GitSources.LOCAL) String source) {
+        var info = builds.sources().source(source);
+        return Map.of("source",source,"ref",info.branch(),"module",info.module(),"revision",builds.sources().head(source));
     }
 
     @PostMapping(consumes=MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     Map<String,Long> submit(@RequestBody Map<String,String> body) {
-        return Map.of("id",builds.submit(body.get("revision"),null));
+        return Map.of("id",builds.submitSource(body.getOrDefault("source",GitSources.LOCAL),body.get("revision"),null));
     }
 
     @PostMapping(value="/github",consumes=MediaType.APPLICATION_JSON_VALUE)
@@ -100,8 +106,9 @@ class BuildController {
 
     @GetMapping("/{id}/artifact")
     ResponseEntity<byte[]> download(@PathVariable long id) throws IOException,NoSuchAlgorithmException {
+        byte[] artifact = builds.artifact(id);
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM)
-            .header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename="+Builds.FILE+"-"+id)
-            .body(builds.artifact(id));
+            .header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename="+builds.filename(id))
+            .body(artifact);
     }
 }

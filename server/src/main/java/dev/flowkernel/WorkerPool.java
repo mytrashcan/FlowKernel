@@ -41,12 +41,18 @@ class WorkerPool {
             SELECT EXISTS(SELECT 1 FROM job_run WHERE status='RUNNING' AND worker_name=?)
             """, Boolean.class, name))) return Assignment.getDefaultInstance();
         UUID token = UUID.randomUUID();
-        return queue.claimFor(name,token).map(run -> Assignment.newBuilder()
-            .setLease(Lease.newBuilder().setWorker(name).setId(run.id()).setToken(token.toString()))
-            .setJob(run.job())
-            .setRevision(run.job().equals("worker-ci") ? db.queryForObject(
-                "SELECT revision FROM ci_build WHERE run_id=?",String.class,run.id()) : "")
-            .setTimeoutMs(run.job().equals("worker-ci") ? 180000 : timeout).build()).orElse(Assignment.getDefaultInstance());
+        return queue.claimFor(name,token).map(run -> {
+            boolean build = run.job().equals("worker-ci");
+            var assignment = Assignment.newBuilder()
+                .setLease(Lease.newBuilder().setWorker(name).setId(run.id()).setToken(token.toString()))
+                .setJob(run.job()).setTimeoutMs(build ? 180000 : timeout);
+            if (build) {
+                db.queryForObject("SELECT revision,source_id,branch,module_dir FROM ci_build WHERE run_id=?",
+                    (rs,i) -> assignment.setRevision(rs.getString(1)).setSource(rs.getString(2))
+                        .setBranch(rs.getString(3)).setModuleDir(rs.getString(4)),run.id());
+            }
+            return assignment.build();
+        }).orElse(Assignment.getDefaultInstance());
     }
 
     @Transactional
