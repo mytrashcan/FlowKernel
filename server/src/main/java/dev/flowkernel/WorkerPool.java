@@ -1,0 +1,69 @@
+package dev.flowkernel;
+
+import dev.flowkernel.rpc.*;
+import java.util.*;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+class WorkerPool {
+    private final JdbcTemplate db;
+    private final RunQueue queue;
+    private final long timeout;
+
+    WorkerPool(JdbcTemplate db, RunQueue queue, @Value("${flowkernel.timeout-ms}") long timeout) {
+        this.db = db;
+        this.queue = queue;
+        this.timeout = timeout;
+    }
+
+    List<Map<String,Object>> nodes() {
+        return db.queryForList("""
+            SELECT w.name,w.platform,w.last_seen,r.id AS active_id,
+                   w.last_seen > now()-interval '6 seconds' AS online
+            FROM worker_node w LEFT JOIN job_run r ON w.name=r.worker_name AND r.status='RUNNING'
+            ORDER BY w.name
+            """);
+    }
+
+    @Transactional
+    public Assignment poll(Node node) {
+        String name = node.getName();
+        if (!name.matches("[a-zA-Z0-9_-]{1,48}") || node.getPlatform().length()>80)
+            throw new IllegalArgumentException();
+        db.update("""
+            INSERT INTO worker_node(name,platform) VALUES (?,?)
+            ON CONFLICT(name) DO UPDATE SET last_seen=now(),platform=excluded.platform
+            """, name, node.getPlatform());
+        if (Boolean.TRUE.equals(db.queryForObject("""
+            SELECT EXISTS(SELECT 1 FROM job_run WHERE status='RUNNING' AND worker_name=?)
+            """, Boolean.class, name))) return Assignment.getDefaultInstance();
+        UUID token = UUID.randomUUID();
+        return queue.claimFor(name,token).map(run -> Assignment.newBuilder()
+            .setLease(Lease.newBuilder().setWorker(name).setId(run.id()).setToken(token.toString()))
+            .setJob(run.job()).setTimeoutMs(timeout).build()).orElse(Assignment.getDefaultInstance());
+    }
+
+    @Transactional
+    public boolean heartbeat(Lease lease) {
+        boolean valid = db.update("""
+            UPDATE job_run SET lease_until=now()+interval '8 seconds'
+            WHERE id=? AND worker_name=? AND lease_token=? AND status='RUNNING' AND lease_until>now()
+            """, lease.getId(),lease.getWorker(),UUID.fromString(lease.getToken())) == 1;
+        if (valid) db.update("UPDATE worker_node SET last_seen=now() WHERE name=?",lease.getWorker());
+        return valid;
+    }
+
+    @Transactional
+    public boolean complete(Report report) {
+        if (report.getOutputBytes().size()>4096 || report.getElapsedMs()<0) throw new IllegalArgumentException();
+        Lease lease = report.getLease();
+        if (!heartbeat(lease)) return false;
+        String status = report.getTimedOut() ? "TIMED_OUT" : report.getExitCode()==0 ? "SUCCEEDED" : "FAILED";
+        queue.finish(lease.getId(), new RunQueue.Result(status, report.getTimedOut()?null:report.getExitCode(),
+            report.getElapsedMs(),report.getOutput().replace("\u0000","")));
+        return true;
+    }
+}

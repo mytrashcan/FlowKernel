@@ -19,7 +19,9 @@ try {
     if ($LASTEXITCODE) { throw 'Server verification failed' }
     if ($Run) {
         $jar = "$tools/flowkernel.jar"
-        Copy-Item "$root/server/target/server-0.3.0-SNAPSHOT.jar" $jar -Force
-        java -jar $jar
+        Copy-Item "$root/server/target/server-0.4.0-SNAPSHOT.jar" $jar -Force
+        $env:FLOWKERNEL_TOKEN = [guid]::NewGuid().ToString('N')
+        java -jar $jar --flowkernel.local-workers=true
+        if ($LASTEXITCODE) { throw 'Server exited with an error' }
     }
 } finally { Pop-Location }

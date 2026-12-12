@@ -21,3 +21,4 @@ $env:JAVA_HOME = "$tools/jdk"
 $env:PATH = "$tools/jdk/bin;$tools/maven/bin;$tools/go/bin;$env:PATH"
 $env:GOCACHE = "$tools/go-cache"
 $env:GOTOOLCHAIN = 'local'
+$env:GOPATH = "$tools/gopath"

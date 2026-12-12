@@ -6,11 +6,12 @@ import './styles.css'
 const jobs:Record<string,string>={inventory:'시스템 정보 수집',success:'정상 처리 샘플',failure:'오류 처리 샘플',slow:'시간 초과 샘플'}
 const labels:Record<string,string>={QUEUED:'대기 중',RUNNING:'실행 중',SUCCEEDED:'성공',FAILED:'실패',TIMED_OUT:'시간 초과',CANCELLED:'취소',INTERRUPTED:'중단'}
 const priorities=['낮음','보통','높음']
+interface Worker {name:string;platform:string;online:boolean;last_seen:string;active_id:number|null}
 interface Job {id:number;job:string;priority:number;retries:number}
 interface Run extends Job {
  status:string;attempt:number;retry_of:number|null;schedule_id:number|null;output:string
  started_at:string|null;finished_at:string|null;available_at:string;created_at:string
- elapsed_ms:number|null;exit_code:number|null
+ worker_name:string|null;elapsed_ms:number|null;exit_code:number|null
 }
 interface Schedule extends Job {cron:string;next_at:string|null}
 const date=(value:string|null)=>value?new Date(value).toLocaleString('sv-SE',{timeZone:'Asia/Seoul'}):'—'
@@ -24,6 +25,7 @@ async function read<T>(path:string):Promise<T>{
 }
 
 function App(){
+ const [workers,setWorkers]=useState<Worker[]>([])
  const [runs,setRuns]=useState<Run[]>([])
  const [schedules,setSchedules]=useState<Schedule[]>([])
  const [tab,setTab]=useState<'runs'|'schedules'>('runs')
@@ -39,9 +41,9 @@ function App(){
  async function refresh(){
   const key=++seq.current
   try{
-   const [r,s]=await Promise.all([read<Run[]>('runs'),read<Schedule[]>('schedules')])
+   const [w,r,s]=await Promise.all([read<Worker[]>('workers'),read<Run[]>('runs'),read<Schedule[]>('schedules')])
    if(key!==seq.current)return
-   setRuns(r);setSchedules(s);connect(true)
+   setWorkers(w);setRuns(r);setSchedules(s);connect(true)
   }catch{if(key===seq.current)connect(false)}
  }
  useEffect(()=>{refresh();const timer=setInterval(refresh,1500);return ()=>clearInterval(timer)},[])
@@ -78,6 +80,13 @@ function App(){
  <div className="line hero"><div><h1>작업 관리</h1><small>최근 실행 100건 기준 · 서울 시간</small></div>
  <button className="primary" onClick={()=>open(null)}><Plus/>작업 등록</button></div>
  <div className="cards">{cards.map(c=><article key={c.label}><span className={c.color}><c.icon/></span><div>{c.label}<b>{runs.filter(r=>c.states.includes(r.status)).length}</b></div></article>)}</div>
+ <div className="nodes" aria-label="워커 현황">
+ <strong>워커 {workers.filter(w=>w.online).length}/{workers.length}</strong>
+ {workers.map(w=><div key={w.name} className="node" title={'마지막 연결 '+date(w.last_seen)}>
+ <i className={w.online?'alive':''}/><b>{w.name}</b><small>{w.platform}</small>
+ <span>{!w.online?'연결 끊김':w.active_id?'실행 #'+w.active_id:'대기'}</span>
+ </div>)}
+ </div>
  {error&&!dialog.current?.open&&<p role="alert">{error}</p>}
  <section>
  <div className="line tabs">
@@ -89,7 +98,7 @@ function App(){
  <thead><tr>{['실행 ID','작업','상태','우선순위','시도','등록 시각','소요 시간',''].map(h=><th key={h}>{h}</th>)}</tr></thead>
  <tbody>{visible.map(r=><tr key={r.id}>
  <td>#{r.id}</td><td><strong>{jobs[r.job]}</strong>{r.schedule_id&&<small>예약 #{r.schedule_id}</small>}{r.retry_of&&<small>#{r.retry_of} 재시도</small>}</td>
- <td>{badge(r)}</td><td>{priorities[r.priority]}</td><td>{r.attempt}/{r.retries+1}</td><td>{date(r.created_at).slice(5)}</td><td>{duration(r)}</td>
+ <td>{badge(r)}<small>{r.worker_name}</small></td><td>{priorities[r.priority]}</td><td>{r.attempt}/{r.retries+1}</td><td>{date(r.created_at).slice(5)}</td><td>{duration(r)}</td>
  <td><button onClick={()=>open(r.id)}>상세<ChevronRight/></button></td></tr>)}</tbody>
  </table>:<table>
  <thead><tr>{['예약 ID','작업','Cron','우선순위','재시도','다음 실행','관리'].map(h=><th key={h}>{h}</th>)}</tr></thead>
@@ -105,7 +114,7 @@ function App(){
  <dialog ref={dialog} onClose={()=>{select(null);fail('')}}>
  <div className="line"><h2>{selected?'실행 #'+selected:'작업 등록'}</h2><button aria-label="닫기" onClick={()=>dialog.current?.close()}><X/></button></div>
  {selected?detail?<><h3>{jobs[detail.job]} {badge(detail)}</h3>
- <dl>{Object.entries({'등록':date(detail.created_at),'실행 가능':date(detail.available_at),'시작':date(detail.started_at),'종료':date(detail.finished_at),'종료 코드':detail.exit_code??'—','소요 시간':duration(detail)}).map(([k,v])=><div className="line" key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+ <dl>{Object.entries({'담당 워커':detail.worker_name??'—','등록':date(detail.created_at),'실행 가능':date(detail.available_at),'시작':date(detail.started_at),'종료':date(detail.finished_at),'종료 코드':detail.exit_code??'—','소요 시간':duration(detail)}).map(([k,v])=><div className="line" key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
  <pre>{detail.output||'출력 없음'}</pre>
  {detail.status==='QUEUED'?<button disabled={busy} onClick={()=>send('runs/'+selected+'/cancel',()=>dialog.current?.close())}>대기 취소</button>:detail.status!=='RUNNING'&&<button disabled={busy} onClick={()=>send('runs?job='+detail.job+'&priority='+detail.priority+'&retries='+detail.retries,()=>{setFilter('');dialog.current?.close()})}><RefreshCw/>같은 설정으로 실행</button>}</>:<p>최근 100건에서 벗어난 실행입니다.</p>:
  <form onSubmit={register}>

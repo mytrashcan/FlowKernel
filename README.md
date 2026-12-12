@@ -1,9 +1,10 @@
 # FlowKernel
 
-PostgreSQL에 작업 요청을 저장하고 Go 워커로 순차 실행하는 로컬 작업 관리 시스템. Spring Boot 4.2와 Java 25를 사용한다.
+PostgreSQL에 작업 요청을 저장하고 Go 워커로 병렬 실행하는 로컬 작업 관리 시스템. Spring Boot 4.2와 Java 25를 사용한다.
 
-## v0.3 기능
+## v0.4 기능
 
+- gRPC와 Protobuf 기반 독립 Go 워커 두 개, 임대 갱신과 로컬 프로세스 자동 복구
 - React와 TypeScript로 만든 운영 콘솔, 서울 시간 기준 Cron 예약, 일시 정지와 재개
 - 우선순위 3단계와 최대 3회의 지수 백오프 재시도
 - 작업 등록과 대기 취소, 상태 필터, 최근 100건의 실행 이력과 출력 조회
@@ -30,4 +31,4 @@ Node.js 22.12 이상과 npm, PowerShell 7, curl.exe, tar.exe가 필요하다. �
 
 [API 명세](docs/requirements.md) · [구조와 설계 결정](docs/architecture.md)
 
-현재 단일 호스트 전용이다. 원격 워커, 인증 및 OCI ARM64 배포는 계획 단계다.
+현재 단일 호스트 전용이다. 호스트 간 암호화 통신, 웹 사용자 인증 및 OCI ARM64 배포는 계획 단계다.

@@ -22,11 +22,11 @@ class RunQueue {
     }
 
     List<Map<String,Object>> recent() {
-        return db.queryForList("SELECT * FROM job_run ORDER BY id DESC LIMIT 100");
+        return db.queryForList("SELECT * FROM run_history ORDER BY id DESC LIMIT 100");
     }
 
     Optional<Map<String,Object>> find(long id) {
-        return db.queryForList("SELECT * FROM job_run WHERE id=?", id).stream().findFirst();
+        return db.queryForList("SELECT * FROM run_history WHERE id=?", id).stream().findFirst();
     }
 
     boolean cancel(long id) {
@@ -38,16 +38,18 @@ class RunQueue {
 
     record Claim(long id, String job) {}
 
-    Optional<Claim> claim() {
+    record Result(String status, Integer exitCode, long elapsedMs, String output) {}
+
+    Optional<Claim> claimFor(String worker, java.util.UUID token) {
         return db.query("""
-            UPDATE job_run SET status='RUNNING', started_at=now()
+            UPDATE job_run SET status='RUNNING', started_at=now(), worker_name=?, lease_token=?, lease_until=now()+interval '8 seconds'
             WHERE id=(SELECT id FROM job_run WHERE status='QUEUED'
                       AND available_at<=now() ORDER BY priority DESC,id LIMIT 1 FOR UPDATE SKIP LOCKED)
             RETURNING id, job
-            """, (rs, i) -> new Claim(rs.getLong(1), rs.getString(2))).stream().findFirst();
+            """, (rs, i) -> new Claim(rs.getLong(1), rs.getString(2)),worker,token).stream().findFirst();
     }
 
-    void finish(long id, WorkerRunner.Result result) {
+    void finish(long id, Result result) {
         db.update("""
             WITH done AS (UPDATE job_run SET status=?, finished_at=now(), exit_code=?, elapsed_ms=?, output=?
             WHERE id=? AND status='RUNNING' RETURNING *)
@@ -60,7 +62,7 @@ class RunQueue {
     void recover() {
         db.update("""
             UPDATE job_run SET status='INTERRUPTED', finished_at=now(), output='Worker result unavailable'
-            WHERE status='RUNNING' AND started_at < now() - interval '1 minute'
+            WHERE status='RUNNING' AND COALESCE(lease_until,started_at) <= now()
             """);
     }
 }

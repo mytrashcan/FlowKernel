@@ -1,6 +1,7 @@
 package dev.flowkernel;
 
 import java.util.concurrent.Executors;
+import dev.flowkernel.rpc.*;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -15,69 +16,104 @@ import static org.assertj.core.api.Assertions.assertThat;
 class QueueTest {
     @Autowired Schedules schedules;
     @Autowired RunQueue queue;
-    @Autowired WorkerRunner runner;
+    @Autowired WorkerPool pool;
+
+    private java.util.Optional<RunQueue.Claim> claim() {
+        return queue.claimFor(null,java.util.UUID.randomUUID());
+    }
     @Autowired JdbcTemplate db;
 
     @BeforeEach void reset() {
         assertThat(db.queryForObject("select current_schema()",String.class)).isEqualTo("flowkernel_test");
         db.update("DELETE FROM flowkernel_test.job_run");
         db.update("DELETE FROM flowkernel_test.job_schedule");
+        db.update("DELETE FROM flowkernel_test.worker_node");
     }
 
     @Test void fifoAndCancellation() {
         assertThat(queue.submit("invalid")).isEmpty();
         long first = queue.submit("inventory").orElseThrow();
         long second = queue.submit("slow").orElseThrow();
-        assertThat(queue.claim().orElseThrow().id()).isEqualTo(first);
+        assertThat(claim().orElseThrow().id()).isEqualTo(first);
         assertThat(queue.cancel(first)).isFalse();
         assertThat(queue.cancel(second)).isTrue();
-        assertThat(queue.claim()).isEmpty();
+        assertThat(claim()).isEmpty();
     }
 
     @Test void competingConsumers() throws Exception {
         queue.submit("success");
         try (var pool = Executors.newFixedThreadPool(2)) {
-            var a = pool.submit(queue::claim);
-            var b = pool.submit(queue::claim);
+            var a = pool.submit(this::claim);
+            var b = pool.submit(this::claim);
             assertThat(a.get().isPresent()).isNotEqualTo(b.get().isPresent());
         }
     }
 
     @Test void interruptedRunIsNotRetried() {
         long id = queue.submit("slow").orElseThrow();
-        queue.claim();
-        db.update("UPDATE job_run SET started_at=now()-interval '2 minutes' WHERE id=?",id);
+        claim();
+        db.update("UPDATE job_run SET lease_until=now()-interval '2 minutes' WHERE id=?",id);
         queue.recover();
         assertThat(queue.find(id).orElseThrow()).containsEntry("status","INTERRUPTED");
-        assertThat(queue.claim()).isEmpty();
+        assertThat(claim()).isEmpty();
     }
 
-    @Test void workerOutcomes() {
-        var dispatcher = new Dispatcher(queue, runner);
-        for (String[] pair : new String[][]{{"slow","TIMED_OUT"},{"failure","FAILED"},
-                {"success","SUCCEEDED"},{"inventory","SUCCEEDED"}}) {
-            long id = queue.submit(pair[0]).orElseThrow();
-            dispatcher.tick();
-            assertThat(queue.find(id).orElseThrow()).containsEntry("status",pair[1]);
+    @Test void workerOutcomes() throws Exception {
+        String token=java.util.UUID.randomUUID().toString();
+        var dispatcher = new Dispatcher(queue,pool,0,token);
+        dispatcher.start();
+        var builder = new ProcessBuilder(System.getenv("FLOWKERNEL_WORKER"),"serve","test-node");
+        builder.environment().put("FLOWKERNEL_GRPC","127.0.0.1:"+dispatcher.port());
+        builder.environment().put("FLOWKERNEL_TOKEN",token);
+        Process worker = builder.redirectError(ProcessBuilder.Redirect.INHERIT).start();
+        try {
+            for (String[] pair : new String[][]{{"slow","TIMED_OUT"},{"failure","FAILED"},
+                    {"success","SUCCEEDED"},{"inventory","SUCCEEDED"}}) {
+                long id = queue.submit(pair[0]).orElseThrow();
+                long deadline = System.nanoTime()+8_000_000_000L;
+                while (System.nanoTime()<deadline && queue.find(id).orElseThrow().get("finished_at")==null)
+                    Thread.sleep(75);
+                assertThat(queue.find(id).orElseThrow()).containsEntry("status",pair[1])
+                    .containsEntry("worker_name","test-node").doesNotContainKey("lease_token");
+            }
+        } finally {
+            worker.destroyForcibly().waitFor();
+            dispatcher.stop();
         }
+    }
+
+    @Test void expiredAndForgedReportsCannotCommit() {
+        var node = Node.newBuilder().setName("one").build();
+        long id=queue.submit("inventory").orElseThrow();
+        queue.submit("success");
+        var lease=pool.poll(node).getLease();
+        assertThat(pool.poll(node).hasLease()).isFalse();
+        assertThat(pool.heartbeat(lease)).isTrue();
+        var forged=lease.toBuilder().setToken(java.util.UUID.randomUUID().toString()).build();
+        assertThat(pool.complete(Report.newBuilder().setLease(forged).build())).isFalse();
+        db.update("UPDATE job_run SET lease_until=now()-interval '1 second' WHERE id=?",id);
+        assertThat(pool.complete(Report.newBuilder().setLease(lease).build())).isFalse();
+        queue.recover();
+        assertThat(queue.find(id).orElseThrow()).containsEntry("status","INTERRUPTED");
+        assertThat(pool.poll(node).hasLease()).isTrue();
     }
     @Test void priorityBeforeFifo() {
         long low = queue.submit("slow",0,0).orElseThrow();
         long urgent = queue.submit("inventory",2,0).orElseThrow();
-        assertThat(queue.claim().orElseThrow().id()).isEqualTo(urgent);
-        assertThat(queue.claim().orElseThrow().id()).isEqualTo(low);
+        assertThat(claim().orElseThrow().id()).isEqualTo(urgent);
+        assertThat(claim().orElseThrow().id()).isEqualTo(low);
     }
 
     @Test void delayedRetryIsBoundedAndIdempotent() {
-        var failed = new WorkerRunner.Result("FAILED",1,10,"failure");
+        var failed = new RunQueue.Result("FAILED",1,10,"failure");
         long id = queue.submit("failure",2,1).orElseThrow();
-        queue.claim();
+        claim();
         queue.finish(id,failed);
         queue.finish(id,failed);
         assertThat(queue.recent()).hasSize(2);
-        assertThat(queue.claim()).isEmpty();
+        assertThat(claim()).isEmpty();
         db.update("UPDATE job_run SET available_at=now() WHERE retry_of=?",id);
-        var retry = queue.claim().orElseThrow();
+        var retry = claim().orElseThrow();
         assertThat(queue.find(retry.id()).orElseThrow()).containsEntry("retry_of",id);
         queue.finish(retry.id(),failed);
         assertThat(queue.recent()).hasSize(2);
@@ -110,5 +146,20 @@ class QueueTest {
         schedules.change(id,"remove");
         assertThat(schedules.list()).isEmpty();
         assertThat(queue.recent()).hasSize(1);
+    }
+    @Test void rejectAnonymousPoll() throws Exception {
+        var server=new Dispatcher(queue,pool,0,java.util.UUID.randomUUID().toString());
+        server.start();
+        var channel=io.grpc.ManagedChannelBuilder.forAddress("127.0.0.1",server.port()).usePlaintext().build();
+        try {
+            var stub=ControlPlaneGrpc.newBlockingStub(channel).withDeadlineAfter(3,java.util.concurrent.TimeUnit.SECONDS);
+            var error=Assertions.assertThrows(io.grpc.StatusRuntimeException.class,
+                () -> stub.poll(Node.newBuilder().setName("anonymous").build()));
+            assertThat(error.getStatus().getCode()).isEqualTo(io.grpc.Status.Code.UNAUTHENTICATED);
+            assertThat(pool.nodes()).isEmpty();
+        } finally {
+            channel.shutdownNow();
+            server.stop();
+        }
     }
 }

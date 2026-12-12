@@ -1,4 +1,4 @@
-# v0.3 API
+# v0.4 API
 
 모든 경로는 로컬 서버 기준이다. v0.1의 동기식 /api/demo 경로는 제거했다.
 
@@ -30,3 +30,9 @@ inventory는 운영체제, CPU 아키텍처, 논리 CPU 수와 Go 버전을 수�
 Cron은 Asia/Seoul 기준 초·분·시·일·월·요일 순이다. 예를 들어 매일 오전 9시는 0 0 9 * * * 이다. 쿼리 문자열로 보낼 때는 URL 인코딩한다.
 
 실행 조회 결과의 attempt는 최초 1부터 시작한다. retry_of는 바로 이전 실행 ID이고 available_at은 선점이 가능한 최초 시각이다. schedule_id는 예약 ID이며 최초 예약 실행의 scheduled_at은 해당 예약 시각이다.
+
+## 워커
+
+GET /api/workers는 name, platform, last_seen, online, active_id를 반환한다. 최근 6초 동안 통신이 없으면 오프라인이다. 실행 목록과 상세의 worker_name은 담당 워커 이름이다. 임대 토큰은 HTTP API에서 제공하지 않는다.
+
+서버의 gRPC 계약은 server/src/main/proto/worker.proto에 정의한다. Go 워커가 Poll로 실행을 요청하고 Heartbeat로 임대를 연장한 뒤 Complete로 결과를 보고한다. 세 요청에 모두 실행 시 생성한 공유 토큰이 필요하다. 개발 서버는 로컬 루프백 9797 포트에서만 gRPC를 제공한다. TLS가 없으므로 외부 네트워크에 노출하지 않는다.
