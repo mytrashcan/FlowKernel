@@ -1,0 +1,51 @@
+services:
+  db:
+    image: postgres:17.12-bookworm@sha256:f3f92abad8b8105cb7e2bb5d76433640025be3221ce9758ba0ebcf0e115a73a9
+    restart: "no"
+    mem_limit: 2g
+    environment:
+      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:?use quickstart.sh}
+      FLOWKERNEL_DB_PASSWORD: ${DB_PASSWORD:?use quickstart.sh}
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ../arm64/init-db.sh:/docker-entrypoint-initdb.d/10-flowkernel.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -h 127.0.0.1 -U flowkernel -d flowkernel"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  app:
+    image: ${FLOWKERNEL_IMAGE:?use quickstart.sh}
+    restart: "no"
+    init: true
+    mem_limit: 5g
+    cpus: 1.6
+    pids_limit: 512
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xms128m -Xmx1280m -XX:ActiveProcessorCount=2"
+      SERVER_ADDRESS: "0.0.0.0"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/flowkernel
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?use quickstart.sh}
+      FLOWKERNEL_ADMIN_PASSWORD: ${CONSOLE_PASSWORD:?use quickstart.sh}
+      FLOWKERNEL_GIT_HOSTS: ${GIT_HOSTS:-github.com}
+      FLOWKERNEL_MASTER_KEY: ${MASTER_KEY:-}
+      FLOWKERNEL_TOKEN: ${WORKER_TOKEN:?use quickstart.sh}
+      FLOWKERNEL_METRICS_TOKEN: ${METRICS_TOKEN:?use quickstart.sh}
+      FLOWKERNEL_ENVIRONMENT: DEMO
+    ports: ["127.0.0.1:${FLOWKERNEL_PORT:-8787}:8787"]
+    volumes:
+      - artifacts:/var/lib/flowkernel
+    healthcheck:
+      test: ["CMD","curl","-fsS","--max-time","4","http://127.0.0.1:8787/"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 45s
+volumes:
+  database:
+  artifacts:

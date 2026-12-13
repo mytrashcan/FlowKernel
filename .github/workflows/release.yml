@@ -1,0 +1,73 @@
+name: Quick start and release
+on:
+  push:
+    branches: [main, 'feature/**']
+    tags: ['v*']
+    paths: ['quickstart.sh', 'infra/quickstart/**', 'infra/arm64/init-db.sh', 'scripts/verify-quickstart.py', '.github/workflows/release.yml', 'frontend/**', 'server/**', 'worker/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: amd64}
+          - {runner: ubuntu-24.04-arm, arch: arm64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Build and exercise the native image
+        run: |
+          sh quickstart.sh
+          test "$(docker image inspect flowkernel-local:flowkernel-demo --format '{{.Architecture}}')" = "${{ matrix.arch }}"
+          python3 scripts/verify-quickstart.py
+          sh quickstart.sh stop
+      - name: Push tested architecture on version tags
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(node -p "require('./frontend/package.json').version")"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_REF_NAME-${{ matrix.arch }}"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag flowkernel-local:flowkernel-demo "$image"
+          docker push "$image"
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Publish image index and checksummed downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_REF_NAME"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "$image" "$image-amd64" "$image-arm64"
+          docker buildx imagetools inspect "$image"
+          mkdir downloads
+          for arch in amd64 arm64; do
+            id=$(docker create --platform "linux/$arch" "$image-$arch")
+            docker cp "$id:/opt/flowkernel/worker" "downloads/worker-linux-$arch"
+            docker rm "$id"
+          done
+          printf '%s\n' "$image" > infra/quickstart/image.txt
+          tar -czf "downloads/FlowKernel-$GITHUB_REF_NAME.tar.gz" quickstart.sh infra/quickstart/compose.yaml infra/quickstart/image.txt infra/arm64/init-db.sh LICENSE
+          (cd downloads && sha256sum *.tar.gz worker-* > SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" downloads/* --verify-tag --generate-notes --title "FlowKernel $GITHUB_REF_NAME"
