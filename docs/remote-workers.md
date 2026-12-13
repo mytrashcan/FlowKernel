@@ -1,0 +1,85 @@
+# Remote workers
+
+Use a separate trusted machine for a manual build. The controller keeps Git credentials, fetches the selected revision and sends a tar archive of the project directory. The worker needs no shared filesystem, Git clone or database credentials.
+
+```mermaid
+sequenceDiagram
+    participant C as Controller
+    participant W as Remote worker
+    W->>C: Poll with token, name and platform
+    C-->>W: Assignment and short-lived lease
+    W->>C: Request pinned project snapshot
+    C-->>W: Git archive
+    W->>C: Heartbeats and log chunks
+    W->>C: Final step states and artifact chunks
+    W->>C: Complete with size and SHA-256
+    C->>C: Verify bytes before recording success
+```
+
+## 1. Prepare a worker
+
+Use matching v0.18.0 controller and worker binaries. Run the worker under a dedicated OS account. On a Linux worker with Go installed, build from the repository root.
+
+```sh
+(cd worker && go build -o ../flowkernel-worker .)
+./flowkernel-worker inventory
+umask 077
+openssl rand -hex 32 > worker.token
+tr -d '\n' < worker.token | sha256sum
+```
+
+Keep the token on the worker. Copy only the hexadecimal digest to the controller. Use a unique random token per machine. Protect the token file, process environment and account home. Host Go tests execute with the worker account's privileges. Only allow trusted projects. For the built-in Go demo, keep the worker module cache populated and the Go toolchain on PATH. Docker workflows require a dedicated engine and preloaded images on that worker.
+
+## 2. Configure the controller
+
+Save a JSON array outside the checkout. Replace the placeholder with the 64 lowercase hex characters from the previous step. Use the platform from inventory and the exact IDs of approved repositories.
+
+```json
+[
+  {
+    "name": "arm-builder",
+    "platform": "linux/arm64",
+    "tokenSha256": "REPLACE_WITH_TOKEN_DIGEST",
+    "sources": ["flowkernel"]
+  }
+]
+```
+
+Set `FLOWKERNEL_REMOTE_WORKERS` to the absolute file path before starting the controller. For example, in PowerShell on Windows, run the following commands.
+
+```powershell
+$env:FLOWKERNEL_REMOTE_WORKERS = 'C:\FlowKernel\workers.json'
+./scripts/dev.ps1 -Run
+```
+
+Names must be unique and use 1–48 letters, digits, underscores or hyphens. The local names `alpha` and `beta` are reserved. The controller reads this file on startup. Drain work before changing names, tokens or source grants and restart the controller. Never reuse the local pool token. An unset path disables all remote targets.
+
+## 3. Connect over SSH
+
+The gRPC server listens on the controller's loopback interface. On the worker, use an authenticated SSH connection to a host running the controller directly. Keep the tunnel open.
+
+```sh
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:19797:127.0.0.1:9797 user@controller
+```
+
+In another terminal on the worker, run the agent.
+
+```sh
+FLOWKERNEL_GRPC=127.0.0.1:19797 FLOWKERNEL_TOKEN="$(cat worker.token)" ./flowkernel-worker serve arm-builder
+```
+
+The local gRPC transport uses plaintext inside the tunnel. Do not expose port 9797. The stock ARM64 Compose package runs gRPC inside the app container's network namespace. An SSH tunnel to the Docker host alone cannot reach it. Use the direct controller setup above for this release.
+
+## 4. Run and recover
+
+Under **Builds**, choose the repository, select the named worker and click **Test & build**. The worker selector appears only for writable projects with configured targets. Check the worker's online status in the dashboard. A configured target can be offline.
+
+- The queue records the name and platform at submission. A mismatched or disconnected worker leaves the build queued. Cancel it or reconnect the correct worker.
+- After assignment a worker renews an eight-second lease. An expired run becomes `INTERRUPTED`. Check any side effects before submitting another build. Automatic reassignment is disabled.
+- The controller streams a Git archive of at most 40 MiB. The worker checks the 32 MiB extracted file limit. The 180-second build deadline includes transfers.
+- Logs arrive during execution. Docker step details arrive at completion. Artifacts are limited to 64 MiB. The controller rejects out-of-order writes and verifies size and digest before a successful download is available.
+- The host platform describes the worker. The built-in Go builder still targets Linux ARM64. GitHub deliveries, schedules and submissions without a target continue to use the local pool.
+
+## Reproduce the integration test
+
+After building, run `node scripts/verify-sources.mjs` with the [local prerequisites](../README.md#add-a-repository). The fixture launches a separate worker process on loopback without controller paths, checks a rejected token, then verifies an authorized build and download. Linux CI also routes a Docker DAG through that worker. This test uses one host. A two-machine connectivity and failover drill remains a separate milestone.

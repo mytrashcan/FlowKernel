@@ -22,11 +22,11 @@
   <a href="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml"><img alt="Docker integration tests on main" src="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml/badge.svg?branch=main"></a>
 </p>
 
-**v0.17.1** · Follow a [GitHub push or pull request](#github-automation) from checkout to test results, then [approve the same artifact for deployment](#deploy-an-artifact). If the health check fails, FlowKernel restores the previous file.
+**v0.18.0 · [Remote workers](docs/remote-workers.md)** — Choose a trusted machine for a manual build. FlowKernel sends the pinned source, streams logs back and verifies the uploaded artifact before you can download or [deploy it](#deploy-an-artifact).
 
-![English Builds tab with a successful GitHub-triggered test, pinned commit, log and downloadable ARM64 binary](docs/build-console.png)
+![Build history with a remote worker selected, Go tests, commit and verified ARM64 download](docs/build-console.png)
 
-*Local integration test with a signed GitHub event fixture. The example builds a Go project for Linux ARM64.*
+*Three worker processes on one Windows test host. The satellite worker builds a Linux ARM64 binary without access to a shared Git cache through its configuration.*
 
 | What you need | Where to start |
 | --- | --- |
@@ -62,7 +62,7 @@ artifact: dist/index.html
 
 Each step gets a fresh `/bin/sh -e` process in the same workspace. Version 1 runs sequentially and stops on the first failure. Omit `artifact` for checks that produce no download. The [Docker integration tests](.github/workflows/docker.yml) run the examples through both the worker and the HTTP API.
 
-**Scope** · This is single-host CI for trusted repositories. It uses its own workflow format. GitHub Actions files and unreviewed pull requests are outside this version’s scope.
+**Scope** · FlowKernel runs one controller with local workers and optional remote workers for trusted repositories. It uses its own workflow format. GitHub Actions files and unreviewed pull requests are outside this version’s scope.
 
 ## Run locally
 
@@ -310,6 +310,8 @@ flowchart TB
     UI["React + TypeScript console"] <-->|HTTP / live logs via SSE| API["Spring Boot controller · Java 25"]
     API <-->|Queue, leases and history| DB[(PostgreSQL 17)]
     API <-->|gRPC / Protobuf| W["Go workers · alpha and beta"]
+    API -->|Pinned snapshot over SSH tunnel| Remote["Remote Go worker"]
+    Remote -->|Logs, step results and artifact chunks| API
     API -->|Fetch selected branch| R["Trusted Git repositories"]
     API -->|Pin commit| G["Git cache"]
     W -->|Read pinned source| G
@@ -387,11 +389,11 @@ Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the depl
 
 ## Roadmap
 
-The current version covers GitHub events through approved file deployment. The following targets are proposed and may change as testing progresses.
+The current version supports named remote targets for manual builds. GitHub events still run locally. The following targets are proposed and may change as testing progresses.
 
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |
-| **v0.18 · Distributed workers** | Explore remote worker identity, platform labels and shared artifacts. | Run a mixed-architecture build and test worker loss across hosts. |
+| **v0.18.x · Distributed workers** | Validate mixed architectures and recovery across physical hosts. | Connect a Linux ARM64 worker to an AMD64 controller, disconnect it mid-build and verify lease expiry and cleanup. |
 | **Next · Disaster recovery** | Rehearse a full migration between two separate ARM64 hosts. | Restore to a clean host, reconnect a private project and compare downloaded artifacts with the original digests. |
 | **v1.0 target · Internal pilot** | Document operating limits, incident response and upgrade procedures for a small team. | Have separate operators reproduce a deployment, a rollback and a backup restore from the published instructions. |
 
@@ -399,7 +401,7 @@ Korean documentation is planned as a separate translation once the English guide
 
 ## Documentation
 
-[API reference](docs/requirements.md) · [Architecture decisions](docs/architecture.md) · [Recovery](docs/recovery.md) · [ARM64 deployment](infra/arm64/DEPLOY.md)
+[Remote workers](docs/remote-workers.md) · [API reference](docs/requirements.md) · [Architecture decisions](docs/architecture.md) · [Recovery](docs/recovery.md) · [ARM64 deployment](infra/arm64/DEPLOY.md)
 
 ## Community
 

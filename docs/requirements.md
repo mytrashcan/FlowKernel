@@ -31,10 +31,10 @@ Invoke-RestMethod "$uri/$($result.id)" -WebSession $web
 
 | Request | Result |
 | --- | --- |
-| `GET /api/builds/sources` | Accessible IDs, branches, project directories and approved images. Origins stay private. |
+| `GET /api/builds/sources` | Accessible IDs, branches, project directories and approved images. Writable sources include a `targets` array of permitted worker names and platforms. Origins stay private. |
 | `GET /api/builds/source?source=upstream` | Current branch revision. The default source is local `flowkernel`. |
-| `POST /api/builds` | Send JSON fields `source` (default `flowkernel`) and `revision`. Returns 202 and a run ID. Unknown source 404, moved branch 409, busy source 429, Git error 503. |
-| `GET /api/builds?source=upstream` | Latest 50 accessible builds with branch, module, commit, worker, image, artifact name, status, size and SHA-256. Omit the filter to include all accessible sources. |
+| `POST /api/builds` | Send JSON fields `source` (default `flowkernel`) and `revision`. Optional `worker` selects a [remote target](remote-workers.md). Omit it for local execution. Invalid or disallowed target 400. Returns 202 and a run ID. Unknown source 404, moved branch 409, busy source 429, Git error 503. |
+| `GET /api/builds?source=upstream` | Latest 50 accessible builds with branch, module, commit, planned `target_worker` and `target_platform` (null for local), actual `worker_name`, image, artifact name, status, size and SHA-256. Omit the filter to include all accessible sources. |
 | `GET /api/builds/{id}/steps` | Version 2 snapshots contain `id`, `name`, `needs`, `status` and `elapsedMs`. Missing snapshot returns an empty array. Unknown run returns 404. |
 | `GET /api/builds/{id}/events` | SSE `chunk` events carry Base64 bytes and log offsets as IDs. Resume with `Last-Event-ID`. The `end` event reports final status. |
 | `GET /api/builds/{id}/artifact` | Download verified output from a successful run. Test-only builds return 404, missing recorded files 410 and digest mismatches 409. |

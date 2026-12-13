@@ -160,3 +160,11 @@ Status delivery uses a separate credential, no redirects and bounded retries. A 
 An archive checksum alone cannot show whether PostgreSQL can restore the dump or whether the retained files match the restored records. The verifier starts a temporary PostgreSQL container from the image pinned in Compose, with no network connection or host mounts. It restores as the application role and streams the archive without extracting files. It checks the size and SHA-256 of each retained artifact, including both host Go builds and Docker workflows.
 
 The verifier needs Docker access and spare disk for a second database. It starts no controller, so schedules, retention and GitHub reporting stay inactive. Full host recovery still requires a separate drill with configuration, keys and deployment destinations.
+
+## ADR 020 · Named remote build workers
+
+Manual builds can pin a worker identity and host platform. The controller reads a source allowlist and token digest per worker at startup. Poll checks the configured name and platform. The queue locks an eligible row and binds subsequent calls to its lease. A remote worker cannot claim local builds, GitHub deliveries or scheduled jobs. Local workers keep their existing shared storage path.
+
+A remote worker receives the pinned project directory from Git over a loopback gRPC connection carried by SSH. It uses a temporary workspace and returns log chunks, final step state and artifact bytes. The controller derives filenames from build metadata, serializes writes with the run lock and verifies the final digest before success. A durable upload marker lets the controller clean incomplete artifacts after a terminal result.
+
+The explicit target avoids silently running code on an unintended machine. An offline target can leave work queued. Lease loss interrupts running work without automatic replay. SSH tunnel lifecycle and worker process supervision remain operator responsibilities.

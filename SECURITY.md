@@ -16,6 +16,7 @@ The maintainer will use the private advisory to clarify the report, assess affec
 
 - Run reviewed code and trusted images. Workflow authors can request project secrets. Literal log masking cannot prevent deliberate disclosure.
 - Keep the console and worker control plane on a trusted network boundary. The built-in Go builder executes code directly in the worker environment.
+- Treat each [remote worker](docs/remote-workers.md) as trusted for all permitted projects, including their requested secrets. Use distinct random tokens, verify the SSH host key and keep both ends of the gRPC tunnel on loopback. A platform label is self-reported.
 - Keep master keys separate from database backups. Never attach `.env`, `.data/`, Git tokens, database dumps or unredacted logs to a report. If a credential was exposed, revoke it with its issuer.
 
 See the [architecture decisions](docs/architecture.md) and [recovery guide](docs/recovery.md) for details.
