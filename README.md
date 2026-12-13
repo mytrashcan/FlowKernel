@@ -23,7 +23,11 @@
   <a href="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml"><img alt="Docker integration tests on main" src="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml/badge.svg?branch=main"></a>
 </p>
 
-**[v0.19.1](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.19.1) · [First build guide](docs/quickstart.md)** — Start two local workers, test a pinned commit and verify the artifact in your browser.
+**[Latest release](https://github.com/mytrashcan/FlowKernel/releases/latest)** · [First build guide](docs/quickstart.md) · [Compare CI tools](docs/compare.md) · [Resource measurements](docs/demo-resources.md)
+
+![Review a pinned commit, run the Go tests and verify the ARM64 worker in the browser](docs/first-run.gif)
+
+*Ten-second walkthrough of a real local run. Pauses are shortened. Build time depends on the host and cache.*
 
 ## Quick start
 
@@ -49,6 +53,12 @@ Run `sh quickstart.sh stop` to stop the demo and keep your data. See [installati
 | Try CI locally without Docker | [Build the Go worker](#run-locally) from the current commit. |
 | Test a project in your own toolchain | [Choose an example](#inside-a-build) and run sequential or [parallel steps](#parallel-builds) in a preloaded Linux image. |
 | Operate a shared instance | [Grant project access](#operations), [manage secrets](#project-secrets) and [preview file cleanup](#build-retention). |
+
+## Starter projects
+
+In the v0.20.0 checkout, open **Quick start → Browse examples**. Preview the workflow and download a ZIP with source files ready to commit. [Try the Node.js walkthrough](docs/quickstart.md#starter-projects) or pick a stack below.
+
+The demo runs the bundled Go build. To execute a starter, use a trusted Docker worker with its image preloaded.
 
 ## Inside a build
 
@@ -405,11 +415,11 @@ Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the depl
 
 ## Roadmap
 
-Manual builds support named workers, automatic platform routing and one optional retry after a lost lease. GitHub events still run locally. The following targets are proposed and may change as testing progresses.
+The v0.20 checkout adds downloadable starter projects and [measured demo resource use](docs/demo-resources.md). Manual builds support named workers, automatic platform routing and one optional retry after a lost lease. GitHub events still run locally. The following targets are proposed and may change as testing progresses.
 
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |
-| **v0.20 · Build cache** | Explore project-scoped dependency caching. | Compare cold and warm runs and test cache isolation between projects. |
+| **Next · Build cache** | Explore project-scoped dependency caching. | Compare cold and warm runs and test cache isolation between projects. |
 | **Worker reliability** | Extend the [two-host drill](docs/remote-workers.md#two-host-validation) to sustained workloads. | Interrupt large uploads and verify cleanup and later builds under load. |
 | **Next · Disaster recovery** | Rehearse a full migration between two separate ARM64 hosts. | Restore to a clean host, reconnect a private project and compare downloaded artifacts with the original digests. |
 | **v1.0 target · Internal pilot** | Document operating limits, incident response and upgrade procedures for a small team. | Have separate operators reproduce a deployment, a rollback and a backup restore from the published instructions. |

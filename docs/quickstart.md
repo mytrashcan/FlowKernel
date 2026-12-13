@@ -33,6 +33,21 @@ Download standalone worker binaries only for [remote workers](remote-workers.md)
 
 The guide never starts a build on its own. Admins can reopen it from the dashboard using **Quick start**. If the page reloads during a build, open **Builds** to check it before submitting another.
 
+## Starter projects
+
+On the v0.20.0 checkout, sign in as an admin. Select **Quick start → Browse examples** before the first build or after verification. Choose C17, C++20, Java, Node.js, Python or Parallel checks. Compare the workflow, file list and expected result, then select **Download ZIP**. You can return to the guide without losing the verified run.
+
+![Node.js starter with the workflow, project files and download](starter-projects.png)
+
+### Take the Node.js example to a worker
+
+1. Extract `flowkernel-node.zip` into an empty project directory. Check that the hidden `.flowkernel.yml` was included. Commit the files at the repository root and push to a Git service accessible to your controller.
+2. On a trusted worker with Docker, run `docker pull node:22-bookworm-slim`. Leave the quick-start containers isolated. Use a controller set up for [remote workers](remote-workers.md) or a Docker-capable development installation. The default demo exposes only the web console.
+3. [Register the project](../README.md#add-a-repository) with the same image and module `.`. Choose a worker allowed to build that source and select **Test & build**.
+4. Check the test logs and download `index.html` (built at `dist/index.html`). For the Python starter, success produces test logs only.
+
+The ZIP contains project files only. Browsing and downloading do not submit builds, contact a Git provider or change the worker configuration.
+
 ## Manage the demo
 
 | Command | Effect |

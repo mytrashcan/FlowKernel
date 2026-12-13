@@ -184,3 +184,7 @@ The quick-start project runs two local workers and a separate database on a loop
 The first-run guide uses the existing authenticated API. Admins explicitly review a commit before submitting work. The controller verifies stored artifacts and the browser independently compares downloaded bytes to the recorded digest. The demo uses the trusted Go builder and needs no Docker socket.
 
 Native Linux AMD64 and ARM64 runners build and exercise the images independently. Version tag pushes publish a shared image index only after both checks pass. The operations package remains separate so the demo can stay small and avoid starting monitoring services by default.
+
+## Starter projects
+
+The web build imports an explicit list of files from `examples/ci`. The browser reads the selected workflow for its preview and creates the ZIP locally. The controller adds no archive endpoint and needs no new filesystem access. The same sources feed the Docker integration tests. Browser tests unpack every download and compare all file names and bytes, including the hidden workflow, against the checkout. Update the import list when adding files to a starter.
