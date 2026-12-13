@@ -1,18 +1,127 @@
-.pipeline{border-top:1px solid #edf0f4;padding:22px;min-width:0}
-.pipelineNav{margin-bottom:18px;flex-wrap:wrap}
-.pipelineNav h2{display:flex;gap:8px;align-items:center;font-size:18px}
-.pipelineNav select{max-width:100%}
-.editor{display:grid;grid-template-columns:minmax(300px,34%) minmax(0,1fr);gap:20px}
-.editor textarea{display:block;box-sizing:border-box;background:#13263e;color:#d6eafa;font:14px/1.55 Consolas,monospace;width:100%;height:324px;resize:vertical;padding:16px;border:0;border-radius:10px;margin-bottom:14px;tab-size:2}
-.editor .line{justify-content:flex-end;gap:7px;flex-wrap:wrap}
-.editor .line button:first-child{margin-right:auto}
-.guide{color:#485e77;min-width:0}
-.guide h3{margin-top:0;color:#16283d}
-.guide code{display:inline-block;min-width:75px;color:#1743a3;font-weight:bold}
-.graph{overflow:auto;background:radial-gradient(#d7e1ed .8px,transparent 1px) 0 0/16px 16px,#f7faff;border:1px solid #dce6f0;border-radius:12px;margin:0 0 20px;max-height:480px}
-.step{position:absolute;width:156px;height:60px;border-radius:9px;box-shadow:inset 0 0 0 1px #839cc24a;padding:8px 12px;background-color:white}
-.step strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.step small{font-size:12px}.step.SUCCEEDED{background:#e5faf2}.step.RUNNING{background:#e6efff}.step.FAILED,.step.TIMED_OUT,.step.INTERRUPTED{background:#fff1f1}
-.SKIPPED,.WAITING{background:#edf1f6;color:#53637c}
-.output{white-space:pre-wrap;min-width:145px;max-width:255px;overflow-wrap:anywhere;font:12px/1.6 monospace}
-@media(max-width:820px){.editor{grid-template-columns:minmax(0,1fr)}.pipeline{padding:14px}.tabs{flex-wrap:wrap}.tabs select{margin:6px 0 8px auto}}
+.pipeline {
+  border-top: 1px solid #edf0f4;
+  padding: 22px;
+  min-width: 0;
+}
+.pipelineNav {
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+.pipelineNav h2 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 18px;
+}
+.pipelineNav select {
+  max-width: 100%;
+}
+.editor {
+  display: grid;
+  grid-template-columns: minmax(300px, 34%) minmax(0, 1fr);
+  gap: 20px;
+}
+.editor textarea {
+  display: block;
+  box-sizing: border-box;
+  background: #13263e;
+  color: #d6eafa;
+  font:
+    14px/1.55 Consolas,
+    monospace;
+  width: 100%;
+  height: 324px;
+  resize: vertical;
+  padding: 16px;
+  border: 0;
+  border-radius: 10px;
+  margin-bottom: 14px;
+  tab-size: 2;
+}
+.editor .line {
+  justify-content: flex-end;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.editor .line button:first-child {
+  margin-right: auto;
+}
+.guide {
+  color: #485e77;
+  min-width: 0;
+}
+.guide h3 {
+  margin-top: 0;
+  color: #16283d;
+}
+.guide code {
+  display: inline-block;
+  min-width: 75px;
+  color: #1743a3;
+  font-weight: bold;
+}
+.graph {
+  overflow: auto;
+  background:
+    radial-gradient(#d7e1ed 0.8px, transparent 1px) 0 0/16px 16px,
+    #f7faff;
+  border: 1px solid #dce6f0;
+  border-radius: 12px;
+  margin: 0 0 20px;
+  max-height: 480px;
+}
+.step {
+  position: absolute;
+  width: 156px;
+  height: 60px;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px #839cc24a;
+  padding: 8px 12px;
+  background-color: white;
+}
+.step strong {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.step small {
+  font-size: 12px;
+}
+.step.SUCCEEDED {
+  background: #e5faf2;
+}
+.step.RUNNING {
+  background: #e6efff;
+}
+.step.FAILED,
+.step.TIMED_OUT,
+.step.INTERRUPTED {
+  background: #fff1f1;
+}
+.SKIPPED,
+.WAITING {
+  background: #edf1f6;
+  color: #53637c;
+}
+.output {
+  white-space: pre-wrap;
+  min-width: 145px;
+  max-width: 255px;
+  overflow-wrap: anywhere;
+  font: 12px/1.6 monospace;
+}
+@media (max-width: 820px) {
+  .editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pipeline {
+    padding: 14px;
+  }
+  .tabs {
+    flex-wrap: wrap;
+  }
+  .tabs select {
+    margin: 6px 0 8px auto;
+  }
+}

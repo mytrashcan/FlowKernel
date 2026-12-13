@@ -1,13 +1,120 @@
-.ops{border-top:1px solid #edf0f4;padding:24px}.ops h3{font-size:15px;margin:22px 0 15px}
-.ops .line{flex-wrap:wrap}.opsLayout{display:grid;grid-template-columns:minmax(0,1fr) minmax(225px,26%);gap:26px;margin-bottom:20px}
-.opsStats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.opsStats>div,.ops aside{background:#f6f8fc;padding:16px;border-radius:10px}
-.opsStats strong{display:block;font-size:21px;margin-top:6px}
-.ops aside{padding:6px 20px;margin-top:22px}.ops aside .line{padding:13px 0;border-top:1px solid #e2e8f2;color:#586b84}.ops aside strong{color:#172940}
-.ops i{display:inline-block;background:#1b9e85;height:9px;width:9px;border-radius:2px;margin-right:5px}.ops i.failKey{background:#d9596e}
-.histogram{display:flex;gap:3px;overflow-x:auto}.histogram button{display:block;flex:1;border:1px solid transparent;padding:4px 2px;font-size:12px;min-width:44px}
-.histogram button[aria-pressed=true]{background:#edf4ff;border-color:#a4c0f3}.histogram small{font-size:11px}
-.barArea{height:108px;display:flex;flex-direction:column;justify-content:flex-end;margin:5px 15%;background:#f2f5f9;border-radius:4px;overflow:hidden}
-.okBar{background:#1b9e85}.failBar{background:#d9596e}.bucketInfo{font-size:13px;color:#445d81}
-.tabs{flex-wrap:wrap}.tabs button{padding-inline:8px}
-@media(max-width:960px){.opsLayout{grid-template-columns:minmax(0,1fr);gap:0}.opsStats{grid-template-columns:1fr 1fr}.ops{padding:14px}.tabs{gap:4px}.tabs select{margin-block:6px}}
+.ops {
+  border-top: 1px solid #edf0f4;
+  padding: 24px;
+}
+.ops h3 {
+  font-size: 15px;
+  margin: 22px 0 15px;
+}
+.ops .line {
+  flex-wrap: wrap;
+}
+.opsLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(225px, 26%);
+  gap: 26px;
+  margin-bottom: 20px;
+}
+.opsStats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.opsStats > div,
+.ops aside {
+  background: #f6f8fc;
+  padding: 16px;
+  border-radius: 10px;
+}
+.opsStats strong {
+  display: block;
+  font-size: 21px;
+  margin-top: 6px;
+}
+.ops aside {
+  padding: 6px 20px;
+  margin-top: 22px;
+}
+.ops aside .line {
+  padding: 13px 0;
+  border-top: 1px solid #e2e8f2;
+  color: #586b84;
+}
+.ops aside strong {
+  color: #172940;
+}
+.ops i {
+  display: inline-block;
+  background: #1b9e85;
+  height: 9px;
+  width: 9px;
+  border-radius: 2px;
+  margin-right: 5px;
+}
+.ops i.failKey {
+  background: #d9596e;
+}
+.histogram {
+  display: flex;
+  gap: 3px;
+  overflow-x: auto;
+}
+.histogram button {
+  display: block;
+  flex: 1;
+  border: 1px solid transparent;
+  padding: 4px 2px;
+  font-size: 12px;
+  min-width: 44px;
+}
+.histogram button[aria-pressed='true'] {
+  background: #edf4ff;
+  border-color: #a4c0f3;
+}
+.histogram small {
+  font-size: 11px;
+}
+.barArea {
+  height: 108px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  margin: 5px 15%;
+  background: #f2f5f9;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.okBar {
+  background: #1b9e85;
+}
+.failBar {
+  background: #d9596e;
+}
+.bucketInfo {
+  font-size: 13px;
+  color: #445d81;
+}
+.tabs {
+  flex-wrap: wrap;
+}
+.tabs button {
+  padding-inline: 8px;
+}
+@media (max-width: 960px) {
+  .opsLayout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .opsStats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ops {
+    padding: 14px;
+  }
+  .tabs {
+    gap: 4px;
+  }
+  .tabs select {
+    margin-block: 6px;
+  }
+}

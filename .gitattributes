@@ -1,1 +1,4 @@
 *.sh text eol=lf
+frontend/src/** text eol=lf
+frontend/*.mjs text eol=lf
+server/src/**/*.java text eol=lf

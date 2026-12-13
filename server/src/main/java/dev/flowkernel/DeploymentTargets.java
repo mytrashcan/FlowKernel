@@ -1,5 +1,10 @@
 package dev.flowkernel;
 
+import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
+import static java.nio.file.StandardCopyOption.*;
+
+import tools.jackson.databind.json.JsonMapper;
+
 import java.io.*;
 import java.net.URI;
 import java.net.http.*;
@@ -8,21 +13,33 @@ import java.nio.file.*;
 import java.security.*;
 import java.time.Duration;
 import java.util.*;
-import tools.jackson.databind.json.JsonMapper;
-
-import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
-import static java.nio.file.StandardCopyOption.*;
 
 /** Deployment destinations are host configuration. No request can supply a path or a URL. */
 final class DeploymentTargets {
     record Config(String source, String environment, String file, String health) {}
+
     record Target(String source, String environment, Path file, URI health) {
         String hash() {
-            return HexFormat.of().formatHex(digest().digest(
-                (source+"\0"+environment+"\0"+file+"\0"+health).getBytes(StandardCharsets.UTF_8)));
+            return HexFormat.of()
+                    .formatHex(
+                            digest().digest(
+                                            (source
+                                                            + "\0"
+                                                            + environment
+                                                            + "\0"
+                                                            + file
+                                                            + "\0"
+                                                            + health)
+                                                    .getBytes(StandardCharsets.UTF_8)));
         }
-        Path backup(long id) { return file.resolveSibling(".flowkernel-"+id+".previous"); }
-        Path candidate(long id) { return file.resolveSibling(".flowkernel-"+id+".candidate"); }
+
+        Path backup(long id) {
+            return file.resolveSibling(".flowkernel-" + id + ".previous");
+        }
+
+        Path candidate(long id) {
+            return file.resolveSibling(".flowkernel-" + id + ".candidate");
+        }
 
         void verifyParent() throws IOException {
             if (!file.getParent().toRealPath().equals(file.getParent()))
@@ -31,43 +48,51 @@ final class DeploymentTargets {
 
         void stage(long id, InputStream data, String sha, String previous) throws IOException {
             verifyParent();
-            if (previous==null) {
-                if (!Files.notExists(file,NOFOLLOW_LINKS)) throw new IOException("Destination occupied");
+            if (previous == null) {
+                if (!Files.notExists(file, NOFOLLOW_LINKS))
+                    throw new IOException("Destination occupied");
             } else {
-                verify(file,previous);
-                Files.copy(file,backup(id),NOFOLLOW_LINKS);
-                verify(backup(id),previous);
+                verify(file, previous);
+                Files.copy(file, backup(id), NOFOLLOW_LINKS);
+                verify(backup(id), previous);
             }
-            Files.copy(data,candidate(id));
-            verify(candidate(id),sha);
+            Files.copy(data, candidate(id));
+            verify(candidate(id), sha);
         }
 
         void publish(long id) throws IOException {
-            Files.move(candidate(id),file,ATOMIC_MOVE,REPLACE_EXISTING);
+            Files.move(candidate(id), file, ATOMIC_MOVE, REPLACE_EXISTING);
         }
 
         void check(String sha) throws IOException {
-            verify(file,sha);
+            verify(file, sha);
             try {
-                var request=HttpRequest.newBuilder(health).timeout(Duration.ofSeconds(5))
-                    .header("Cache-Control","no-cache").GET().build();
-                var result=CLIENT.send(request,HttpResponse.BodyHandlers.discarding());
-                if (result.statusCode()/100!=2 || !result.headers().firstValue("X-FlowKernel-SHA256").orElse(sha).equals(sha))
-                    throw new IOException("Health check failed");
+                var request =
+                        HttpRequest.newBuilder(health)
+                                .timeout(Duration.ofSeconds(5))
+                                .header("Cache-Control", "no-cache")
+                                .GET()
+                                .build();
+                var result = CLIENT.send(request, HttpResponse.BodyHandlers.discarding());
+                if (result.statusCode() / 100 != 2
+                        || !result.headers()
+                                .firstValue("X-FlowKernel-SHA256")
+                                .orElse(sha)
+                                .equals(sha)) throw new IOException("Health check failed");
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                throw new IOException("Health check interrupted",e);
+                throw new IOException("Health check interrupted", e);
             }
         }
 
         void restore(long id, String previous) throws IOException {
             verifyParent();
-            if (previous==null) {
+            if (previous == null) {
                 Files.deleteIfExists(file);
             } else {
-                if (Files.exists(backup(id),NOFOLLOW_LINKS)) {
-                    verify(backup(id),previous);
-                    Files.move(backup(id),file,ATOMIC_MOVE,REPLACE_EXISTING);
+                if (Files.exists(backup(id), NOFOLLOW_LINKS)) {
+                    verify(backup(id), previous);
+                    Files.move(backup(id), file, ATOMIC_MOVE, REPLACE_EXISTING);
                 }
                 check(previous);
             }
@@ -79,52 +104,76 @@ final class DeploymentTargets {
                 Files.deleteIfExists(candidate(id));
                 Files.deleteIfExists(backup(id));
             } catch (IOException e) {
-                System.getLogger("deploy").log(System.Logger.Level.WARNING,"Check staging files for deployment "+id);
+                System.getLogger("deploy")
+                        .log(
+                                System.Logger.Level.WARNING,
+                                "Check staging files for deployment " + id);
             }
         }
     }
 
-    private static final HttpClient CLIENT=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
-        .followRedirects(HttpClient.Redirect.NEVER).build();
-    private final List<Target> entries=new ArrayList<>();
+    private static final HttpClient CLIENT =
+            HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(2))
+                    .followRedirects(HttpClient.Redirect.NEVER)
+                    .build();
+    private final List<Target> entries = new ArrayList<>();
 
     DeploymentTargets(String config) throws IOException {
         if (config.isBlank()) return;
-        var files=new HashSet<Path>();
-        for (var c:JsonMapper.builder().build().readValue(Files.readAllBytes(Path.of(config)),Config[].class)) {
-            var path=Path.of(c.file()).normalize();
-            var uri=URI.create(c.health());
-            if (!c.source().matches("[a-z][a-z0-9_-]{0,39}") ||
-                !Set.of("development","staging","production").contains(c.environment()) ||
-                !path.isAbsolute() || path.getParent()==null || path.getFileName().toString().startsWith(".flowkernel-") ||
-                !files.add(path) || find(c.source(),c.environment()).isPresent() ||
-                uri.getHost()==null || uri.getUserInfo()!=null || uri.getFragment()!=null ||
-                !Set.of("http","https").contains(uri.getScheme())) throw new IllegalArgumentException("Invalid deployment target");
-            var target=new Target(c.source(),c.environment(),path,uri);
+        var files = new HashSet<Path>();
+        for (var c :
+                JsonMapper.builder()
+                        .build()
+                        .readValue(Files.readAllBytes(Path.of(config)), Config[].class)) {
+            var path = Path.of(c.file()).normalize();
+            var uri = URI.create(c.health());
+            if (!c.source().matches("[a-z][a-z0-9_-]{0,39}")
+                    || !Set.of("development", "staging", "production").contains(c.environment())
+                    || !path.isAbsolute()
+                    || path.getParent() == null
+                    || path.getFileName().toString().startsWith(".flowkernel-")
+                    || !files.add(path)
+                    || find(c.source(), c.environment()).isPresent()
+                    || uri.getHost() == null
+                    || uri.getUserInfo() != null
+                    || uri.getFragment() != null
+                    || !Set.of("http", "https").contains(uri.getScheme()))
+                throw new IllegalArgumentException("Invalid deployment target");
+            var target = new Target(c.source(), c.environment(), path, uri);
             target.verifyParent();
             entries.add(target);
         }
     }
 
     List<String> environments(String source) {
-        return entries.stream().filter(t->t.source.equals(source)).map(Target::environment).toList();
+        return entries.stream()
+                .filter(t -> t.source.equals(source))
+                .map(Target::environment)
+                .toList();
     }
 
-    Optional<Target> find(String source,String environment) {
-        return entries.stream().filter(t->t.source.equals(source)&&t.environment.equals(environment)).findFirst();
+    Optional<Target> find(String source, String environment) {
+        return entries.stream()
+                .filter(t -> t.source.equals(source) && t.environment.equals(environment))
+                .findFirst();
     }
 
     private static MessageDigest digest() {
-        try { return MessageDigest.getInstance("SHA-256"); }
-        catch (NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
-    static void verify(Path path,String expected) throws IOException {
-        if (!Files.isRegularFile(path,NOFOLLOW_LINKS)) throw new IOException("Missing release");
-        var hash=digest();
-        try (var in=new DigestInputStream(Files.newInputStream(path,NOFOLLOW_LINKS),hash)) {
+    static void verify(Path path, String expected) throws IOException {
+        if (!Files.isRegularFile(path, NOFOLLOW_LINKS)) throw new IOException("Missing release");
+        var hash = digest();
+        try (var in = new DigestInputStream(Files.newInputStream(path, NOFOLLOW_LINKS), hash)) {
             in.transferTo(OutputStream.nullOutputStream());
         }
-        if (!HexFormat.of().formatHex(hash.digest()).equals(expected)) throw new IOException("Release changed");
+        if (!HexFormat.of().formatHex(hash.digest()).equals(expected))
+            throw new IOException("Release changed");
     }
 }
