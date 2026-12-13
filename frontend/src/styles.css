@@ -20,3 +20,9 @@ dialog>.line button{border:0;padding:6px}form,label{display:grid;gap:7px}form{ma
 dl .line{margin:8px 0}dt{color:#607089}pre{background:#122239;color:#c1fbdf;border-radius:9px;padding:18px;white-space:pre-wrap;overflow-wrap:anywhere}
 [role=alert]{color:#ad2c44}@media(max-width:760px){.cards{grid-template-columns:1fr 1fr;gap:9px}main,nav{padding:0 14px}article{padding:13px;gap:8px;font-size:12px}article span{width:30px;height:30px}.tabs{padding:0 7px;gap:0;flex-wrap:wrap}.tabs button{padding:0 6px;font-size:13px;height:54px}.tabs svg{display:none}.tabs select{padding:5px;max-width:92px}.hero{margin-top:25px}.hero small{font-size:11px}h1{font-size:24px}.primary{padding:10px}}
 .nodes,.node{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.nodes{margin:22px 0 -5px}.nodes strong{margin-right:5px}.node{padding:7px 13px;border:1px solid #dde5ef;border-radius:8px;background:white;font-size:13px}.node i{width:8px;height:8px;border-radius:50%;background:#d04664}.node i.alive{background:#16ac82}.node span{color:#385270;border-left:1px solid #dce4ee;padding-left:10px}td .badge+small{font-size:12px;margin-top:3px}
+
+.tabs{flex-wrap:wrap;column-gap:8px}
+.tabs button{white-space:nowrap;padding-inline:9px}
+.hero button,.cards article span{flex-shrink:0}
+@media(max-width:1050px){.tabs button{height:48px}.tabs{padding:0 10px}.tabs button svg{display:none}}
+@media(max-width:760px){.tabs button{padding-inline:5px}.tabs select{max-width:100%;margin:6px 0}.hero{flex-wrap:wrap}.hero small{max-width:20ch}nav{flex-wrap:wrap;height:auto;padding-block:12px;gap:8px}.cards article{min-width:0;overflow-wrap:anywhere}.node{max-width:100%}.line.hero h1{font-size:21px}.editor .line{flex-wrap:wrap}}

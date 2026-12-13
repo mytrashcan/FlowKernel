@@ -1,4 +1,4 @@
-name: 시스템 점검
+name: System checks
 steps:
   prepare:
     job: success

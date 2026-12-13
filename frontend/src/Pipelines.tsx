@@ -3,7 +3,7 @@ import {useEffect,useState} from 'react'
 import {CheckCheck, FileCode2, Play, Split, RotateCcw} from 'lucide-react'
 import './pipelines.css'
 
-const sample = `name: 시스템 점검
+const sample = `name: System check
 steps:
   prepare:
     job: success
@@ -29,7 +29,7 @@ async function api<T>(path:string, body?:string):Promise<T> {
   })
   if(!res.ok) {
     const error=await res.json().catch(()=>({}))
-    throw Error(error.message||'파이프라인 요청 실패 · '+res.status)
+    throw Error(error.message||'Pipeline request failed · '+res.status)
   }
   return res.json()
 }
@@ -59,7 +59,7 @@ function Graph({steps,labels}:Props & {steps:Step[]}) {
     </svg>
     {steps.map(s=>{
       const p=positions.get(s.id)!
-      return <div key={s.id} className={'step '+(s.status||'')} style={{top:p.y,left:p.x}} title={s.id+' ← '+(s.needs.join(', ')||'시작')}>
+      return <div key={s.id} className={'step '+(s.status||'')} style={{top:p.y,left:p.x}} title={s.id+' ← '+(s.needs.join(', ')||'Start')}>
         <strong>{s.id}</strong><small>{s.job}{s.status?' · '+labels[s.status]:''}</small>
       </div>
     })}
@@ -97,7 +97,7 @@ export function Pipelines({labels,writable}:Props & {writable:boolean}) {
     try{
       if(validate)setPreview((await api<{steps:Step[]}>('/validate',source)).steps)
       else select((await api<{id:number}>('',source)).id)
-    }catch(e){setError(e instanceof Error?e.message:'등록 실패')}
+    }catch(e){setError(e instanceof Error?e.message:'Could not submit')}
     finally{setBusy(false)}
   }
   const attempts=result?.steps??[]
@@ -107,44 +107,44 @@ export function Pipelines({labels,writable}:Props & {writable:boolean}) {
   })):preview
   return <div className="pipeline">
     <div className="line pipelineNav">
-      <h2><Split size={18}/> 파이프라인</h2>
-      <select aria-label="파이프라인 실행 선택" value={selected??''} disabled={busy} onChange={e=>{
+      <h2><Split size={18}/> Pipelines</h2>
+      <select aria-label="Select pipeline run" value={selected??''} disabled={busy} onChange={e=>{
         select(Number(e.target.value)||null);setResult(null);setError('')
       }}>
-        <option value="">새 YAML 작성</option>
+        <option value="">New YAML</option>
         {selected&&!history.some(r=>r.id===selected)&&<option value={selected}>#{selected}</option>}
         {history.map(r=><option value={r.id} key={r.id}>#{r.id} · {r.name} · {labels[r.status]}</option>)}
       </select>
     </div>
-    {offline&&<p role="alert">실행 목록을 갱신할 수 없습니다.</p>}
+    {offline&&<p role="alert">Could not refresh runs.</p>}
     {!selected?<div className="editor">
       <div>
-        <textarea aria-label="파이프라인 YAML" spellCheck={false} disabled={busy} maxLength={16384}
+        <textarea aria-label="Pipeline YAML" spellCheck={false} disabled={busy} maxLength={16384}
           value={source} onChange={e=>edit(e.target.value)}/>
         <div className="line">
-          <button disabled={busy} onClick={()=>edit(sample)}><RotateCcw/>예제</button>
-          <button disabled={busy||!source.trim()} onClick={()=>submit(true)}><CheckCheck/>검증</button>
-          <button className="primary" disabled={!writable||busy||!source.trim()} onClick={()=>submit(false)}><Play/>실행</button>
+          <button disabled={busy} onClick={()=>edit(sample)}><RotateCcw/>Example</button>
+          <button disabled={busy||!source.trim()} onClick={()=>submit(true)}><CheckCheck/>Validate</button>
+          <button className="primary" disabled={!writable||busy||!source.trim()} onClick={()=>submit(false)}><Play/>Run</button>
         </div>
       </div>
       <div className="guide">
-        <h3>실행 순서 미리보기</h3>
+        <h3>Execution preview</h3>
         {error?<p role="alert">{error}</p>:steps.length?<Graph steps={steps} labels={labels}/>:<>
-          <p>YAML을 검증하면 각 단계의 의존 관계를 확인할 수 있습니다.</p>
+          <p>Validate the YAML to see step dependencies.</p>
           <p><code>job</code> inventory · success · failure · slow</p>
-          <p><code>needs</code> 먼저 성공해야 하는 단계 ID 목록</p>
-          <p><code>priority</code> 0~2 · 기본 1</p>
-          <p><code>retries</code> 0~3 · 기본 0</p>
+          <p><code>needs</code> IDs of steps that must succeed first</p>
+          <p><code>priority</code> 0–2 · Default 1</p>
+          <p><code>retries</code> 0–3 · Default 0</p>
         </>}
       </div>
     </div>:result?<>
       <div className="line pipelineNav"><strong>#{result.id} · {result.name} <span className={'badge '+result.status}>{labels[result.status]}</span></strong>
-      <button onClick={()=>edit(result.definition)}><FileCode2/>복사해 편집</button></div>
+      <button onClick={()=>edit(result.definition)}><FileCode2/>Copy and edit</button></div>
       <Graph steps={steps} labels={labels}/>
-      <div className="scroll"><table><thead><tr>{['단계','선행 단계','실행','시도','담당 워커','상태','소요 시간','출력'].map(h=><th key={h}>{h}</th>)}</tr></thead>
+      <div className="scroll"><table><thead><tr>{['Step','Dependencies','Run','Attempt','Worker','Status','Duration','Output'].map(h=><th key={h}>{h}</th>)}</tr></thead>
       <tbody>{attempts.map(a=><tr key={a.id}><td>{a.step_name}</td><td>{a.dependencies||'—'}</td><td>#{a.id}</td><td>{a.attempt}</td><td>{a.worker_name||'—'}</td>
       <td><span className={'badge '+a.status}>{labels[a.status]}</span></td><td>{a.elapsed_ms==null?'—':a.elapsed_ms+' ms'}</td>
       <td className="output">{a.output||'—'}</td></tr>)}</tbody></table></div>
-    </>:<p>실행 정보를 불러오는 중…</p>}
+    </>:<p>Loading run details…</p>}
   </div>
 }

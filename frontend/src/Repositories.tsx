@@ -9,8 +9,8 @@ const base='/api/admin/sources'
 
 function Credentials(){
  return <>
-  <label>Git 사용자 이름<input name="gitUser" required autoComplete="off" maxLength={128} placeholder="읽기 전용 계정"/></label>
-  <label>읽기 토큰<input name="gitToken" type="password" required minLength={8} maxLength={4096} autoComplete="new-password"/></label>
+  <label>Git username<input name="gitUser" required autoComplete="off" maxLength={128} placeholder="Read-only account"/></label>
+  <label>Read token<input name="gitToken" type="password" required minLength={8} maxLength={4096} autoComplete="new-password"/></label>
  </>
 }
 
@@ -26,7 +26,7 @@ export function Repositories({changed}:{changed:(id:string)=>Promise<void>}){
    const res=await apiFetch(base,{cache:'no-store'})
    if(!res.ok)throw Error()
    setCatalog(await res.json())
-  }catch{fail('저장소 목록을 불러올 수 없습니다.')}
+  }catch{fail('Could not load repositories.')}
  }
  useEffect(()=>{load()},[])
  function toggle(id:string){edit(id===editing?'':id);useToken(false);fail('');show('')}
@@ -37,20 +37,20 @@ export function Repositories({changed}:{changed:(id:string)=>Promise<void>}){
    const res=await apiFetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
    if(!res.ok){
     const messages:Record<number,string>={
-     400:'저장소 주소, 브랜치, 경로, 이미지와 인증 정보 형식을 확인하세요.',
-     403:'서버에서 허용한 HTTPS 호스트만 사용할 수 있습니다.',
-     409:'이미 사용된 ID이거나 설정이 변경됐습니다. 목록을 확인하세요.',
-     429:'저장소를 동기화하고 있습니다. 잠시 후 다시 시도하세요.',
-     503:'연결에 실패했습니다. 브랜치, 읽기 권한, 인증서와 서버 암호화 키를 확인하세요.'
+     400:'Check the URL, branch, directory, image and credentials.',
+     403:'Use an HTTPS host allowed by the server.',
+     409:'ID in use or settings changed. Refresh the list.',
+     429:'Repository sync in progress. Try again shortly.',
+     503:'Connection failed. Check the branch, read access, certificate and master key.'
     }
     if(res.status===409)await load()
-    throw Error(messages[res.status]??'저장소 요청에 실패했습니다.')
+    throw Error(messages[res.status]??'Repository request failed.')
    }
    const result=await res.json()
    edit('');useToken(false)
    await Promise.all([load(),changed(id)])
-   show(id+' · '+(result.revision?'연결 확인 완료 · '+result.revision.slice(0,12):'설정을 변경했습니다.'))
-  }catch(e){fail(e instanceof Error?e.message:'연결에 실패했습니다.')}
+   show(id+' · '+(result.revision?'Connected · '+result.revision.slice(0,12):'Settings updated.'))
+  }catch(e){fail(e instanceof Error?e.message:'Connection failed.')}
   finally{setBusy(false)}
  }
  function save(e:FormEvent<HTMLFormElement>,repo?:Repo){
@@ -67,48 +67,48 @@ export function Repositories({changed}:{changed:(id:string)=>Promise<void>}){
  }
  return <section className="repoAdmin">
   <div className="line">
-   <h2>저장소 관리</h2>
-   <button disabled={busy} aria-label="저장소 목록 새로고침" onClick={()=>{fail('');load()}}><RefreshCw/></button>
-   <button disabled={busy||!catalog?.hosts.length} className="primary" onClick={()=>toggle('+')}><Plus/>{editing==='+'?'닫기':'저장소 추가'}</button>
+   <h2>Repository management</h2>
+   <button disabled={busy} aria-label="Refresh repositories" onClick={()=>{fail('');load()}}><RefreshCw/></button>
+   <button disabled={busy||!catalog?.hosts.length} className="primary" onClick={()=>toggle('+')}><Plus/>{editing==='+'?'Close':'Add repository'}</button>
   </div>
-  <small>허용 호스트 · {catalog?.hosts.join(', ')||'없음'} · 서버 설정 파일에 등록한 저장소는 해당 파일에서 관리합니다.</small>
+  <small>Allowed hosts · {catalog?.hosts.join(', ')||'None'} · Manage file-based repositories in the server configuration.</small>
   {editing==='+'&&<form autoComplete="off" onSubmit={e=>save(e)}>
-   <label>프로젝트 ID<input name="id" pattern="[a-z][a-z0-9_\-]{0,39}" placeholder="ledger" required/></label>
-   <label className="wide">HTTPS 저장소 주소<input type="url" name="origin" placeholder="https://github.com/team/ledger.git" required maxLength={512}/></label>
-   <label>브랜치<input name="branch" defaultValue="main" required/></label>
-   <label>빌드 경로<input name="module" defaultValue="." required/></label>
-   <label>Docker 이미지<input name="image" required placeholder="python:3.13-slim"/></label>
-   <label>Git 인증<select value={authenticated?'token':'public'} onChange={e=>useToken(e.target.value==='token')}>
-    <option value="public">공개 저장소</option>
-    <option value="token" disabled={!catalog?.canEncrypt}>읽기 토큰{catalog?.canEncrypt?'':' · 키 설정 필요'}</option>
+   <label>Project ID<input name="id" pattern="[a-z][a-z0-9_\-]{0,39}" placeholder="ledger" required/></label>
+   <label className="wide">HTTPS clone URL<input type="url" name="origin" placeholder="https://github.com/team/ledger.git" required maxLength={512}/></label>
+   <label>Branch<input name="branch" defaultValue="main" required/></label>
+   <label>Build directory<input name="module" defaultValue="." required/></label>
+   <label>Docker image<input name="image" required placeholder="python:3.13-slim"/></label>
+   <label>Git authentication<select value={authenticated?'token':'public'} onChange={e=>useToken(e.target.value==='token')}>
+    <option value="public">Public repository</option>
+    <option value="token" disabled={!catalog?.canEncrypt}>Read token{catalog?.canEncrypt?'':' · Key required'}</option>
    </select></label>
    {authenticated&&<Credentials/>}
-   <small className="wide">등록 후 ID와 주소는 고정됩니다. 신뢰하는 브랜치와 미리 준비한 이미지를 사용하세요.</small>
-   <button disabled={busy} className="primary">연결 확인 후 등록</button>
+   <small className="wide">The ID and URL are permanent. Use a trusted branch and a preloaded image.</small>
+   <button disabled={busy} className="primary">Verify and register</button>
   </form>}
   {catalog?.items.map(repo=>{
    const {source:s,enabled,authenticated,allowed,generation}=repo
    const action=(op:string)=>submit(s.id,op,{generation})
    return <div className="repoRow" key={s.id}>
     <div className="line"><GitBranch size={16}/><strong>{s.id}</strong>
-     <span className={'badge '+(allowed&&enabled?'SUCCEEDED':'WAITING')}>{!allowed?'호스트 차단':enabled?'활성':'일시중지'}</span>
-     <span>{authenticated?'토큰 인증':'인증 없음'}</span>
+     <span className={'badge '+(allowed&&enabled?'SUCCEEDED':'WAITING')}>{!allowed?'Host blocked':enabled?'Active':'Paused'}</span>
+     <span>{authenticated?'Token':'Anonymous'}</span>
     </div>
     <code>{s.origin}</code>
-    <small>{s.branch} · {s.module==='.'?'루트':s.module} · {s.image}</small>
+    <small>{s.branch} · {s.module==='.'?'Root':s.module} · {s.image}</small>
     <div className="line">
-     <button disabled={busy||!allowed} onClick={()=>action('check')}>연결 확인</button>
-     <button disabled={busy||!allowed&&!enabled} onClick={()=>action(enabled?'pause':'resume')}>{enabled?'일시중지':'재개'}</button>
-     <button disabled={busy||!allowed||!catalog.canEncrypt} onClick={()=>toggle(s.id)}><KeyRound/>{editing===s.id?'닫기':authenticated?'토큰 교체':'토큰 등록'}</button>
-     {authenticated&&<button disabled={busy} onClick={()=>{if(confirm(s.id+'의 저장된 인증 정보를 삭제하고 새 빌드를 중지할까요?'))action('forget')}}>인증 삭제</button>}
+     <button disabled={busy||!allowed} onClick={()=>action('check')}>Check connection</button>
+     <button disabled={busy||!allowed&&!enabled} onClick={()=>action(enabled?'pause':'resume')}>{enabled?'Pause':'Resume'}</button>
+     <button disabled={busy||!allowed||!catalog.canEncrypt} onClick={()=>toggle(s.id)}><KeyRound/>{editing===s.id?'Close':authenticated?'Rotate token':'Add token'}</button>
+     {authenticated&&<button disabled={busy} onClick={()=>{if(confirm(s.id+' · Remove stored credentials and pause new builds?'))action('forget')}}>Forget credentials</button>}
     </div>
     {editing===s.id&&<form autoComplete="off" onSubmit={e=>save(e,repo)}>
      <Credentials/>
-     <button disabled={busy}>확인 후 저장</button>
+     <button disabled={busy}>Verify and save</button>
     </form>}
    </div>
   })}
-  {busy&&<p role="status">처리 중…</p>}
+  {busy&&<p role="status">Working…</p>}
   {message&&<p role="status">{message}</p>}
   {error&&<p role="alert">{error}</p>}
  </section>

@@ -1,11 +1,11 @@
 {
-  "title": "FlowKernel · 운영 현황",
+  "title": "FlowKernel · Operations",
   "uid": "flowkernel-ops",
   "tags": [
     "flowkernel"
   ],
   "schemaVersion": 40,
-  "version": 1,
+  "version": 2,
   "timezone": "Asia/Seoul",
   "refresh": "10s",
   "time": {
@@ -15,7 +15,7 @@
   "panels": [
     {
       "id": 1,
-      "title": "연결된 워커",
+      "title": "Online workers",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -57,7 +57,7 @@
             "uid": "flowkernel-prom"
           },
           "expr": "flowkernel_workers{state=\"online\"}",
-          "legendFormat": "온라인",
+          "legendFormat": "Online",
           "refId": "A",
           "range": true
         },
@@ -67,7 +67,7 @@
             "uid": "flowkernel-prom"
           },
           "expr": "flowkernel_workers{state=\"registered\"}",
-          "legendFormat": "등록됨",
+          "legendFormat": "Registered",
           "refId": "B",
           "range": true
         }
@@ -75,7 +75,7 @@
     },
     {
       "id": 2,
-      "title": "전체 대기열",
+      "title": "Queue overview",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -117,7 +117,7 @@
             "uid": "flowkernel-prom"
           },
           "expr": "flowkernel_queue_jobs{state=\"ready\"}",
-          "legendFormat": "실행 가능",
+          "legendFormat": "Ready",
           "refId": "A",
           "range": true
         },
@@ -127,7 +127,7 @@
             "uid": "flowkernel-prom"
           },
           "expr": "flowkernel_queue_jobs{state=\"running\"}",
-          "legendFormat": "실행 중",
+          "legendFormat": "Running",
           "refId": "B",
           "range": true
         },
@@ -137,7 +137,7 @@
             "uid": "flowkernel-prom"
           },
           "expr": "flowkernel_queue_jobs{state=\"blocked\"}",
-          "legendFormat": "선행 대기",
+          "legendFormat": "Blocked",
           "refId": "C",
           "range": true
         },
@@ -147,7 +147,7 @@
             "uid": "flowkernel-prom"
           },
           "expr": "flowkernel_queue_jobs{state=\"delayed\"}",
-          "legendFormat": "재시도 대기",
+          "legendFormat": "Retry delay",
           "refId": "D",
           "range": true
         }
@@ -155,7 +155,7 @@
     },
     {
       "id": 3,
-      "title": "최근 60분 시도",
+      "title": "Attempts · Last hour",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -197,7 +197,7 @@
             "uid": "flowkernel-prom"
           },
           "expr": "flowkernel_attempts_hour{outcome=\"succeeded\"}",
-          "legendFormat": "성공",
+          "legendFormat": "Succeeded",
           "refId": "A",
           "range": true
         },
@@ -207,7 +207,7 @@
             "uid": "flowkernel-prom"
           },
           "expr": "flowkernel_attempts_hour{outcome=\"failed\"}",
-          "legendFormat": "실패·초과·중단",
+          "legendFormat": "Unsuccessful",
           "refId": "B",
           "range": true
         }
@@ -215,7 +215,7 @@
     },
     {
       "id": 4,
-      "title": "최근 60분 P95",
+      "title": "P95 · Last hour",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -257,7 +257,7 @@
             "uid": "flowkernel-prom"
           },
           "expr": "flowkernel_wait_p95_seconds",
-          "legendFormat": "대기 시간",
+          "legendFormat": "Queue time",
           "refId": "A",
           "range": true
         },
@@ -267,7 +267,7 @@
             "uid": "flowkernel-prom"
           },
           "expr": "flowkernel_run_p95_seconds",
-          "legendFormat": "실행 시간",
+          "legendFormat": "Runtime",
           "refId": "B",
           "range": true
         }
@@ -275,7 +275,7 @@
     },
     {
       "id": 5,
-      "title": "최장 대기와 통계 갱신 지연",
+      "title": "Longest wait and sample age",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -317,7 +317,7 @@
             "uid": "flowkernel-prom"
           },
           "expr": "flowkernel_queue_oldest_seconds",
-          "legendFormat": "최장 대기",
+          "legendFormat": "Longest wait",
           "refId": "A",
           "range": true
         },
@@ -327,7 +327,7 @@
             "uid": "flowkernel-prom"
           },
           "expr": "time() - flowkernel_snapshot_timestamp_seconds",
-          "legendFormat": "갱신 지연",
+          "legendFormat": "Sample age",
           "refId": "B",
           "range": true
         }
@@ -335,7 +335,7 @@
     },
     {
       "id": 6,
-      "title": "JVM 힙 메모리",
+      "title": "JVM heap",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -377,7 +377,7 @@
             "uid": "flowkernel-prom"
           },
           "expr": "sum(jvm_memory_used_bytes{area=\"heap\",job=\"flowkernel\"})",
-          "legendFormat": "사용량",
+          "legendFormat": "Used",
           "refId": "A",
           "range": true
         },
@@ -387,7 +387,7 @@
             "uid": "flowkernel-prom"
           },
           "expr": "sum(jvm_memory_committed_bytes{area=\"heap\",job=\"flowkernel\"})",
-          "legendFormat": "확보량",
+          "legendFormat": "Committed",
           "refId": "B",
           "range": true
         }

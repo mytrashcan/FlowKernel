@@ -1,4 +1,4 @@
-name: 실패 격리 및 재시도
+name: Failure isolation and retries
 steps:
   timeoutA:
     job: slow

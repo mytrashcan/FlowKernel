@@ -5,19 +5,19 @@ groups:
         expr: up{job="flowkernel"} == 0
         for: 1m
         labels: {severity: critical}
-        annotations: {summary: "FlowKernel 메트릭 수집 실패"}
+        annotations: {summary: "FlowKernel metrics scrape failed"}
       - alert: FlowKernelStaleSnapshot
         expr: time() - flowkernel_snapshot_timestamp_seconds > 30
         for: 30s
         labels: {severity: warning}
-        annotations: {summary: "작업 통계 갱신 지연"}
+        annotations: {summary: "Job metrics are stale"}
       - alert: FlowKernelNoWorkers
         expr: flowkernel_workers{state="online"} == 0
         for: 30s
         labels: {severity: critical}
-        annotations: {summary: "연결된 워커 없음"}
+        annotations: {summary: "No workers online"}
       - alert: FlowKernelQueueDelay
         expr: flowkernel_queue_oldest_seconds > 60
         for: 1m
         labels: {severity: warning}
-        annotations: {summary: "실행 가능한 작업의 대기 시간 초과"}
+        annotations: {summary: "Ready job wait exceeded threshold"}

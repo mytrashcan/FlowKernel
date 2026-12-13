@@ -8,7 +8,7 @@ nav .identity{font-size:13px;font-weight:400;letter-spacing:0;color:#d0def3;over
 .admin .line{margin-top:35px;flex-wrap:wrap}.admin .line select{margin-left:auto}.admin table{margin-top:20px}
 .admin td{padding:10px 14px}.admin td select{padding:6px}
 @media(max-width:850px){.admin form{grid-template-columns:1fr 1fr}.admin{padding:12px}nav .env{display:none}nav{gap:7px}nav .identity{max-width:115px}nav small{font-size:0}nav small:before{content:'●';font-size:12px}.tabs{flex-wrap:wrap}}
-@media(max-width:450px){.admin form{grid-template-columns:1fr}nav .identity{max-width:70px}nav{font-size:18px}}
+@media(max-width:450px){.admin form{grid-template-columns:1fr}nav .identity{max-width:94px}nav{font-size:18px}}
 
 @media(min-width:851px){.admin form.secretForm{grid-template-columns:1fr 1fr auto}}
 .admin .line select{max-width:100%}
