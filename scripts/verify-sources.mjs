@@ -153,7 +153,7 @@ async function start(env){
  await new Promise(resolve=>portProbe.listen(0,'127.0.0.1',resolve))
  grpcPort=portProbe.address().port
  await new Promise(resolve=>portProbe.close(resolve))
- child=spawn(windows?join(tools,'jdk/bin/java.exe'):'java',['-jar',join(root,'server/target/server-0.20.0.jar'),
+ child=spawn(windows?join(tools,'jdk/bin/java.exe'):'java',['-jar',join(root,'server/target/server-0.20.1.jar'),
   '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/'+db,'--server.address=127.0.0.1','--server.port=0',
   '--flowkernel.grpc-port='+grpcPort,'--flowkernel.local-workers=true'],{cwd:root,env,windowsHide:true,stdio:['ignore','pipe','pipe']})
  exited=new Promise(resolve=>child.once('exit',resolve))

@@ -31,10 +31,8 @@ def main():
     args = parser.parse_args()
     flags = ["--replace"] if args.write else ["--dry-run", "--set-exit-if-changed"]
     paths = sorted((ROOT / "server/src").rglob("*.java"))
-    subprocess.run(
-        ["java", "-jar", formatter(), "--aosp", *flags, *paths],
-        check=True,
-    )
+    result = subprocess.run(["java", "-jar", formatter(), "--aosp", *flags, *paths])
+    raise SystemExit(result.returncode)
 
 
 if __name__ == "__main__":

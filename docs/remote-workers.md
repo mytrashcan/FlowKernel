@@ -18,7 +18,7 @@ sequenceDiagram
 
 ## 1. Prepare a worker
 
-Use matching v0.20.0 controller and worker binaries. Run the worker under a dedicated OS account. On a Linux worker with Go installed, build from the repository root.
+Use matching v0.20.1 controller and worker binaries. Run the worker under a dedicated OS account. On a Linux worker with Go installed, build from the repository root.
 
 ```sh
 (cd worker && go build -o ../flowkernel-worker .)

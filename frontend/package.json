@@ -1,11 +1,12 @@
 {
   "name": "flowkernel-dashboard",
-  "version": "0.20.0",
+  "version": "0.20.1",
   "private": true,
   "type": "module",
   "scripts": {
     "format": "prettier --write src \"*.mjs\"",
     "format:check": "prettier --check src \"*.mjs\"",
+    "check": "npm run format:check && npm run lint && tsc --noEmit",
     "lint": "eslint src --max-warnings 0",
     "build": "tsc --noEmit && vite build"
   },

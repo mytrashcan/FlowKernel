@@ -1,0 +1,40 @@
+name: Code quality
+on:
+  push:
+    branches: [main, 'feature/**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: worker/go.sum
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Check web formatting, hooks and types
+        working-directory: frontend
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check
+      - name: Check Go formatting and static analysis
+        working-directory: worker
+        run: |
+          files=$(gofmt -l *.go)
+          if [ -n "$files" ]; then
+            printf 'Run gofmt on these files\n%s\n' "$files"
+            exit 1
+          fi
+          go vet ./...
+      - name: Check Java formatting
+        run: python3 scripts/format-java.py
