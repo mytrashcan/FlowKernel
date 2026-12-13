@@ -12,8 +12,15 @@ class WorkerPool {
     private final JdbcTemplate db;
     private final RunQueue queue;
     private final long timeout;
+    private final RemoteWorkers remotes;
+    private final WorkerFiles files;
 
-    WorkerPool(JdbcTemplate db, RunQueue queue, @Value("${flowkernel.timeout-ms}") long timeout) {
+    RemoteWorkers remotes() { return remotes; }
+    WorkerFiles files() { return files; }
+
+    WorkerPool(JdbcTemplate db, RunQueue queue, @Value("${flowkernel.timeout-ms}") long timeout,RemoteWorkers remotes,WorkerFiles files) {
+        this.remotes=remotes;
+        this.files=files;
         this.db = db;
         this.queue = queue;
         this.timeout = timeout;
@@ -35,7 +42,13 @@ class WorkerPool {
     }
 
     @Transactional
-    public Assignment poll(Node node) {
+    public Assignment poll(Node node) { return poll(node,null); }
+
+    @Transactional
+    public Assignment poll(Node node, RemoteWorkers.Entry remote) {
+        if (remote==null ? remotes.configured(node.getName()) :
+            !remote.name().equals(node.getName()) || !remote.platform().equals(node.getPlatform()))
+            throw new IllegalArgumentException();
         String name = node.getName();
         if (!name.matches("[a-zA-Z0-9_-]{1,48}") || node.getPlatform().length()>80)
             throw new IllegalArgumentException();
@@ -47,11 +60,12 @@ class WorkerPool {
             SELECT EXISTS(SELECT 1 FROM job_run WHERE status='RUNNING' AND worker_name=?)
             """, Boolean.class, name))) return Assignment.getDefaultInstance();
         UUID token = UUID.randomUUID();
-        return queue.claimFor(name,token).map(run -> {
+        return queue.claimFor(name,token,remote==null?null:remote.platform(),
+            remote==null?null:remote.sources().toArray(String[]::new)).map(run -> {
             boolean build = run.job().equals("worker-ci");
             var assignment = Assignment.newBuilder()
                 .setLease(Lease.newBuilder().setWorker(name).setId(run.id()).setToken(token.toString()))
-                .setJob(run.job()).setTimeoutMs(build ? 180000 : timeout);
+                .setRemote(remote!=null).setJob(run.job()).setTimeoutMs(build ? 180000 : timeout);
             if (build) {
                 db.queryForObject("SELECT revision,source_id,branch,module_dir,image FROM ci_build WHERE run_id=?",
                     (rs,i) -> assignment.setRevision(rs.getString(1)).setSource(rs.getString(2))
@@ -87,6 +101,7 @@ class WorkerPool {
                     if (docker != !file.isEmpty() || (docker && !file.matches("[A-Za-z0-9_][A-Za-z0-9._-]{0,119}"))
                             || !report.getSha256().matches("[a-f0-9]{64}") || report.getArtifactSize()<=0
                             || report.getArtifactSize()>64L*1024*1024) throw new IllegalArgumentException();
+                    if (remotes.configured(lease.getWorker())) files.verify(report,docker);
                     db.update("UPDATE ci_build SET sha256=?,artifact_size=?,artifact_name=? WHERE run_id=?",
                         report.getSha256(),report.getArtifactSize(),docker ? file : null,lease.getId());
                 }

@@ -21,6 +21,167 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type UploadChunk_Kind int32
+
+const (
+	UploadChunk_LOG      UploadChunk_Kind = 0
+	UploadChunk_STEPS    UploadChunk_Kind = 1
+	UploadChunk_ARTIFACT UploadChunk_Kind = 2
+)
+
+// Enum value maps for UploadChunk_Kind.
+var (
+	UploadChunk_Kind_name = map[int32]string{
+		0: "LOG",
+		1: "STEPS",
+		2: "ARTIFACT",
+	}
+	UploadChunk_Kind_value = map[string]int32{
+		"LOG":      0,
+		"STEPS":    1,
+		"ARTIFACT": 2,
+	}
+)
+
+func (x UploadChunk_Kind) Enum() *UploadChunk_Kind {
+	p := new(UploadChunk_Kind)
+	*p = x
+	return p
+}
+
+func (x UploadChunk_Kind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (UploadChunk_Kind) Descriptor() protoreflect.EnumDescriptor {
+	return file_worker_proto_enumTypes[0].Descriptor()
+}
+
+func (UploadChunk_Kind) Type() protoreflect.EnumType {
+	return &file_worker_proto_enumTypes[0]
+}
+
+func (x UploadChunk_Kind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use UploadChunk_Kind.Descriptor instead.
+func (UploadChunk_Kind) EnumDescriptor() ([]byte, []int) {
+	return file_worker_proto_rawDescGZIP(), []int{1, 0}
+}
+
+type Block struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Data          []byte                 `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Block) Reset() {
+	*x = Block{}
+	mi := &file_worker_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Block) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Block) ProtoMessage() {}
+
+func (x *Block) ProtoReflect() protoreflect.Message {
+	mi := &file_worker_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Block.ProtoReflect.Descriptor instead.
+func (*Block) Descriptor() ([]byte, []int) {
+	return file_worker_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *Block) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+type UploadChunk struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Lease         *Lease                 `protobuf:"bytes,1,opt,name=lease,proto3" json:"lease,omitempty"`
+	Kind          UploadChunk_Kind       `protobuf:"varint,2,opt,name=kind,proto3,enum=flowkernel.v1.UploadChunk_Kind" json:"kind,omitempty"`
+	Offset        int64                  `protobuf:"varint,3,opt,name=offset,proto3" json:"offset,omitempty"`
+	Data          []byte                 `protobuf:"bytes,4,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UploadChunk) Reset() {
+	*x = UploadChunk{}
+	mi := &file_worker_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UploadChunk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UploadChunk) ProtoMessage() {}
+
+func (x *UploadChunk) ProtoReflect() protoreflect.Message {
+	mi := &file_worker_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UploadChunk.ProtoReflect.Descriptor instead.
+func (*UploadChunk) Descriptor() ([]byte, []int) {
+	return file_worker_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *UploadChunk) GetLease() *Lease {
+	if x != nil {
+		return x.Lease
+	}
+	return nil
+}
+
+func (x *UploadChunk) GetKind() UploadChunk_Kind {
+	if x != nil {
+		return x.Kind
+	}
+	return UploadChunk_LOG
+}
+
+func (x *UploadChunk) GetOffset() int64 {
+	if x != nil {
+		return x.Offset
+	}
+	return 0
+}
+
+func (x *UploadChunk) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
 type Node struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -31,7 +192,7 @@ type Node struct {
 
 func (x *Node) Reset() {
 	*x = Node{}
-	mi := &file_worker_proto_msgTypes[0]
+	mi := &file_worker_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -43,7 +204,7 @@ func (x *Node) String() string {
 func (*Node) ProtoMessage() {}
 
 func (x *Node) ProtoReflect() protoreflect.Message {
-	mi := &file_worker_proto_msgTypes[0]
+	mi := &file_worker_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -56,7 +217,7 @@ func (x *Node) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Node.ProtoReflect.Descriptor instead.
 func (*Node) Descriptor() ([]byte, []int) {
-	return file_worker_proto_rawDescGZIP(), []int{0}
+	return file_worker_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *Node) GetName() string {
@@ -84,7 +245,7 @@ type Lease struct {
 
 func (x *Lease) Reset() {
 	*x = Lease{}
-	mi := &file_worker_proto_msgTypes[1]
+	mi := &file_worker_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -96,7 +257,7 @@ func (x *Lease) String() string {
 func (*Lease) ProtoMessage() {}
 
 func (x *Lease) ProtoReflect() protoreflect.Message {
-	mi := &file_worker_proto_msgTypes[1]
+	mi := &file_worker_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -109,7 +270,7 @@ func (x *Lease) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Lease.ProtoReflect.Descriptor instead.
 func (*Lease) Descriptor() ([]byte, []int) {
-	return file_worker_proto_rawDescGZIP(), []int{1}
+	return file_worker_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Lease) GetWorker() string {
@@ -143,13 +304,14 @@ type Assignment struct {
 	Branch        string                 `protobuf:"bytes,6,opt,name=branch,proto3" json:"branch,omitempty"`
 	ModuleDir     string                 `protobuf:"bytes,7,opt,name=module_dir,json=moduleDir,proto3" json:"module_dir,omitempty"`
 	Image         string                 `protobuf:"bytes,8,opt,name=image,proto3" json:"image,omitempty"`
+	Remote        bool                   `protobuf:"varint,9,opt,name=remote,proto3" json:"remote,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Assignment) Reset() {
 	*x = Assignment{}
-	mi := &file_worker_proto_msgTypes[2]
+	mi := &file_worker_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -161,7 +323,7 @@ func (x *Assignment) String() string {
 func (*Assignment) ProtoMessage() {}
 
 func (x *Assignment) ProtoReflect() protoreflect.Message {
-	mi := &file_worker_proto_msgTypes[2]
+	mi := &file_worker_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -174,7 +336,7 @@ func (x *Assignment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Assignment.ProtoReflect.Descriptor instead.
 func (*Assignment) Descriptor() ([]byte, []int) {
-	return file_worker_proto_rawDescGZIP(), []int{2}
+	return file_worker_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *Assignment) GetLease() *Lease {
@@ -233,6 +395,13 @@ func (x *Assignment) GetImage() string {
 	return ""
 }
 
+func (x *Assignment) GetRemote() bool {
+	if x != nil {
+		return x.Remote
+	}
+	return false
+}
+
 type Report struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Lease         *Lease                 `protobuf:"bytes,1,opt,name=lease,proto3" json:"lease,omitempty"`
@@ -249,7 +418,7 @@ type Report struct {
 
 func (x *Report) Reset() {
 	*x = Report{}
-	mi := &file_worker_proto_msgTypes[3]
+	mi := &file_worker_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -261,7 +430,7 @@ func (x *Report) String() string {
 func (*Report) ProtoMessage() {}
 
 func (x *Report) ProtoReflect() protoreflect.Message {
-	mi := &file_worker_proto_msgTypes[3]
+	mi := &file_worker_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -274,7 +443,7 @@ func (x *Report) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Report.ProtoReflect.Descriptor instead.
 func (*Report) Descriptor() ([]byte, []int) {
-	return file_worker_proto_rawDescGZIP(), []int{3}
+	return file_worker_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *Report) GetLease() *Lease {
@@ -342,7 +511,7 @@ type Ack struct {
 
 func (x *Ack) Reset() {
 	*x = Ack{}
-	mi := &file_worker_proto_msgTypes[4]
+	mi := &file_worker_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -354,7 +523,7 @@ func (x *Ack) String() string {
 func (*Ack) ProtoMessage() {}
 
 func (x *Ack) ProtoReflect() protoreflect.Message {
-	mi := &file_worker_proto_msgTypes[4]
+	mi := &file_worker_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -367,7 +536,7 @@ func (x *Ack) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Ack.ProtoReflect.Descriptor instead.
 func (*Ack) Descriptor() ([]byte, []int) {
-	return file_worker_proto_rawDescGZIP(), []int{4}
+	return file_worker_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *Ack) GetAccepted() bool {
@@ -387,7 +556,7 @@ type SecretRequest struct {
 
 func (x *SecretRequest) Reset() {
 	*x = SecretRequest{}
-	mi := &file_worker_proto_msgTypes[5]
+	mi := &file_worker_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -399,7 +568,7 @@ func (x *SecretRequest) String() string {
 func (*SecretRequest) ProtoMessage() {}
 
 func (x *SecretRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_worker_proto_msgTypes[5]
+	mi := &file_worker_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -412,7 +581,7 @@ func (x *SecretRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecretRequest.ProtoReflect.Descriptor instead.
 func (*SecretRequest) Descriptor() ([]byte, []int) {
-	return file_worker_proto_rawDescGZIP(), []int{5}
+	return file_worker_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *SecretRequest) GetLease() *Lease {
@@ -438,7 +607,7 @@ type SecretValues struct {
 
 func (x *SecretValues) Reset() {
 	*x = SecretValues{}
-	mi := &file_worker_proto_msgTypes[6]
+	mi := &file_worker_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -450,7 +619,7 @@ func (x *SecretValues) String() string {
 func (*SecretValues) ProtoMessage() {}
 
 func (x *SecretValues) ProtoReflect() protoreflect.Message {
-	mi := &file_worker_proto_msgTypes[6]
+	mi := &file_worker_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -463,7 +632,7 @@ func (x *SecretValues) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SecretValues.ProtoReflect.Descriptor instead.
 func (*SecretValues) Descriptor() ([]byte, []int) {
-	return file_worker_proto_rawDescGZIP(), []int{6}
+	return file_worker_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *SecretValues) GetValues() map[string]string {
@@ -477,14 +646,25 @@ var File_worker_proto protoreflect.FileDescriptor
 
 const file_worker_proto_rawDesc = "" +
 	"\n" +
-	"\fworker.proto\x12\rflowkernel.v1\"6\n" +
+	"\fworker.proto\x12\rflowkernel.v1\"\x1b\n" +
+	"\x05Block\x12\x12\n" +
+	"\x04data\x18\x01 \x01(\fR\x04data\"\xc4\x01\n" +
+	"\vUploadChunk\x12*\n" +
+	"\x05lease\x18\x01 \x01(\v2\x14.flowkernel.v1.LeaseR\x05lease\x123\n" +
+	"\x04kind\x18\x02 \x01(\x0e2\x1f.flowkernel.v1.UploadChunk.KindR\x04kind\x12\x16\n" +
+	"\x06offset\x18\x03 \x01(\x03R\x06offset\x12\x12\n" +
+	"\x04data\x18\x04 \x01(\fR\x04data\"(\n" +
+	"\x04Kind\x12\a\n" +
+	"\x03LOG\x10\x00\x12\t\n" +
+	"\x05STEPS\x10\x01\x12\f\n" +
+	"\bARTIFACT\x10\x02\"6\n" +
 	"\x04Node\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x1a\n" +
 	"\bplatform\x18\x02 \x01(\tR\bplatform\"E\n" +
 	"\x05Lease\x12\x16\n" +
 	"\x06worker\x18\x01 \x01(\tR\x06worker\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\x03R\x02id\x12\x14\n" +
-	"\x05token\x18\x03 \x01(\tR\x05token\"\xea\x01\n" +
+	"\x05token\x18\x03 \x01(\tR\x05token\"\x82\x02\n" +
 	"\n" +
 	"Assignment\x12*\n" +
 	"\x05lease\x18\x01 \x01(\v2\x14.flowkernel.v1.LeaseR\x05lease\x12\x10\n" +
@@ -496,7 +676,8 @@ const file_worker_proto_rawDesc = "" +
 	"\x06branch\x18\x06 \x01(\tR\x06branch\x12\x1d\n" +
 	"\n" +
 	"module_dir\x18\a \x01(\tR\tmoduleDir\x12\x14\n" +
-	"\x05image\x18\b \x01(\tR\x05image\"\x87\x02\n" +
+	"\x05image\x18\b \x01(\tR\x05image\x12\x16\n" +
+	"\x06remote\x18\t \x01(\bR\x06remote\"\x87\x02\n" +
 	"\x06Report\x12*\n" +
 	"\x05lease\x18\x01 \x01(\v2\x14.flowkernel.v1.LeaseR\x05lease\x12\x1b\n" +
 	"\texit_code\x18\x02 \x01(\x05R\bexitCode\x12\x16\n" +
@@ -516,11 +697,13 @@ const file_worker_proto_rawDesc = "" +
 	"\x06values\x18\x01 \x03(\v2'.flowkernel.v1.SecretValues.ValuesEntryR\x06values\x1a9\n" +
 	"\vValuesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x012\x81\x02\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x012\xf5\x02\n" +
 	"\fControlPlane\x126\n" +
 	"\x04Poll\x12\x13.flowkernel.v1.Node\x1a\x19.flowkernel.v1.Assignment\x125\n" +
 	"\tHeartbeat\x12\x14.flowkernel.v1.Lease\x1a\x12.flowkernel.v1.Ack\x12K\n" +
-	"\x0eResolveSecrets\x12\x1c.flowkernel.v1.SecretRequest\x1a\x1b.flowkernel.v1.SecretValues\x125\n" +
+	"\x0eResolveSecrets\x12\x1c.flowkernel.v1.SecretRequest\x1a\x1b.flowkernel.v1.SecretValues\x128\n" +
+	"\bSnapshot\x12\x14.flowkernel.v1.Lease\x1a\x14.flowkernel.v1.Block0\x01\x128\n" +
+	"\x06Upload\x12\x1a.flowkernel.v1.UploadChunk\x1a\x12.flowkernel.v1.Ack\x125\n" +
 	"\bComplete\x12\x15.flowkernel.v1.Report\x1a\x12.flowkernel.v1.AckB-\n" +
 	"\x12dev.flowkernel.rpcP\x01Z\x15flowkernel/worker/rpcb\x06proto3"
 
@@ -536,35 +719,45 @@ func file_worker_proto_rawDescGZIP() []byte {
 	return file_worker_proto_rawDescData
 }
 
-var file_worker_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_worker_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_worker_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_worker_proto_goTypes = []any{
-	(*Node)(nil),          // 0: flowkernel.v1.Node
-	(*Lease)(nil),         // 1: flowkernel.v1.Lease
-	(*Assignment)(nil),    // 2: flowkernel.v1.Assignment
-	(*Report)(nil),        // 3: flowkernel.v1.Report
-	(*Ack)(nil),           // 4: flowkernel.v1.Ack
-	(*SecretRequest)(nil), // 5: flowkernel.v1.SecretRequest
-	(*SecretValues)(nil),  // 6: flowkernel.v1.SecretValues
-	nil,                   // 7: flowkernel.v1.SecretValues.ValuesEntry
+	(UploadChunk_Kind)(0), // 0: flowkernel.v1.UploadChunk.Kind
+	(*Block)(nil),         // 1: flowkernel.v1.Block
+	(*UploadChunk)(nil),   // 2: flowkernel.v1.UploadChunk
+	(*Node)(nil),          // 3: flowkernel.v1.Node
+	(*Lease)(nil),         // 4: flowkernel.v1.Lease
+	(*Assignment)(nil),    // 5: flowkernel.v1.Assignment
+	(*Report)(nil),        // 6: flowkernel.v1.Report
+	(*Ack)(nil),           // 7: flowkernel.v1.Ack
+	(*SecretRequest)(nil), // 8: flowkernel.v1.SecretRequest
+	(*SecretValues)(nil),  // 9: flowkernel.v1.SecretValues
+	nil,                   // 10: flowkernel.v1.SecretValues.ValuesEntry
 }
 var file_worker_proto_depIdxs = []int32{
-	1, // 0: flowkernel.v1.Assignment.lease:type_name -> flowkernel.v1.Lease
-	1, // 1: flowkernel.v1.Report.lease:type_name -> flowkernel.v1.Lease
-	1, // 2: flowkernel.v1.SecretRequest.lease:type_name -> flowkernel.v1.Lease
-	7, // 3: flowkernel.v1.SecretValues.values:type_name -> flowkernel.v1.SecretValues.ValuesEntry
-	0, // 4: flowkernel.v1.ControlPlane.Poll:input_type -> flowkernel.v1.Node
-	1, // 5: flowkernel.v1.ControlPlane.Heartbeat:input_type -> flowkernel.v1.Lease
-	5, // 6: flowkernel.v1.ControlPlane.ResolveSecrets:input_type -> flowkernel.v1.SecretRequest
-	3, // 7: flowkernel.v1.ControlPlane.Complete:input_type -> flowkernel.v1.Report
-	2, // 8: flowkernel.v1.ControlPlane.Poll:output_type -> flowkernel.v1.Assignment
-	4, // 9: flowkernel.v1.ControlPlane.Heartbeat:output_type -> flowkernel.v1.Ack
-	6, // 10: flowkernel.v1.ControlPlane.ResolveSecrets:output_type -> flowkernel.v1.SecretValues
-	4, // 11: flowkernel.v1.ControlPlane.Complete:output_type -> flowkernel.v1.Ack
-	8, // [8:12] is the sub-list for method output_type
-	4, // [4:8] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	4,  // 0: flowkernel.v1.UploadChunk.lease:type_name -> flowkernel.v1.Lease
+	0,  // 1: flowkernel.v1.UploadChunk.kind:type_name -> flowkernel.v1.UploadChunk.Kind
+	4,  // 2: flowkernel.v1.Assignment.lease:type_name -> flowkernel.v1.Lease
+	4,  // 3: flowkernel.v1.Report.lease:type_name -> flowkernel.v1.Lease
+	4,  // 4: flowkernel.v1.SecretRequest.lease:type_name -> flowkernel.v1.Lease
+	10, // 5: flowkernel.v1.SecretValues.values:type_name -> flowkernel.v1.SecretValues.ValuesEntry
+	3,  // 6: flowkernel.v1.ControlPlane.Poll:input_type -> flowkernel.v1.Node
+	4,  // 7: flowkernel.v1.ControlPlane.Heartbeat:input_type -> flowkernel.v1.Lease
+	8,  // 8: flowkernel.v1.ControlPlane.ResolveSecrets:input_type -> flowkernel.v1.SecretRequest
+	4,  // 9: flowkernel.v1.ControlPlane.Snapshot:input_type -> flowkernel.v1.Lease
+	2,  // 10: flowkernel.v1.ControlPlane.Upload:input_type -> flowkernel.v1.UploadChunk
+	6,  // 11: flowkernel.v1.ControlPlane.Complete:input_type -> flowkernel.v1.Report
+	5,  // 12: flowkernel.v1.ControlPlane.Poll:output_type -> flowkernel.v1.Assignment
+	7,  // 13: flowkernel.v1.ControlPlane.Heartbeat:output_type -> flowkernel.v1.Ack
+	9,  // 14: flowkernel.v1.ControlPlane.ResolveSecrets:output_type -> flowkernel.v1.SecretValues
+	1,  // 15: flowkernel.v1.ControlPlane.Snapshot:output_type -> flowkernel.v1.Block
+	7,  // 16: flowkernel.v1.ControlPlane.Upload:output_type -> flowkernel.v1.Ack
+	7,  // 17: flowkernel.v1.ControlPlane.Complete:output_type -> flowkernel.v1.Ack
+	12, // [12:18] is the sub-list for method output_type
+	6,  // [6:12] is the sub-list for method input_type
+	6,  // [6:6] is the sub-list for extension type_name
+	6,  // [6:6] is the sub-list for extension extendee
+	0,  // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_worker_proto_init() }
@@ -577,13 +770,14 @@ func file_worker_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_worker_proto_rawDesc), len(file_worker_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   8,
+			NumEnums:      1,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_worker_proto_goTypes,
 		DependencyIndexes: file_worker_proto_depIdxs,
+		EnumInfos:         file_worker_proto_enumTypes,
 		MessageInfos:      file_worker_proto_msgTypes,
 	}.Build()
 	File_worker_proto = out.File

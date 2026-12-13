@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/netip"
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 	"time"
 
 	"flowkernel/worker/rpc"
@@ -25,6 +27,13 @@ func agent(name string) error {
 	address := os.Getenv("FLOWKERNEL_GRPC")
 	if address == "" {
 		address = "127.0.0.1:9797"
+	}
+	if strings.HasPrefix(address, "localhost:") {
+		address = "127.0.0.1:" + strings.TrimPrefix(address, "localhost:")
+	}
+	endpoint, err := netip.ParseAddrPort(address)
+	if err != nil || !endpoint.Addr().IsLoopback() || endpoint.Port() == 0 {
+		return errors.New("use a loopback IP and port for the controller or SSH tunnel")
 	}
 	conn, err := grpc.NewClient(address, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {

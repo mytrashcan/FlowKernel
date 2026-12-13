@@ -8,9 +8,19 @@ service ControlPlane {
   rpc Poll(Node) returns (Assignment);
   rpc Heartbeat(Lease) returns (Ack);
   rpc ResolveSecrets(SecretRequest) returns (SecretValues);
+  rpc Snapshot(Lease) returns (stream Block);
+  rpc Upload(UploadChunk) returns (Ack);
   rpc Complete(Report) returns (Ack);
 }
 
+message Block { bytes data = 1; }
+message UploadChunk {
+  Lease lease = 1;
+  enum Kind { LOG = 0; STEPS = 1; ARTIFACT = 2; }
+  Kind kind = 2;
+  int64 offset = 3;
+  bytes data = 4;
+}
 message Node { string name = 1; string platform = 2; }
 message Lease { string worker = 1; int64 id = 2; string token = 3; }
 message Assignment {
@@ -22,6 +32,7 @@ message Assignment {
   string branch = 6;
   string module_dir = 7;
   string image = 8;
+  bool remote = 9;
 }
 message Report {
   Lease lease = 1;

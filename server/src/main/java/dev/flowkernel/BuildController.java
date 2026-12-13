@@ -25,9 +25,16 @@ class BuildController {
     private final String repository;
 
     private final ProjectAccess projects;
+    private final RemoteWorkers remotes;
 
+    BuildController(Builds builds,ProjectAccess projects,String secret,String repository) {
+        this(builds,projects,secret,repository,new RemoteWorkers(""));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
     BuildController(Builds builds,ProjectAccess projects,@Value("${FLOWKERNEL_WEBHOOK_SECRET:}") String secret,
-                    @Value("${FLOWKERNEL_GITHUB_REPO:}") String repository) {
+                    @Value("${FLOWKERNEL_GITHUB_REPO:}") String repository,RemoteWorkers remotes) {
+        this.remotes=remotes;
         this.builds=builds;
         this.projects=projects;
         this.secret=secret;
@@ -44,7 +51,7 @@ class BuildController {
         var scope=projects.scope(auth);
         return builds.sources().list().stream().filter(s->scope.reads(s.id()))
             .map(s->Map.<String,Object>of("id",s.id(),"branch",s.branch(),"module",s.module(),
-                "image",s.image(),"writable",scope.writes(s.id()))).toList();
+                "image",s.image(),"writable",scope.writes(s.id()),"targets",scope.writes(s.id())?remotes.targets(s.id()):List.of())).toList();
     }
 
     @GetMapping("/source") Map<String,String> source(Authentication auth,@RequestParam(defaultValue=GitSources.LOCAL) String source) {
@@ -56,8 +63,14 @@ class BuildController {
     @PostMapping(consumes=MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     Map<String,Long> submit(Authentication auth,@RequestBody Map<String,String> body) {
-        projects.scope(auth).require(body.getOrDefault("source",GitSources.LOCAL),true);
-        return Map.of("id",builds.submitSource(body.getOrDefault("source",GitSources.LOCAL),body.get("revision"),null));
+        String source=body.getOrDefault("source",GitSources.LOCAL);
+        projects.scope(auth).require(source,true);
+        if (body.containsKey("worker")) {
+            String worker=body.get("worker");
+            if (worker==null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+            return Map.of("id",builds.submitRemote(source,body.get("revision"),remotes.target(worker,source)));
+        }
+        return Map.of("id",builds.submitSource(source,body.get("revision"),null));
     }
 
     @PostMapping(value="/github",consumes=MediaType.APPLICATION_JSON_VALUE)

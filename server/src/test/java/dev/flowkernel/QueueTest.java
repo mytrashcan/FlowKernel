@@ -149,6 +149,50 @@ class QueueTest {
         assertThat(schedules.list()).isEmpty();
         assertThat(queue.recent()).hasSize(1);
     }
+    @Test void remoteBuildRequiresMatchingIdentityPlatformAndProject(@org.junit.jupiter.api.io.TempDir java.nio.file.Path temp) throws Exception {
+        var file=temp.resolve("workers.json");
+        String token=java.util.UUID.randomUUID().toString();
+        String hash=java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(token.getBytes()));
+        java.nio.file.Files.writeString(file,"""
+            [{"name":"edge","platform":"linux/arm64","sources":["reports"],"tokenSha256":"%s"}]
+            """.formatted(hash));
+        var registry=new RemoteWorkers(file.toString());
+        var entry=registry.authenticate(token);
+        assertThat(registry.authenticate("invalid")).isNull();
+        assertThat(entry).isEqualTo(registry.target("edge","reports"));
+        var node=Node.newBuilder().setName("edge").setPlatform("linux/arm64").build();
+        Assertions.assertThrows(IllegalArgumentException.class,()->pool.poll(node.toBuilder().setPlatform("linux/amd64").build(),entry));
+        Assertions.assertThrows(IllegalArgumentException.class,()->pool.poll(node.toBuilder().setName("beta").build(),entry));
+        long id=db.queryForObject("INSERT INTO job_run(job) VALUES ('worker-ci') RETURNING id",Long.class);
+        db.update("""
+            INSERT INTO ci_build(run_id,revision,source_id,target_worker,target_platform)
+            VALUES (?,repeat('a',40),'reports','edge','linux/arm64')
+            """,id);
+        assertThat(claim()).isEmpty();
+        assertThat(queue.claimFor("edge",java.util.UUID.randomUUID(),"linux/arm64",new String[]{"other"})).isEmpty();
+        var assignment=pool.poll(node,entry);
+        assertThat(assignment.getRemote()).isTrue();
+        var lease=assignment.getLease();
+        assertThat(lease.getId()).isEqualTo(id);
+        var files=new WorkerFiles(db,".",temp.toString());
+        var chunk=UploadChunk.newBuilder().setLease(lease).setKind(UploadChunk.Kind.ARTIFACT)
+            .setData(com.google.protobuf.ByteString.copyFromUtf8("result")).build();
+        files.upload(chunk);
+        files.cleanUploads();
+        var path=temp.resolve(Long.toString(id)).resolve(Builds.FILE);
+        assertThat(path).exists();
+        Assertions.assertThrows(IllegalArgumentException.class,()->files.upload(chunk));
+        var bad=Report.newBuilder().setLease(lease).setArtifactSize(6).setSha256("a".repeat(64)).build();
+        Assertions.assertThrows(IllegalArgumentException.class,()->files.verify(bad,false));
+        db.update("UPDATE job_run SET lease_until=now()-interval '1 second' WHERE id=?",id);
+        queue.recover();
+        Assertions.assertThrows(IllegalArgumentException.class,()->files.upload(chunk.toBuilder().setOffset(6).build()));
+        assertThat(pool.complete(bad)).isFalse();
+        files.cleanUploads();
+        assertThat(path).doesNotExist();
+        assertThat(queue.find(id).orElseThrow()).containsEntry("status","INTERRUPTED");
+    }
+
     @Test void rejectAnonymousPoll() throws Exception {
         var server=new Dispatcher(queue,pool,secrets,0,java.util.UUID.randomUUID().toString());
         server.start();

@@ -50,12 +50,18 @@ class RunQueue {
     record Result(String status, Integer exitCode, long elapsedMs, String output) {}
 
     Optional<Claim> claimFor(String worker, java.util.UUID token) {
+        return claimFor(worker,token,null,null);
+    }
+
+    Optional<Claim> claimFor(String worker, java.util.UUID token, String platform, String[] sources) {
         return db.query("""
             UPDATE job_run SET status='RUNNING', started_at=now(), worker_name=?, lease_token=?, lease_until=now()+interval '8 seconds'
-            WHERE id=(SELECT id FROM job_run WHERE status='QUEUED'
-                      AND available_at<=now() ORDER BY priority DESC,id LIMIT 1 FOR UPDATE SKIP LOCKED)
+            WHERE id=(SELECT r.id FROM job_run r LEFT JOIN ci_build b ON b.run_id=r.id
+                      WHERE status='QUEUED' AND ((?::text IS NULL AND b.target_worker IS NULL)
+                        OR (b.target_worker=? AND b.target_platform=? AND b.source_id=ANY(?::text[])))
+                      AND available_at<=now() ORDER BY priority DESC,r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED)
             RETURNING id, job
-            """, (rs, i) -> new Claim(rs.getLong(1), rs.getString(2)),worker,token).stream().findFirst();
+            """, (rs, i) -> new Claim(rs.getLong(1), rs.getString(2)),worker,token,platform,worker,platform,sources).stream().findFirst();
     }
 
     void finish(long id, Result result) {

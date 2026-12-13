@@ -22,6 +22,8 @@ const (
 	ControlPlane_Poll_FullMethodName           = "/flowkernel.v1.ControlPlane/Poll"
 	ControlPlane_Heartbeat_FullMethodName      = "/flowkernel.v1.ControlPlane/Heartbeat"
 	ControlPlane_ResolveSecrets_FullMethodName = "/flowkernel.v1.ControlPlane/ResolveSecrets"
+	ControlPlane_Snapshot_FullMethodName       = "/flowkernel.v1.ControlPlane/Snapshot"
+	ControlPlane_Upload_FullMethodName         = "/flowkernel.v1.ControlPlane/Upload"
 	ControlPlane_Complete_FullMethodName       = "/flowkernel.v1.ControlPlane/Complete"
 )
 
@@ -32,6 +34,8 @@ type ControlPlaneClient interface {
 	Poll(ctx context.Context, in *Node, opts ...grpc.CallOption) (*Assignment, error)
 	Heartbeat(ctx context.Context, in *Lease, opts ...grpc.CallOption) (*Ack, error)
 	ResolveSecrets(ctx context.Context, in *SecretRequest, opts ...grpc.CallOption) (*SecretValues, error)
+	Snapshot(ctx context.Context, in *Lease, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Block], error)
+	Upload(ctx context.Context, in *UploadChunk, opts ...grpc.CallOption) (*Ack, error)
 	Complete(ctx context.Context, in *Report, opts ...grpc.CallOption) (*Ack, error)
 }
 
@@ -73,6 +77,35 @@ func (c *controlPlaneClient) ResolveSecrets(ctx context.Context, in *SecretReque
 	return out, nil
 }
 
+func (c *controlPlaneClient) Snapshot(ctx context.Context, in *Lease, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Block], error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	stream, err := c.cc.NewStream(ctx, &ControlPlane_ServiceDesc.Streams[0], ControlPlane_Snapshot_FullMethodName, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	x := &grpc.GenericClientStream[Lease, Block]{ClientStream: stream}
+	if err := x.ClientStream.SendMsg(in); err != nil {
+		return nil, err
+	}
+	if err := x.ClientStream.CloseSend(); err != nil {
+		return nil, err
+	}
+	return x, nil
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type ControlPlane_SnapshotClient = grpc.ServerStreamingClient[Block]
+
+func (c *controlPlaneClient) Upload(ctx context.Context, in *UploadChunk, opts ...grpc.CallOption) (*Ack, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Ack)
+	err := c.cc.Invoke(ctx, ControlPlane_Upload_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *controlPlaneClient) Complete(ctx context.Context, in *Report, opts ...grpc.CallOption) (*Ack, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Ack)
@@ -90,6 +123,8 @@ type ControlPlaneServer interface {
 	Poll(context.Context, *Node) (*Assignment, error)
 	Heartbeat(context.Context, *Lease) (*Ack, error)
 	ResolveSecrets(context.Context, *SecretRequest) (*SecretValues, error)
+	Snapshot(*Lease, grpc.ServerStreamingServer[Block]) error
+	Upload(context.Context, *UploadChunk) (*Ack, error)
 	Complete(context.Context, *Report) (*Ack, error)
 	mustEmbedUnimplementedControlPlaneServer()
 }
@@ -109,6 +144,12 @@ func (UnimplementedControlPlaneServer) Heartbeat(context.Context, *Lease) (*Ack,
 }
 func (UnimplementedControlPlaneServer) ResolveSecrets(context.Context, *SecretRequest) (*SecretValues, error) {
 	return nil, status.Error(codes.Unimplemented, "method ResolveSecrets not implemented")
+}
+func (UnimplementedControlPlaneServer) Snapshot(*Lease, grpc.ServerStreamingServer[Block]) error {
+	return status.Error(codes.Unimplemented, "method Snapshot not implemented")
+}
+func (UnimplementedControlPlaneServer) Upload(context.Context, *UploadChunk) (*Ack, error) {
+	return nil, status.Error(codes.Unimplemented, "method Upload not implemented")
 }
 func (UnimplementedControlPlaneServer) Complete(context.Context, *Report) (*Ack, error) {
 	return nil, status.Error(codes.Unimplemented, "method Complete not implemented")
@@ -188,6 +229,35 @@ func _ControlPlane_ResolveSecrets_Handler(srv interface{}, ctx context.Context, 
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ControlPlane_Snapshot_Handler(srv interface{}, stream grpc.ServerStream) error {
+	m := new(Lease)
+	if err := stream.RecvMsg(m); err != nil {
+		return err
+	}
+	return srv.(ControlPlaneServer).Snapshot(m, &grpc.GenericServerStream[Lease, Block]{ServerStream: stream})
+}
+
+// This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
+type ControlPlane_SnapshotServer = grpc.ServerStreamingServer[Block]
+
+func _ControlPlane_Upload_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UploadChunk)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControlPlaneServer).Upload(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ControlPlane_Upload_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControlPlaneServer).Upload(ctx, req.(*UploadChunk))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ControlPlane_Complete_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(Report)
 	if err := dec(in); err != nil {
@@ -226,10 +296,20 @@ var ControlPlane_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _ControlPlane_ResolveSecrets_Handler,
 		},
 		{
+			MethodName: "Upload",
+			Handler:    _ControlPlane_Upload_Handler,
+		},
+		{
 			MethodName: "Complete",
 			Handler:    _ControlPlane_Complete_Handler,
 		},
 	},
-	Streams:  []grpc.StreamDesc{},
+	Streams: []grpc.StreamDesc{
+		{
+			StreamName:    "Snapshot",
+			Handler:       _ControlPlane_Snapshot_Handler,
+			ServerStreams: true,
+		},
+	},
 	Metadata: "worker.proto",
 }

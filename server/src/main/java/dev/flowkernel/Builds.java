@@ -46,13 +46,22 @@ class Builds {
         return sources.pin(id,revision,source->enqueue(source,revision,delivery));
     }
 
+    long submitRemote(String id,String revision,RemoteWorkers.Entry target) {
+        return sources.pin(id,revision,source->enqueue(source,revision,null,target));
+    }
+
     long enqueue(GitSources.Source source,String revision,UUID delivery) {
+        return enqueue(source,revision,delivery,null);
+    }
+
+    private long enqueue(GitSources.Source source,String revision,UUID delivery,RemoteWorkers.Entry target) {
         // One SQL statement keeps the run and its immutable checkout metadata atomic.
         return db.queryForObject("""
             WITH queued AS (INSERT INTO job_run(job) VALUES ('worker-ci') RETURNING id)
-            INSERT INTO ci_build(run_id, revision, delivery, source_id, branch, module_dir, image)
-            SELECT id, ?, ?, ?, ?, ?, ? FROM queued RETURNING run_id
-            """,Long.class,revision,delivery,source.id(),source.branch(),source.module(),source.image());
+            INSERT INTO ci_build(run_id, revision, delivery, source_id, branch, module_dir, image, target_worker, target_platform)
+            SELECT id, ?, ?, ?, ?, ?, ?, ?, ? FROM queued RETURNING run_id
+            """,Long.class,revision,delivery,source.id(),source.branch(),source.module(),source.image(),
+                target==null?null:target.name(),target==null?null:target.platform());
     }
 
     List<Map<String,Object>> recent() { return recent(null); }
@@ -64,7 +73,7 @@ class Builds {
     List<Map<String,Object>> recent(String source,ProjectAccess.Scope scope) {
         if (source!=null) sources.source(source);
         return db.queryForList("""
-            SELECT b.run_id,b.revision,b.sha256,b.artifact_size,b.log_expired_at,b.artifact_expired_at,r.status,r.created_at,
+            SELECT b.run_id,b.target_worker,b.target_platform,b.revision,b.sha256,b.artifact_size,b.log_expired_at,b.artifact_expired_at,r.status,r.created_at,
                    b.source_id,b.branch,b.module_dir,b.image,b.artifact_name,r.worker_name,r.elapsed_ms,r.output,(b.delivery IS NOT NULL OR g.id IS NOT NULL) AS webhook,
                    g.event AS github_event,g.pr_number,g.reported AS github_status
             FROM ci_build b JOIN job_run r ON b.run_id=r.id LEFT JOIN github_delivery g ON g.run_id=b.run_id

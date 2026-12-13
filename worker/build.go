@@ -132,8 +132,14 @@ func checkout(a *rpc.Assignment, repo, base string) (string, string, error) {
 }
 
 func buildWorker(ctx context.Context, client rpc.ControlPlaneClient, a *rpc.Assignment, report *rpc.Report) error {
-	repo, base := os.Getenv("FLOWKERNEL_REPO"), os.Getenv("FLOWKERNEL_BUILDS")
-	if repo == "" || base == "" {
+	if a.Remote {
+		return remoteBuild(ctx, client, a, report)
+	}
+	return buildIn(ctx, client, a, report, os.Getenv("FLOWKERNEL_REPO"), os.Getenv("FLOWKERNEL_BUILDS"))
+}
+
+func buildIn(ctx context.Context, client rpc.ControlPlaneClient, a *rpc.Assignment, report *rpc.Report, repo, base string) error {
+	if (!a.Remote && repo == "") || base == "" {
 		return errors.New("build configuration unavailable")
 	}
 	repo, tree, err := checkout(a, repo, base)
@@ -163,28 +169,34 @@ func buildWorker(ctx context.Context, client rpc.ControlPlaneClient, a *rpc.Assi
 		return err
 	}
 	fmt.Fprintln(log, "[checkout]", a.Source, a.Branch, "@", a.Revision)
-	git := exec.CommandContext(ctx, "git", "-C", repo, "archive", "--format=tar", tree)
-	git.Env = buildEnv()
-	git.Stderr = log
-	stream, err := git.StdoutPipe()
-	if err != nil {
-		return err
-	}
-	if err = git.Start(); err != nil {
-		return err
-	}
-	err = snapshot(stream, work)
-	if err != nil {
-		_ = git.Process.Kill()
+	if a.Remote {
+		if err = receiveSource(ctx, client, a.Lease, temp, work); err != nil {
+			return err
+		}
 	} else {
-		_, err = io.Copy(io.Discard, stream)
-	}
-	waitErr := git.Wait()
-	if err != nil {
-		return err
-	}
-	if waitErr != nil {
-		return fmt.Errorf("checkout: %w", waitErr)
+		git := exec.CommandContext(ctx, "git", "-C", repo, "archive", "--format=tar", tree)
+		git.Env = buildEnv()
+		git.Stderr = log
+		stream, err := git.StdoutPipe()
+		if err != nil {
+			return err
+		}
+		if err = git.Start(); err != nil {
+			return err
+		}
+		err = snapshot(stream, work)
+		if err != nil {
+			_ = git.Process.Kill()
+		} else {
+			_, err = io.Copy(io.Discard, stream)
+		}
+		waitErr := git.Wait()
+		if err != nil {
+			return err
+		}
+		if waitErr != nil {
+			return fmt.Errorf("checkout: %w", waitErr)
+		}
 	}
 	dest := filepath.Join(temp, "worker.bin")
 	if a.Image != "" {
