@@ -67,6 +67,6 @@ if [ ! -f "$dir/credentials" ]; then
     ln "$tmp" "$dir/credentials" || { rm -f "$tmp"; exit 1; }
     rm -f "$tmp"
 fi
-if [ "$local_build" = true ]; then build; else compose pull app; fi
+if [ "$local_build" = true ]; then build; fi
 compose up --wait --wait-timeout 240 -d
 printf '\nFlowKernel is ready at http://127.0.0.1:%s/\nSign in as admin. Run sh quickstart.sh password to show the initial password.\n' "$port"

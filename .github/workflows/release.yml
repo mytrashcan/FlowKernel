@@ -29,6 +29,13 @@ jobs:
         run: |
           sh quickstart.sh
           test "$(docker image inspect flowkernel-local:flowkernel-demo --format '{{.Architecture}}')" = "${{ matrix.arch }}"
+          if [ "${{ matrix.arch }}" = amd64 ]; then
+            npm ci --prefix frontend --ignore-scripts --no-audit --no-fund
+            node frontend/verify-wizard.mjs
+          fi
+          python3 scripts/verify-quickstart.py
+          sh quickstart.sh stop
+          FLOWKERNEL_IMAGE=flowkernel-local:flowkernel-demo sh quickstart.sh
           python3 scripts/verify-quickstart.py
           sh quickstart.sh stop
       - name: Push tested architecture on version tags
@@ -36,7 +43,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$GITHUB_REF_NAME" = "v$(node -p "require('./frontend/package.json').version")"
+          version=$(node -p "require('./frontend/package.json').version")
+          test "$GITHUB_REF_NAME" = "v$version"
           image="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_REF_NAME-${{ matrix.arch }}"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker tag flowkernel-local:flowkernel-demo "$image"

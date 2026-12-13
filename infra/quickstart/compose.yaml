@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:17.12-bookworm@sha256:f3f92abad8b8105cb7e2bb5d76433640025be3221ce9758ba0ebcf0e115a73a9
+    image: postgres:17.12-bookworm@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7
     restart: "no"
     mem_limit: 2g
     environment:
