@@ -26,7 +26,7 @@
 
 ![Build history with a remote worker selected, Go tests, commit and verified ARM64 download](docs/build-console.png)
 
-*Three worker processes on one Windows test host. The satellite worker builds a Linux ARM64 binary without access to a shared Git cache through its configuration.*
+*Three worker processes on one Windows test host. The satellite worker builds a Linux ARM64 binary using only the source snapshot sent by the controller.*
 
 | What you need | Where to start |
 | --- | --- |
@@ -393,7 +393,7 @@ The current version supports named remote targets for manual builds. GitHub even
 
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |
-| **v0.18.x · Distributed workers** | Validate mixed architectures and recovery across physical hosts. | Connect a Linux ARM64 worker to an AMD64 controller, disconnect it mid-build and verify lease expiry and cleanup. |
+| **v0.18.x · Distributed workers** | Extend the [two-host drill](docs/remote-workers.md#two-host-validation) to sustained workloads and reconnection. | Interrupt large uploads, reconnect workers and verify cleanup and later builds under load. |
 | **Next · Disaster recovery** | Rehearse a full migration between two separate ARM64 hosts. | Restore to a clean host, reconnect a private project and compare downloaded artifacts with the original digests. |
 | **v1.0 target · Internal pilot** | Document operating limits, incident response and upgrade procedures for a small team. | Have separate operators reproduce a deployment, a rollback and a backup restore from the published instructions. |
 

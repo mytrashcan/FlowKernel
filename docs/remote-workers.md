@@ -82,4 +82,12 @@ Under **Builds**, choose the repository, select the named worker and click **Tes
 
 ## Reproduce the integration test
 
-After building, run `node scripts/verify-sources.mjs` with the [local prerequisites](../README.md#add-a-repository). The fixture launches a separate worker process on loopback without controller paths, checks a rejected token, then verifies an authorized build and download. Linux CI also routes a Docker DAG through that worker. This test uses one host. A two-machine connectivity and failover drill remains a separate milestone.
+After building, run `node scripts/verify-sources.mjs` with the [local prerequisites](../README.md#add-a-repository). The fixture launches a separate worker process on loopback without controller paths, checks a rejected token, then verifies an authorized build and download. Linux CI also routes a Docker DAG through that worker. This automated test uses one host.
+
+## Two-host validation
+
+On 13 December 2026, a Windows AMD64 controller sent the Go `reports` fixture to a Linux ARM64 worker on an OCI Ampere A1. The temporary container used the v0.18.0 worker, Go 1.27.5, one CPU and 1.5 GB of memory. It had no external network interface. A test relay carried gRPC over SSH standard input and output. The operating instructions above use SSH port forwarding instead.
+
+The controller received a 1,867,561-byte ARM64 executable. Its SHA-256 matched the worker report and the local fixture build. During a second run the relay was disconnected after assignment. The controller marked the run `INTERRUPTED` and returned HTTP 404 for the artifact.
+
+To repeat the failure check with the tunnel above, start a long-running trusted build, close the SSH session after the run enters `RUNNING`, wait for lease recovery and check the run history and artifact endpoint. Reconnect the worker and submit a fresh build. This drill checks interruption handling. It does not test automatic failover.
