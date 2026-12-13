@@ -23,7 +23,7 @@
   <a href="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml"><img alt="Docker integration tests on main" src="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml/badge.svg?branch=main"></a>
 </p>
 
-**v0.19.0 · [First build guide](docs/quickstart.md)** — Start two local workers, test a pinned commit and verify the artifact in your browser.
+**[v0.19.1](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.19.1) · [First build guide](docs/quickstart.md)** — Start two local workers, test a pinned commit and verify the artifact in your browser.
 
 ## Quick start
 

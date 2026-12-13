@@ -22,11 +22,15 @@ if [ -f infra/quickstart/image.txt ]; then
     FLOWKERNEL_IMAGE=$(cat infra/quickstart/image.txt)
 fi
 build() {
-    command -v git >/dev/null
-    revision=$(git rev-parse --verify HEAD)
     context=$(mktemp -d "$dir/context.XXXXXXXX")
     trap 'rm -f "$context/source.bundle" "$context/Dockerfile"; rmdir "$context"' EXIT
-    git bundle create "$context/source.bundle" HEAD
+    if [ -f infra/quickstart/source.bundle ]; then
+        revision=$(cat infra/quickstart/REVISION)
+        cp infra/quickstart/source.bundle "$context/"
+    else
+        revision=$(git rev-parse --verify HEAD)
+        git bundle create "$context/source.bundle" HEAD
+    fi
     cp infra/quickstart/Dockerfile "$context/"
     docker build --label "org.opencontainers.image.revision=$revision" -t "$FLOWKERNEL_IMAGE" "$context"
 }
@@ -67,6 +71,12 @@ if [ ! -f "$dir/credentials" ]; then
     ln "$tmp" "$dir/credentials" || { rm -f "$tmp"; exit 1; }
     rm -f "$tmp"
 fi
-if [ "$local_build" = true ]; then build; fi
+if [ "$local_build" = true ]; then
+    build
+elif [ -f infra/quickstart/source.bundle ] && ! docker image inspect "$FLOWKERNEL_IMAGE" >/dev/null 2>&1 && ! docker pull "$FLOWKERNEL_IMAGE"; then
+    echo 'Image unavailable. Building from the bundled source.' >&2
+    FLOWKERNEL_IMAGE="flowkernel-local:$project"
+    build
+fi
 compose up --wait --wait-timeout 240 -d
 printf '\nFlowKernel is ready at http://127.0.0.1:%s/\nSign in as admin. Run sh quickstart.sh password to show the initial password.\n' "$port"

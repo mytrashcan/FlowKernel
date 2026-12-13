@@ -27,6 +27,8 @@ jobs:
           fetch-depth: 0
       - name: Build and exercise the native image
         run: |
+          git bundle create infra/quickstart/source.bundle HEAD
+          git rev-parse HEAD > infra/quickstart/REVISION
           sh quickstart.sh
           test "$(docker image inspect flowkernel-local:flowkernel-demo --format '{{.Architecture}}')" = "${{ matrix.arch }}"
           if [ "${{ matrix.arch }}" = amd64 ]; then
@@ -61,6 +63,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Publish image index and checksummed downloads
         env:
           GH_TOKEN: ${{ github.token }}
@@ -76,6 +79,13 @@ jobs:
             docker rm "$id"
           done
           printf '%s\n' "$image" > infra/quickstart/image.txt
-          tar -czf "downloads/FlowKernel-$GITHUB_REF_NAME.tar.gz" quickstart.sh infra/quickstart/compose.yaml infra/quickstart/image.txt infra/arm64/init-db.sh LICENSE
+          git bundle create infra/quickstart/source.bundle HEAD
+          git bundle verify infra/quickstart/source.bundle
+          git rev-parse HEAD > infra/quickstart/REVISION
+          tar -czf "downloads/FlowKernel-$GITHUB_REF_NAME.tar.gz" quickstart.sh infra/quickstart/compose.yaml infra/quickstart/image.txt infra/quickstart/source.bundle infra/quickstart/REVISION infra/quickstart/Dockerfile infra/arm64/init-db.sh LICENSE
           (cd downloads && sha256sum *.tar.gz worker-* > SHA256SUMS)
-          gh release create "$GITHUB_REF_NAME" downloads/* --verify-tag --generate-notes --title "FlowKernel $GITHUB_REF_NAME"
+          notes=(--generate-notes)
+          if test -f "docs/releases/$GITHUB_REF_NAME.md"; then
+            notes=(--notes-file "docs/releases/$GITHUB_REF_NAME.md")
+          fi
+          gh release create "$GITHUB_REF_NAME" downloads/* --verify-tag "${notes[@]}" --title "FlowKernel $GITHUB_REF_NAME"

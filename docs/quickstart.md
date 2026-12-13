@@ -10,17 +10,17 @@ The build uses committed HEAD and its history. It ignores uncommitted edits to t
 
 ## Start from a published release
 
-When a version has a [release](https://github.com/mytrashcan/FlowKernel/releases) with a quick-start archive, download the attached `FlowKernel-vX.Y.Z.tar.gz` and `SHA256SUMS` into a new directory. The archive uses a prebuilt registry image and needs no local Git checkout. For a Linux system with GNU coreutils, substitute the actual version below.
+From the [release](https://github.com/mytrashcan/FlowKernel/releases/latest), download `FlowKernel-vX.Y.Z.tar.gz` and `SHA256SUMS` into a new directory. The archive includes the tagged source and needs no local Git checkout. It builds with Docker if the prebuilt image is unavailable. Allow network access for dependencies. For a Linux system with GNU coreutils, substitute the actual version below.
 
 ```sh
-version=v0.19.0
+version=v0.19.1
 archive=FlowKernel-$version.tar.gz
 awk -v file="$archive" '$2 == file' SHA256SUMS | sha256sum -c -
 tar -xzf "$archive"
 sh quickstart.sh
 ```
 
-If the registry image is unavailable or private, use the repository instructions. Download standalone worker binaries only for [remote workers](remote-workers.md). The demo already includes its workers.
+Download standalone worker binaries only for [remote workers](remote-workers.md). The demo already includes its workers.
 
 ## First build
 
