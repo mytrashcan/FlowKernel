@@ -1,5 +1,6 @@
 // Windows dev tools or a Linux CI checkout with Java, Go, psql and .tools/worker.
 import {createServer} from 'node:http'
+import {githubFixture} from './verify-github.mjs'
 import {fixture} from './verify-managed.mjs'
 import assert from 'node:assert/strict'
 import {execFileSync,spawn} from 'node:child_process'
@@ -117,10 +118,10 @@ async function build(source){
  return row.sha256
 }
 
-let created=false,child,exited,timer,managed,health
+let created=false,child,exited,timer,managed,health,github
 async function start(env){
  cookie='';csrf=''
- child=spawn(windows?join(tools,'jdk/bin/java.exe'):'java',['-jar',join(root,'server/target/server-0.16.0-SNAPSHOT.jar'),
+ child=spawn(windows?join(tools,'jdk/bin/java.exe'):'java',['-jar',join(root,'server/target/server-0.17.0-SNAPSHOT.jar'),
   '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/'+db,'--server.address=127.0.0.1','--server.port=0',
   '--flowkernel.grpc-port=0','--flowkernel.local-workers=true'],{cwd:root,env,windowsHide:true,stdio:['ignore','pipe','pipe']})
  exited=new Promise(resolve=>child.once('exit',resolve))
@@ -217,8 +218,11 @@ try {
  await writeFile(env.FLOWKERNEL_DEPLOY_TARGETS,JSON.stringify([
   {source:'reports',environment:'staging',file:stage,health:check+'/staging'},
   {source:'reports',environment:'production',file:production,health:check+'/production'},
+  {source:'private',environment:'development',file:join(temp,'private-dev'),health:check+'/dev'},
   {source:'ledger',environment:'development',file:join(temp,'ledger-dev'),health:check+'/dev'}
  ]))
+ github=await githubFixture(temp,()=>base,json)
+ env.FLOWKERNEL_GITHUB_HOOKS=github.config
  delete env.FLOWKERNEL_WEBHOOK_SECRET
  await start(env)
  const list=await json('builds/sources')
@@ -251,6 +255,7 @@ try {
  await request('runs/'+restricted.run_id,404)
  await request('builds/source?source=ledger',404)
  await request('builds',404,{source:'ledger',revision:restricted.revision})
+ await request('builds/github/events?source=ledger',404)
  await request('deployments?source=ledger',404)
  await request('deployments',403,{run:allowed.run_id,environment:'staging',sha256:allowed.sha256})
  await request('admin/deployments/1',403,{action:'approve',sha256:allowed.sha256})
@@ -361,6 +366,7 @@ try {
   }
   console.log('Verified Docker secret delivery, redaction, artifact rejection and removal.')
  }
+ await github.push(sources[1],git)
  // Recreate the crash window between atomic publish and the health verdict.
  const interrupted=await propose(next)
  assert.ok([first.id,interrupted.id].every(Number.isSafeInteger))
@@ -373,10 +379,11 @@ try {
   assert.equal((await json('deployments?source=reports')).items[0].status,'ROLLED_BACK')
   assert.deepEqual(await readFile(stage),installed)
   console.log('Verified independent production approval and restart recovery after interrupted publication.')
- })
+ },github)
  assert.deepEqual(await json('builds?source=flowkernel'),[])
  console.log('Verified independent builds, stale and unknown source rejection, and filtered history.')
 } finally {
+ github?.close()
  health?.close()
  managed?.close()
  await stop()

@@ -38,7 +38,7 @@ Invoke-RestMethod "$uri/$($result.id)" -WebSession $web
 | `GET /api/builds/{id}/artifact` | Download verified output from a successful run. Test-only builds return 404, missing recorded files 410 and digest mismatches 409. |
 | `POST /api/builds/github` | Validate push signature, repository, branch and commit. Deduplicate by delivery ID. |
 
-GitHub ingestion defaults to off. Set `FLOWKERNEL_GITHUB_REPO` to `owner/repository` and `FLOWKERNEL_WEBHOOK_SECRET` to at least 32 characters. The webhook targets only the built-in project and requires a matching local `main` commit. The local listener binds to loopback. Submit builds for additional repositories through the console or API.
+GitHub ingestion defaults to off. Set `FLOWKERNEL_GITHUB_REPO` to `owner/repository` and `FLOWKERNEL_WEBHOOK_SECRET` to at least 32 characters. This legacy webhook targets only the built-in project and requires a matching local `main` commit. The local listener binds to loopback. For other projects use [project webhooks](#github-events).
 
 ## Managed repositories
 
@@ -146,3 +146,11 @@ All signed-in roles can read `GET /api/operations`. The response includes `recor
 - `GET /api/deployments?source=node` lists enabled environment names and the latest 50 decisions for a readable project, prioritizing open requests.
 - `POST /api/deployments` requires project write access. Send `run`, `sha256` and `environment` for a successful, unexpired output. Returns 201 with the request ID. Conflicting requests return 409.
 - `POST /api/admin/deployments/{id}` accepts `sha256` and an `action` of `approve`, `reject` or `retry` (failed recovery only). Production self-approval returns 403. Inspect the returned status even on HTTP 200. Possible outcomes include SUCCEEDED, FAILED, REJECTED, ROLLED_BACK and ROLLBACK_FAILED.
+
+## GitHub events
+
+Configure [per-project hooks](../README.md#github-automation) independently of the legacy endpoint. POST JSON to `/api/github/{source}` with `X-GitHub-Event`, a UUID in `X-GitHub-Delivery` and `X-Hub-Signature-256` containing `sha256=` plus the lowercase hexadecimal HMAC of the raw body. This route does not use session authentication.
+
+A ping or filtered event returns 204. Accepted events return 202 and a receipt ID. Invalid signatures return 401, repository mismatches 403, missing hooks 404, delivery conflicts 409 and oversized bodies 413. Pull request actions are opened, reopened, synchronize and ready_for_review.
+
+Use `GET /api/builds/github/events?source=node` with project read permission. Each receipt includes its branch, SHA, optional PR number, run ID and last reported status. RECEIVED awaits a fetch. STALE means the head moved. FETCH_FAILED indicates checkout failure, DISABLED an unavailable policy. SUBMITTED means reporting is off. QUEUED awaits publication or completion. REPORTED, SUPERSEDED and REPORT_FAILED are terminal reporting states. Resolve configuration problems and send a new event to request another build. Build history includes github_event, pr_number and github_status.

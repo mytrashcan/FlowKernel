@@ -46,7 +46,7 @@ class Builds {
         return sources.pin(id,revision,source->enqueue(source,revision,delivery));
     }
 
-    private long enqueue(GitSources.Source source,String revision,UUID delivery) {
+    long enqueue(GitSources.Source source,String revision,UUID delivery) {
         // One SQL statement keeps the run and its immutable checkout metadata atomic.
         return db.queryForObject("""
             WITH queued AS (INSERT INTO job_run(job) VALUES ('worker-ci') RETURNING id)
@@ -65,8 +65,9 @@ class Builds {
         if (source!=null) sources.source(source);
         return db.queryForList("""
             SELECT b.run_id,b.revision,b.sha256,b.artifact_size,b.log_expired_at,b.artifact_expired_at,r.status,r.created_at,
-                   b.source_id,b.branch,b.module_dir,b.image,b.artifact_name,r.worker_name,r.elapsed_ms,r.output,b.delivery IS NOT NULL AS webhook
-            FROM ci_build b JOIN job_run r ON b.run_id=r.id
+                   b.source_id,b.branch,b.module_dir,b.image,b.artifact_name,r.worker_name,r.elapsed_ms,r.output,(b.delivery IS NOT NULL OR g.id IS NOT NULL) AS webhook,
+                   g.event AS github_event,g.pr_number,g.reported AS github_status
+            FROM ci_build b JOIN job_run r ON b.run_id=r.id LEFT JOIN github_delivery g ON g.run_id=b.run_id
             WHERE (?::text IS NULL OR b.source_id=?) AND (? OR b.source_id=ANY(?::text[])) ORDER BY r.id DESC LIMIT 50
             """,source,source,scope.admin(),scope.sources());
     }

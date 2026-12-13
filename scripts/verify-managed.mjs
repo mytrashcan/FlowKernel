@@ -69,7 +69,7 @@ export async function fixture(root,temp,git){
  return {
   env:{FLOWKERNEL_GIT_HOSTS:host,FLOWKERNEL_GIT_CA_FILE:ca},
   close:()=>server.close(),
-  async verify(request,json,docker,restart){
+  async verify(request,json,docker,restart,github){
    const api='admin/sources'
    const body={source,username:'reader',token}
    for(const [origin,status] of [['file:///invalid',400],['https://not-allowed.invalid/project.git',403],
@@ -115,6 +115,7 @@ export async function fixture(root,temp,git){
    const output=JSON.stringify([details,await json(api),await json('admin/audit'),await json('builds?source=private'),
     log,await readFile(join(cache,'config'),'utf8'),await readFile(join(cache,'FETCH_HEAD'),'utf8')])
    for(const value of [token,next,basic(token),basic(next)])assert(!output.includes(value),'credential exposed')
+   await github.pr(work,git,docker,request)
    await request(action+'forget',200,{generation:4})
    await request(action+'resume',503,{generation:5})
    assert.equal((await json(api)).items[0].authenticated,false)

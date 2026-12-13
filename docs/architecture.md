@@ -107,7 +107,7 @@ The controller copies the artifact into a temporary file through a 64 KiB buffer
 
 The source ID defines the project boundary. Separate modules can have distinct grants. Use a new ID for a different origin, branch or module. Removing a file registration blocks regular users. Admins can revoke residual grants. Reusing an ID would inherit history and permissions.
 
-Admins manage every project. Other users start without access, including to `flowkernel`. A project viewer can read its logs and artifacts. Submitting or cancelling requires operator privileges at both account and project level. Account demotion reduces operator grants to viewer. Promotion to admin clears individual grants. Signed webhooks target only the built-in source.
+Admins manage every project. Other users start without access, including to `flowkernel`. A project viewer can read its logs and artifacts. Submitting or cancelling requires operator privileges at both account and project level. Account demotion reduces operator grants to viewer. Promotion to admin clears individual grants. The original push webhook targets the built-in source. ADR 018 adds per-project events.
 
 Login reads the account and grants in one `REPEATABLE READ` snapshot. Updates lock the account row and change grants and session version together. Existing sessions expire on the next request. SSE checks the version roughly every second. Accepted runs and active downloads can finish. Audits record the actor, target, grant and response status.
 
@@ -146,3 +146,11 @@ Rotation probes the replacement before saving. Pausing blocks new submissions wh
 A unique open request per project and environment serializes promotions on one controller. The request captures the immutable run, revision, digest and a fingerprint of the server-defined destination and health URL. Only administrators decide. Production separates requester and approver.
 
 The controller stages a verified snapshot beside its destination and checks the previous release against its recorded digest. It commits a deployment intent before atomic replacement. A failed probe restores the previous copy independently of build retention. A crash with an unresolved intent triggers conservative rollback at startup. Failed recovery blocks further releases until an admin retries successfully. The deployment ledger retains the original approval, and audit events include the recovery outcome.
+
+## ADR 018 · Signed GitHub deliveries
+
+The controller authenticates each project’s raw JSON with HMAC-SHA256 and checks repository, event and branch rules. The inbox stores selected fields and a payload digest. Unique constraints on project plus delivery UUID and project plus digest prevent replay across restarts. The controller never accepts an origin, checkout command or status endpoint from a payload.
+
+One background consumer rechecks the branch head under the source lock. It atomically cancels older webhook runs when enabled, queues the pinned build and associates it with the inbox row. Stale revisions cannot supersede newer work. Cancelling a running attempt invalidates lease renewal and rejects late completion. PRs from forks are ignored. Only same-repository Docker PRs matching explicit base and head rules qualify. The controller denies PR secret requests and promotions.
+
+Status delivery uses a separate credential, no redirects and bounded retries. A newer build for the same project and SHA supersedes delayed reports. The database records the last acknowledged state. A crash after GitHub accepts a POST but before the local update can duplicate a status. Status reporting cannot alter a build result.

@@ -38,6 +38,41 @@ class BuildTest {
         assertThat(builds.recent()).isEmpty();
     }
 
+    @Autowired org.springframework.transaction.support.TransactionTemplate transactions;
+
+    @Test void onlyOlderWebhookBuildsOnTheSameBranchAreCancelled() throws Exception {
+        Path config=temp.resolve("hooks.json");
+        Files.writeString(config,"""
+            [{"source":"flowkernel","repository":"team/system","push":["main"],
+              "secret":"%s","cancelPrevious":true}]
+            """.formatted(UUID.randomUUID()));
+        var hooks=new GitHubHooks(db,builds,projects,config.toString());
+        var worker=new GitHubDeliveryWorker(db,builds,hooks,transactions);
+        String head=builds.head(), older="1".repeat(40);
+        var source=builds.sources().source("flowkernel");
+        long manual=builds.enqueue(source,older,null);
+        long queued=builds.enqueue(source,older,null);
+        long parallel=builds.enqueue(source,older,null);
+        long current=builds.enqueue(source,head,null);
+        for(long id:List.of(queued,parallel,current)) {
+            db.update("""
+                INSERT INTO github_delivery(source_id,delivery,payload_hash,repository,event,branch,revision,run_id,state)
+                VALUES ('flowkernel',?,?,'team/system','push',?,?,?,'SUBMITTED')
+                """,UUID.randomUUID(),Long.toString(id),id==parallel?"other":"main",id==current?head:older,id);
+        }
+        db.update("""
+            INSERT INTO github_delivery(source_id,delivery,payload_hash,repository,event,branch,revision)
+            VALUES ('flowkernel',?,?,'team/system','push','main',?)
+            """,UUID.randomUUID(),UUID.randomUUID().toString(),head);
+        worker.drain();
+        worker.drain();
+        assertThat(builds.status(queued)).isEqualTo("CANCELLED");
+        assertThat(builds.status(manual)).isEqualTo("QUEUED");
+        assertThat(builds.status(parallel)).isEqualTo("QUEUED");
+        assertThat(builds.status(current)).isEqualTo("QUEUED");
+        assertThat(builds.recent()).hasSize(5);
+    }
+
     @Test void signedPushIsIdempotent() throws Exception {
         String key=UUID.randomUUID().toString();
         var controller=new BuildController(builds,projects,key,"example/flowkernel");

@@ -2,6 +2,7 @@ import {apiFetch} from './access'
 import {useEffect,useState} from 'react'
 import {Download,GitCommitHorizontal,Play,Terminal,RefreshCw,GitBranch} from 'lucide-react'
 import './builds.css'
+import {GitHubEvents} from './GitHubEvents'
 import {Deployments} from './Deployments'
 
 interface Source {writable:boolean;id:string;branch:string;module:string;image:string}
@@ -11,7 +12,7 @@ interface Build {
  source_id:string;branch:string;module_dir:string;image:string;artifact_name:string|null
  run_id:number;revision:string;sha256:string|null;artifact_size:number|null
  status:string;created_at:string;worker_name:string|null;elapsed_ms:number|null
- output:string;webhook:boolean
+ output:string;webhook:boolean;github_event:string|null;pr_number:number|null;github_status:string|null
 }
 
 async function get<T>(path:string):Promise<T>{
@@ -180,7 +181,7 @@ function BuildPanel({labels,writable,sources,current,change}:Props & {
   <div className="buildLayout">
    <aside aria-label="빌드 이력">{items.map(b=><button key={b.run_id} aria-pressed={id===b.run_id} onClick={()=>select(b.run_id)}>
     <div className="line"><strong>#{b.run_id}</strong><span className={'badge '+b.status}>{labels[b.status]}</span></div>
-    <small>{b.revision.slice(0,8)} · {b.webhook?'GitHub':'수동'}</small>
+    <small>{b.revision.slice(0,8)} · {b.pr_number?'PR #'+b.pr_number:b.webhook?'GitHub':'수동'}</small>
     <small>{new Date(b.created_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'})}</small>
    </button>)}</aside>
    <div className="buildDetail">
@@ -190,13 +191,15 @@ function BuildPanel({labels,writable,sources,current,change}:Props & {
     <pre tabIndex={0} aria-label="빌드 로그">{expired?'로그 보존 기간이 만료됐습니다.':log||'출력 대기 중'}</pre>
     <p>{active.output}</p>
     <small>{active.source_id} · {active.branch} · {active.module_dir} · {active.image||'Go · Linux ARM64'}</small>
-     <small>Git SHA · {active.revision}</small>
+     {active.github_event&&<small>GitHub · {active.github_event} · {active.github_status??'상태 미전송'}</small>}
+    <small>Git SHA · {active.revision}</small>
     {active.sha256&&active.status==='SUCCEEDED'&&<>
      <small>SHA-256 · {active.sha256}</small>
      {active.artifact_expired_at?<small>산출물 보존 기간 만료</small>:<a className="download" href={'/api/builds/'+id+'/artifact'} download><Download size={16}/> {active.artifact_name||'실행 파일'} 다운로드 · {(active.artifact_size??0).toLocaleString()} B</a>}
     </>}
    </div>
   </div>}
-  <Deployments source={source} run={active} writable={writable}/>
+  <GitHubEvents source={source} runs={items.map(item=>item.run_id)} select={select}/>
+  <Deployments source={source} run={active} writable={writable&&!active?.pr_number}/>
  </div>
 }

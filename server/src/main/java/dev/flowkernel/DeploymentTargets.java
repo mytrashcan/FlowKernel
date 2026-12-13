@@ -75,6 +75,7 @@ final class DeploymentTargets {
 
         void clean(long id) {
             try {
+                verifyParent();
                 Files.deleteIfExists(candidate(id));
                 Files.deleteIfExists(backup(id));
             } catch (IOException e) {

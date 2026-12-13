@@ -22,11 +22,11 @@ class WebSecurity {
             throws Exception {
         return http
             .requestCache(cache->cache.disable())
-            .csrf(csrf->csrf.ignoringRequestMatchers("/api/builds/github"))
+            .csrf(csrf->csrf.ignoringRequestMatchers("/api/builds/github","/api/github/*"))
             .authorizeHttpRequests(rules->rules
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.GET,"/","/index.html","/assets/**","/api/session").permitAll()
-                .requestMatchers(HttpMethod.POST,"/api/login","/api/builds/github").permitAll()
+                .requestMatchers(HttpMethod.POST,"/api/login","/api/builds/github","/api/github/*").permitAll()
                 .requestMatchers(HttpMethod.GET,"/actuator/prometheus").access((auth,context)->{
                     String supplied=context.getRequest().getHeader("Authorization");
                     return new org.springframework.security.authorization.AuthorizationDecision(
@@ -81,7 +81,7 @@ class WebSecurity {
             } finally {
                 if (write || path.endsWith("/artifact") || res.getStatus()==403) {
                     if (req.getAttribute("audit.actor") instanceof String login) actor=login;
-                    if (path.equals("/api/builds/github")) actor=res.getStatus()==202?"github":"anonymous";
+                    if (path.equals("/api/builds/github") || path.startsWith("/api/github/")) actor=res.getStatus()/100==2?"github":"anonymous";
                     db.update("INSERT INTO audit_event(actor,action,target,response_code) VALUES (?,?,?,?)",
                         actor,req.getMethod()+" "+path.substring(0,Math.min(path.length(),180)),
                         req.getAttribute("audit.target"),failed?500:res.getStatus());

@@ -32,6 +32,7 @@ function fingerprint(db){
  if(sql(db,"SELECT to_regclass('flowkernel.build_retention') IS NOT NULL")==='t')names.push('build_retention')
  if(sql(db,"SELECT to_regclass('flowkernel.managed_source') IS NOT NULL")==='t')names.push('managed_source')
  if(sql(db,"SELECT to_regclass('flowkernel.deployment') IS NOT NULL")==='t')names.push('deployment')
+ if(sql(db,"SELECT to_regclass('flowkernel.github_delivery') IS NOT NULL")==='t')names.push('github_delivery')
  return Object.fromEntries(names.map(name=>{
   // Worker heartbeats continue while taking an online backup.
   const col=name==='worker_node'?"to_jsonb(t)-'last_seen'":'to_jsonb(t)'
@@ -87,11 +88,11 @@ async function backup(){
 }
 async function smoke(db,temp,restored,binary){
  const child=spawn(join(root,'.tools/jdk/bin/java.exe'),[
-  '-jar',join(root,'server/target/server-0.16.0-SNAPSHOT.jar'),'--server.port=0',
+  '-jar',join(root,'server/target/server-0.17.0-SNAPSHOT.jar'),'--server.port=0',
   '--server.address=127.0.0.1','--flowkernel.dispatch=false','--flowkernel.local-workers=false',
   '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/'+db
  ],{cwd:root,windowsHide:true,stdio:['ignore','pipe','ignore'],env:{...env,
-  FLOWKERNEL_DEPLOY_TARGETS:'',FLOWKERNEL_SOURCES:'',SPRING_DATASOURCE_PASSWORD:env.PGPASSWORD,FLOWKERNEL_REPO:root,FLOWKERNEL_BUILDS:join(temp,'builds')}})
+  FLOWKERNEL_GITHUB_HOOKS:'',FLOWKERNEL_DEPLOY_TARGETS:'',FLOWKERNEL_SOURCES:'',SPRING_DATASOURCE_PASSWORD:env.PGPASSWORD,FLOWKERNEL_REPO:root,FLOWKERNEL_BUILDS:join(temp,'builds')}})
  const stopped=new Promise(resolve=>child.once('close',resolve))
  let timer
  try{

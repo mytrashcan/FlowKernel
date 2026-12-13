@@ -64,7 +64,7 @@ final class GitSources {
         try { return action.get(); } finally { lock.unlock(); }
     }
 
-    private static boolean validPath(String value) {
+    static boolean validPath(String value) {
         return value != null && value.length() <= 160 && !value.contains("..")
             && !value.endsWith(".") && !value.endsWith(".lock") && !value.contains(".lock/")
             && value.matches("[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*");
@@ -111,15 +111,20 @@ final class GitSources {
 
     // Fetch outside the DB transaction. Never enqueue a different revision from the one reviewed.
     long pin(String id,String expected,ToLongFunction<Source> enqueue) {
-        return exclusive(id,()->enqueue.applyAsLong(checkout(id,expected)));
+        return exclusive(id,()->enqueue.applyAsLong(checkout(id,expected,source(id).branch())));
     }
 
-    private Source checkout(String id,String expected) {
+    long pinBranch(String id,String branch,String expected,ToLongFunction<Source> enqueue) {
+        if (!validPath(branch)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        return exclusive(id,()->enqueue.applyAsLong(checkout(id,expected,branch)));
+    }
+
+    private Source checkout(String id,String expected,String branch) {
         Remote remote = find(id);
         if (expected == null || !expected.matches("[0-9a-f]{40}"))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid commit");
         if (LOCAL.equals(id)) {
-            if (!head(id).equals(expected)) throw changed();
+            if (!branch.equals("main") || !head(id).equals(expected)) throw changed();
             return remote.source();
         }
         var environment=remote.environment().get();
@@ -127,11 +132,12 @@ final class GitSources {
             Path dir = Files.createDirectories(cache.resolve("repo-" + id + ".git"));
             if (!Files.exists(dir.resolve("HEAD"))) git(dir,"init","--bare","--quiet");
             git(dir,environment,"fetch","--quiet","--no-tags","--no-auto-maintenance","--depth=1",
-                remote.origin(),"refs/heads/" + remote.source().branch());
+                remote.origin(),"refs/heads/" + branch);
             String actual = sha(git(dir,"rev-parse","--verify","FETCH_HEAD^{commit}"));
             if (!actual.equals(expected)) throw changed();
             git(dir,"update-ref","refs/flowkernel/" + actual,actual);
-            return remote.source();
+            var s=remote.source();
+            return new Source(id,branch,s.module(),s.image());
         } catch (IOException e) {
             throw unavailable();
         }

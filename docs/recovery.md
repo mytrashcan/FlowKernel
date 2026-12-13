@@ -22,7 +22,7 @@ If the password changed, supply the admin password at backup time through `FLOWK
 
 1. Capture the PostgreSQL `flowkernel` schema, available build logs, step snapshots and successful artifacts. Active work or changed table fingerprints abort the backup. The comparison excludes worker `last_seen`.
 2. Check file checksums against the manifest and artifact sizes and hashes against the database. Checksums detect corruption. Restore only trusted backups.
-3. Restore into a randomly named database and temporary file tree. Compare row counts and contents for 14 tables, or 9–13 for older schemas. Leave the original database untouched.
+3. Restore into a randomly named database and temporary file tree. Compare row counts and contents for 15 tables, or 9–14 for older schemas. Leave the original database untouched.
 4. Start a separate loopback server with worker dispatch, scheduling and automatic cleanup disabled. Verify authentication, history, accounts, managed source count and the latest available successful download. Test ID allocation and clean up the temporary database and files.
 
 The backup preserves retention policies and expiry markers. Expired files are omitted from new local backups. Older backups remain unchanged. Review restored policies before starting a regular server.
@@ -42,3 +42,7 @@ From a clean `main` checkout run `./scripts/package-arm64.ps1`. Tests and builds
 ## Deployment state
 
 Backups include deployment records. Target configuration, installed files and rollback copies live outside the build store. Back them up together while no deployment is active. Verification disables deployment targets. Restore the original absolute paths, endpoint settings and matching files before restarting the regular controller. Startup rolls interrupted deployments back only when the stored target fingerprint matches. Keep targets offline if a rollback needs repair.
+
+## GitHub deliveries
+
+The database includes delivery IDs, payload hashes and reporting progress. Store the private hook configuration separately. The verification server disables hooks. Restoring the live controller may resume pending checkouts and status posts. Stop the original instance first and check that the restored repository mapping and credentials are current.

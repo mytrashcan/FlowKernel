@@ -19,3 +19,7 @@ The maintainer will use the private advisory to clarify the report, assess affec
 - Keep master keys separate from database backups. Never attach `.env`, `.data/`, Git tokens, database dumps or unredacted logs to a report. If a credential was exposed, revoke it with its issuer.
 
 See the [architecture decisions](docs/architecture.md) and [recovery guide](docs/recovery.md) for details.
+
+## GitHub and deployment configuration
+
+Treat hook configuration as a secret. Keep deployment paths, health endpoints and status API hosts under administrator control. Restrict write access to trusted branches, including those matching PR head rules. The webhook verifies the sender and commit identity. Code review remains the repository owner’s responsibility.

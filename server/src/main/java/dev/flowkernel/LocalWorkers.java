@@ -37,6 +37,8 @@ class LocalWorkers {
             builder.environment().remove("FLOWKERNEL_CI_PASSWORD");
             builder.environment().remove("FLOWKERNEL_METRICS_TOKEN");
             builder.environment().remove("FLOWKERNEL_SOURCES");
+            builder.environment().remove("FLOWKERNEL_GITHUB_HOOKS");
+            builder.environment().remove("FLOWKERNEL_DEPLOY_TARGETS");
             builder.environment().put("FLOWKERNEL_GRPC","127.0.0.1:"+dispatcher.port());
             builder.environment().put("FLOWKERNEL_LOCAL","true");
             Process process = builder.inheritIO().start();
