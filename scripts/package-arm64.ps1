@@ -27,7 +27,7 @@ try {
         [IO.File]::WriteAllText($file.FullName,$content)
     }
     [IO.File]::WriteAllText("$stage/REVISION","$revision`n")
-    Copy-Item server/target/server-0.19.1-SNAPSHOT.jar "$stage/image/server.jar"
+    Copy-Item server/target/server-0.19.1.jar "$stage/image/server.jar"
     git bundle create "$stage/image/source.bundle" refs/heads/main
     if ($LASTEXITCODE) { throw 'Bundle creation failed' }
     git bundle verify "$stage/image/source.bundle"

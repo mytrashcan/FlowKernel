@@ -29,7 +29,7 @@ jobs:
         run: |
           git bundle create infra/quickstart/source.bundle HEAD
           git rev-parse HEAD > infra/quickstart/REVISION
-          sh quickstart.sh
+          FLOWKERNEL_IMAGE=127.0.0.1:1/flowkernel:unavailable sh quickstart.sh
           test "$(docker image inspect flowkernel-local:flowkernel-demo --format '{{.Architecture}}')" = "${{ matrix.arch }}"
           if [ "${{ matrix.arch }}" = amd64 ]; then
             npm ci --prefix frontend --ignore-scripts --no-audit --no-fund

@@ -16,7 +16,8 @@ FROM maven:3.9-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35c
 WORKDIR /build/server
 COPY --from=source /src/server/ ./
 COPY --from=web /web/dist/ ../frontend/dist/
-RUN --mount=type=cache,target=/root/.m2 mvn -B -q -Dmaven.test.skip=true package && cp target/server-*.jar /server.jar
+RUN --mount=type=cache,target=/root/.m2 (mvn -B -q -Dmaven.test.skip=true package || \
+    (sleep 15 && mvn -B -q -U -Dmaven.test.skip=true package)) && cp target/server-*.jar /server.jar
 
 FROM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
 COPY --from=cli /usr/local/bin/docker /usr/local/bin/docker
