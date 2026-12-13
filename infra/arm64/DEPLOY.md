@@ -1,6 +1,6 @@
-# FlowKernel 0.17.0 · Linux ARM64
+# FlowKernel 0.17.1 · Linux ARM64
 
-The target is an OCI Ampere A1 with 2 OCPUs and 12 GB RAM. Install Docker Engine, Compose v2 (2.39 or later recommended), OpenSSL, curl, GNU coreutils and tar on Linux ARM64. The first build downloads Docker Hub images and Go modules. The archive contains the controller, web console, ARM64 worker, a Git bundle of main for self-builds and monitoring configuration. `REVISION` identifies the bundled commit. Live OCI deployment remains unverified.
+The target is an OCI Ampere A1 with 2 OCPUs and 12 GB RAM. Install Docker Engine, Compose v2 (2.39 or later recommended), OpenSSL, curl, GNU coreutils and tar on Linux ARM64. The first build downloads Docker Hub images and Go modules. The archive contains the controller, web console, ARM64 worker, a Git bundle of main for self-builds and monitoring configuration. `REVISION` identifies the bundled commit. The built-in Go workflow ran on an OCI Ampere A1 with Ubuntu 24.04, Docker Engine 29.1.3 and Compose 2.40.3. Backup verification also needs Python 3.10 or later.
 
 On upgrade, sign in as an admin and assign project access under **Administration → Project permissions**, including for the built-in source. Give each project a permanent ID.
 
@@ -9,9 +9,9 @@ On upgrade, sign in as an admin and assign project access under **Administration
 Place the archive and checksum together. Start on a host without an existing Compose project named `flowkernel`.
 
 ```sh
-sha256sum -c FlowKernel-0.17.0-linux-arm64.tar.gz.sha256
-tar -xzf FlowKernel-0.17.0-linux-arm64.tar.gz
-cd flowkernel-0.17.0
+sha256sum -c FlowKernel-0.17.1-linux-arm64.tar.gz.sha256
+tar -xzf FlowKernel-0.17.1-linux-arm64.tar.gz
+cd flowkernel-0.17.1
 sh start.sh
 ```
 
@@ -48,9 +48,21 @@ Drain work before running `sh backup.sh`. It briefly stops the app and restarts 
 
 Use `docker compose down` to stop and `sh start.sh` to restart. Adding `-v` removes persistent volumes. Before upgrading, back up data, securely transfer `.env`, `private/` and custom configuration, and retain the Compose project name and volumes. Editing `.env` cannot change an initialized database password.
 
+## Verify a backup
+
+From the extracted package, run the following with Docker access. Choose a completed, trusted backup. Keep enough free disk for a temporary copy of the database.
+
+```sh
+python3 verify-backup.py /absolute/path/to/backups/YYYYMMDDTHHMMSSZ
+```
+
+The command checks both archive digests, restores the dump into a disposable PostgreSQL container with networking disabled and checks the size and SHA-256 of each retained artifact. It prints run, build and verified artifact counts. A nonzero exit means verification failed. Keep the original data and investigate before restoring. The verifier removes its temporary container and volume on exit.
+
+This check can run while the application is online. It does not start a second controller, validate credentials or restore deployment targets. Checksums cannot authenticate an untrusted backup.
+
 ## Restore to an empty host
 
-Use a trusted backup and the same package version. Stop the original instance to prevent duplicate scheduled work. Extract the archive on a clean host with no existing volumes. Enter `flowkernel-0.17.0` and replace the backup path below.
+Use a trusted backup and the same package version. Stop the original instance to prevent duplicate scheduled work. Extract the archive on a clean host with no existing volumes. Enter `flowkernel-0.17.1` and replace the backup path below.
 
 **Before starting the restored application**, ensure its configuration includes the original master key, Git hosts, trusted CA and any source configuration. On a fresh host run `sh init.sh` first, then securely replace the generated `MASTER_KEY` with the original. Keep the new host’s database credentials consistent with its new database. Review saved retention settings before allowing automatic cleanup.
 

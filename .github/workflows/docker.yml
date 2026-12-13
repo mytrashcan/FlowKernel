@@ -2,7 +2,7 @@ name: Docker builds
 on:
   push:
     branches: [main, 'feature/**']
-    paths: ['worker/**', 'server/**', 'frontend/**', 'scripts/verify-sources.mjs', 'scripts/verify-managed.mjs', 'scripts/verify-github.mjs', 'examples/ci/**', '.github/workflows/docker.yml']
+    paths: ['infra/arm64/**', 'scripts/test-backup.py', 'worker/**', 'server/**', 'frontend/**', 'scripts/verify-sources.mjs', 'scripts/verify-managed.mjs', 'scripts/verify-github.mjs', 'examples/ci/**', '.github/workflows/docker.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,6 +30,8 @@ jobs:
         with:
           go-version: '1.27.5'
           cache-dependency-path: worker/go.sum
+      - name: Check backup integrity rules
+        run: python3 scripts/test-backup.py
       - name: Prepare offline build images
         run: |
           docker pull gcc:14-bookworm

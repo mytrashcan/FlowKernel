@@ -8,12 +8,12 @@ try {
     $revision = git rev-parse HEAD
     & "$PSScriptRoot/dev.ps1"
     if ((git status --porcelain) -or (git rev-parse HEAD) -ne $revision) { throw 'Checkout changed during build' }
-    $name = 'flowkernel-0.17.0'
+    $name = 'flowkernel-0.17.1'
     $parent = "$tools/release-$([guid]::NewGuid().ToString('N'))"
     $stage = "$parent/$name"
     New-Item -ItemType Directory "$stage/image" | Out-Null
     Copy-Item LICENSE "$stage/LICENSE"
-    foreach ($item in 'compose.yaml','init-db.sh','init.sh','start.sh','backup.sh','DEPLOY.md','image/Dockerfile','image/.dockerignore') {
+    foreach ($item in 'compose.yaml','init-db.sh','init.sh','start.sh','backup.sh','verify-backup.py','DEPLOY.md','image/Dockerfile','image/.dockerignore') {
         Copy-Item -LiteralPath "infra/arm64/$item" "$stage/$item"
     }
     foreach ($item in (git ls-files infra/prometheus infra/grafana)) {
@@ -27,7 +27,7 @@ try {
         [IO.File]::WriteAllText($file.FullName,$content)
     }
     [IO.File]::WriteAllText("$stage/REVISION","$revision`n")
-    Copy-Item server/target/server-0.17.0-SNAPSHOT.jar "$stage/image/server.jar"
+    Copy-Item server/target/server-0.17.1-SNAPSHOT.jar "$stage/image/server.jar"
     git bundle create "$stage/image/source.bundle" refs/heads/main
     if ($LASTEXITCODE) { throw 'Bundle creation failed' }
     git bundle verify "$stage/image/source.bundle"
@@ -49,7 +49,7 @@ try {
         (Get-FileHash $file.FullName).Hash.ToLowerInvariant() + '  ' + $path
     }
     [IO.File]::WriteAllText("$stage/SHA256SUMS",($lines -join "`n")+"`n")
-    $archive = 'FlowKernel-0.17.0-linux-arm64.tar.gz'
+    $archive = 'FlowKernel-0.17.1-linux-arm64.tar.gz'
     tar.exe -czf "$dest/$archive" -C $parent $name
     if ($LASTEXITCODE) { throw 'Archive failed' }
     $hash = (Get-FileHash "$dest/$archive").Hash.ToLowerInvariant()
