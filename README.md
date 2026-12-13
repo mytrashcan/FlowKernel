@@ -22,7 +22,7 @@
   <a href="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml"><img alt="Docker integration tests on main" src="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml/badge.svg?branch=main"></a>
 </p>
 
-**v0.18.0 · [Remote workers](docs/remote-workers.md)** — Choose a trusted machine for a manual build. FlowKernel sends the pinned source, streams logs back and verifies the uploaded artifact before you can download or [deploy it](#deploy-an-artifact).
+**v0.18.1 · [Worker pools](docs/remote-workers.md)** — Pick a specific worker or let the next available machine on your chosen platform take the build. FlowKernel sends the pinned source, streams logs back and verifies the uploaded artifact before you can download or [deploy it](#deploy-an-artifact).
 
 ![Build history with a remote worker selected, Go tests, commit and verified ARM64 download](docs/build-console.png)
 
@@ -389,11 +389,11 @@ Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the depl
 
 ## Roadmap
 
-The current version supports named remote targets for manual builds. GitHub events still run locally. The following targets are proposed and may change as testing progresses.
+Manual builds support named workers, automatic platform routing and one optional retry after a lost lease. GitHub events still run locally. The following targets are proposed and may change as testing progresses.
 
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |
-| **v0.18.x · Distributed workers** | Extend the [two-host drill](docs/remote-workers.md#two-host-validation) to sustained workloads and reconnection. | Interrupt large uploads, reconnect workers and verify cleanup and later builds under load. |
+| **v0.18.x · Distributed workers** | Extend the [two-host drill](docs/remote-workers.md#two-host-validation) to sustained workloads. | Interrupt large uploads and verify cleanup and later builds under load. |
 | **Next · Disaster recovery** | Rehearse a full migration between two separate ARM64 hosts. | Restore to a clean host, reconnect a private project and compare downloaded artifacts with the original digests. |
 | **v1.0 target · Internal pilot** | Document operating limits, incident response and upgrade procedures for a small team. | Have separate operators reproduce a deployment, a rollback and a backup restore from the published instructions. |
 

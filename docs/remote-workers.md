@@ -18,7 +18,7 @@ sequenceDiagram
 
 ## 1. Prepare a worker
 
-Use matching v0.18.0 controller and worker binaries. Run the worker under a dedicated OS account. On a Linux worker with Go installed, build from the repository root.
+Use matching v0.18.1 controller and worker binaries. Run the worker under a dedicated OS account. On a Linux worker with Go installed, build from the repository root.
 
 ```sh
 (cd worker && go build -o ../flowkernel-worker .)
@@ -56,7 +56,7 @@ Names must be unique and use 1–48 letters, digits, underscores or hyphens. The
 
 ## 3. Connect over SSH
 
-The gRPC server listens on the controller's loopback interface. On the worker, use an authenticated SSH connection to a host running the controller directly. Keep the tunnel open.
+A directly hosted controller listens on loopback by default. For a containerized controller, first enable the [ARM64 Compose overlay](../infra/arm64/DEPLOY.md#remote-worker-overlay). On the worker, open an authenticated SSH connection to the controller host. Keep the tunnel open.
 
 ```sh
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:19797:127.0.0.1:9797 user@controller
@@ -68,21 +68,31 @@ In another terminal on the worker, run the agent.
 FLOWKERNEL_GRPC=127.0.0.1:19797 FLOWKERNEL_TOKEN="$(cat worker.token)" ./flowkernel-worker serve arm-builder
 ```
 
-The local gRPC transport uses plaintext inside the tunnel. Do not expose port 9797. The stock ARM64 Compose package runs gRPC inside the app container's network namespace. An SSH tunnel to the Docker host alone cannot reach it. Use the direct controller setup above for this release.
+The local gRPC transport uses plaintext inside the tunnel. Do not expose port 9797. The Compose overlay publishes gRPC only on host loopback. Inside the Compose network, other containers can reach the listener. Keep that network private.
 
 ## 4. Run and recover
 
-Under **Builds**, choose the repository, select the named worker and click **Test & build**. The worker selector appears only for writable projects with configured targets. Check the worker's online status in the dashboard. A configured target can be offline.
+Under **Builds**, choose the repository, select a worker or platform and click **Test & build**. The worker selector appears only for writable projects with configured targets. Check the worker's online status in the dashboard. A configured target can be offline.
 
-- The queue records the name and platform at submission. A mismatched or disconnected worker leaves the build queued. Cancel it or reconnect the correct worker.
-- After assignment a worker renews an eight-second lease. An expired run becomes `INTERRUPTED`. Check any side effects before submitting another build. Automatic reassignment is disabled.
+| Selection | Who can claim the build? | If no eligible worker is idle |
+| --- | --- | --- |
+| Local pool | Local workers | Wait for a local slot |
+| Named worker | Only that identity with the configured platform and project grant | Wait for that worker |
+| Auto · linux/arm64 | The first idle, authorized remote worker polling from that platform | Wait for a matching worker |
+
+Auto uses one concurrent slot per identity. Faster workers can claim more work as they finish. There is no CPU sampling or round-robin guarantee. To create a pool, register multiple distinct workers with the same platform and overlapping source grants.
+
+**Retry once on disconnect** is optional for Auto builds. Enable it only if repeating the workflow is safe. A worker can finish an external operation before the controller notices a lost connection. An expired lease creates a separate run with the same commit, source, module, branch, image and platform. The interrupted run links to its replacement. The original worker may reclaim the new run after reconnecting. Failed tests, timeouts and cancellations never trigger this retry.
+
+- Workers reconnect when the tunnel returns. A transient transport error can retry a snapshot or file chunk up to twice. An identical last chunk is acknowledged without appending duplicate bytes.
+- After assignment a worker renews an eight-second lease. An expired run becomes `INTERRUPTED`. With the default settings, check for side effects before submitting a new build.
 - The controller streams a Git archive of at most 40 MiB. The worker checks the 32 MiB extracted file limit. The 180-second build deadline includes transfers.
 - Logs arrive during execution. Docker step details arrive at completion. Artifacts are limited to 64 MiB. The controller rejects out-of-order writes and verifies size and digest before a successful download is available.
 - The host platform describes the worker. The built-in Go builder still targets Linux ARM64. GitHub deliveries, schedules and submissions without a target continue to use the local pool.
 
 ## Reproduce the integration test
 
-After building, run `node scripts/verify-sources.mjs` with the [local prerequisites](../README.md#add-a-repository). The fixture launches a separate worker process on loopback without controller paths, checks a rejected token, then verifies an authorized build and download. Linux CI also routes a Docker DAG through that worker. This automated test uses one host.
+After building, run `node scripts/verify-sources.mjs` with the [local prerequisites](../README.md#add-a-repository). The fixture launches a separate worker process on loopback without controller paths, checks a rejected token, then verifies an authorized build and download. The test then submits a platform build while the worker is offline, reconnects it and checks the artifact digest. Linux CI also routes a Docker DAG through the pool. This automated test uses one host.
 
 ## Two-host validation
 

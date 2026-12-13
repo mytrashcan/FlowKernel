@@ -168,3 +168,11 @@ Manual builds can pin a worker identity and host platform. The controller reads 
 A remote worker receives the pinned project directory from Git over a loopback gRPC connection carried by SSH. It uses a temporary workspace and returns log chunks, final step state and artifact bytes. The controller derives filenames from build metadata, serializes writes with the run lock and verifies the final digest before success. A durable upload marker lets the controller clean incomplete artifacts after a terminal result.
 
 The explicit target avoids silently running code on an unintended machine. An offline target can leave work queued. Lease loss interrupts running work without automatic replay. SSH tunnel lifecycle and worker process supervision remain operator responsibilities.
+
+## ADR 021 · Platform pools and lease recovery
+
+The queue stores the selected worker separately from the requested platform. A null platform keeps work local. A platform without a name opens the build to idle remote workers with matching project access. Each worker claims one run under the existing row lock. This pull model distributes work according to availability without trusting reported CPU load.
+
+Platform builds can opt into one replacement on lease loss. A single SQL statement interrupts the original run, creates the linked attempt and copies immutable checkout metadata. Fresh run IDs isolate uploads. A unique retry link and the original status transition prevent duplicate replacements. Build failures do not use the generic job retry path. Operators must consider external side effects before enabling replay.
+
+The controller accepts an exact repeat of the last file chunk when its acknowledgement was lost. Conflicting content, gaps and stale leases remain invalid. Container deployments can opt into a second host-loopback port with the Compose overlay. Only trusted containers should join that network.
