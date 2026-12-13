@@ -41,6 +41,28 @@ final class RemoteWorkers {
         }
     }
 
+    record Target(String name,String platform,boolean retry) {}
+
+    Target select(String source,Map<String,String> request) {
+        String retry=request.getOrDefault("retryOnDisconnect","false");
+        if (!"true".equals(retry) && !"false".equals(retry))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if (request.containsKey("platform")) {
+            String platform=request.get("platform");
+            if (request.containsKey("worker") || entries.values().stream().noneMatch(e->
+                    e.platform().equals(platform) && e.sources().contains(source)))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+            return new Target(null,platform,Boolean.parseBoolean(retry));
+        }
+        if (Boolean.parseBoolean(retry)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        if (!request.containsKey("worker")) return null;
+        if (request.get("worker")==null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        var entry=target(request.get("worker"),source);
+        return new Target(entry.name(),entry.platform(),false);
+    }
+
+    boolean enabled() { return !entries.isEmpty(); }
+
     boolean configured(String name) { return entries.containsKey(name); }
 
     Entry target(String name,String source) {

@@ -47,7 +47,7 @@ func agent(name string) error {
 	node := &rpc.Node{Name: name, Platform: runtime.GOOS + "/" + runtime.GOARCH}
 	for {
 		req, cancel := context.WithTimeout(ctx, 2*time.Second)
-		a, err := client.Poll(req, node)
+		a, err := client.Poll(req, node, grpc.WaitForReady(true))
 		cancel()
 		if err != nil {
 			if os.Getenv("FLOWKERNEL_LOCAL") == "true" && time.Since(lastContact) > 15*time.Second {
@@ -70,7 +70,7 @@ func agent(name string) error {
 		}
 		for attempt := 0; attempt < 3; attempt++ {
 			req, cancel := context.WithTimeout(ctx, time.Second)
-			ack, err := client.Complete(req, report)
+			ack, err := client.Complete(req, report, grpc.WaitForReady(true))
 			cancel()
 			if err == nil {
 				log.Printf("run=%d accepted=%t", a.Lease.Id, ack.Accepted)

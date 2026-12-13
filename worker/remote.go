@@ -10,12 +10,43 @@ import (
 	"time"
 
 	"flowkernel/worker/rpc"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
+
+// Keep retries within the lease window. The heartbeat loop cancels the build
+// if it cannot renew the lease. Never replay a workflow on a transport error.
+func retryTransfer(ctx context.Context, send func(context.Context) error) error {
+	var err error
+	for attempt := 0; attempt < 3; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(time.Duration(attempt) * 150 * time.Millisecond):
+			}
+		}
+		err = send(ctx)
+		if status.Code(err) != codes.Unavailable && status.Code(err) != codes.DeadlineExceeded {
+			return err
+		}
+	}
+	return err
+}
 
 // Drain the stream through its final status before allowing execution. A valid
 // tar end marker by itself does not prove that git archive succeeded.
 func receiveSource(ctx context.Context, client rpc.ControlPlaneClient, lease *rpc.Lease, temp, work string) error {
-	stream, err := client.Snapshot(ctx, lease)
+	return retryTransfer(ctx, func(ctx context.Context) error {
+		req, cancel := context.WithCancel(ctx)
+		defer cancel()
+		return fetchSnapshot(req, client, lease, temp, work)
+	})
+}
+
+func fetchSnapshot(ctx context.Context, client rpc.ControlPlaneClient, lease *rpc.Lease, temp, work string) error {
+	stream, err := client.Snapshot(ctx, lease, grpc.WaitForReady(true))
 	if err != nil {
 		return err
 	}
@@ -23,6 +54,7 @@ func receiveSource(ctx context.Context, client rpc.ControlPlaneClient, lease *rp
 	if err != nil {
 		return err
 	}
+	defer os.Remove(file.Name())
 	defer file.Close()
 	total := 0
 	for {
@@ -74,11 +106,21 @@ func (t *transfer) send(ctx context.Context, name string, kind rpc.UploadChunk_K
 	for {
 		n, err := file.Read(buf)
 		if n > 0 {
-			req, cancel := context.WithTimeout(ctx, 5*time.Second)
-			ack, sendErr := t.client.Upload(req, &rpc.UploadChunk{Lease: t.lease, Kind: kind, Offset: offset, Data: buf[:n]})
-			cancel()
-			if sendErr != nil || !ack.GetAccepted() {
-				return errors.New("controller rejected build file transfer")
+			chunk := &rpc.UploadChunk{Lease: t.lease, Kind: kind, Offset: offset, Data: buf[:n]}
+			sendErr := retryTransfer(ctx, func(ctx context.Context) error {
+				req, cancel := context.WithTimeout(ctx, 5*time.Second)
+				defer cancel()
+				ack, err := t.client.Upload(req, chunk, grpc.WaitForReady(true))
+				if err != nil {
+					return err
+				}
+				if !ack.GetAccepted() {
+					return errors.New("controller rejected build file transfer")
+				}
+				return nil
+			})
+			if sendErr != nil {
+				return sendErr
 			}
 			offset += int64(n)
 			if kind == rpc.UploadChunk_LOG {

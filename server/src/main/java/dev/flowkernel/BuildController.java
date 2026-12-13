@@ -65,12 +65,8 @@ class BuildController {
     Map<String,Long> submit(Authentication auth,@RequestBody Map<String,String> body) {
         String source=body.getOrDefault("source",GitSources.LOCAL);
         projects.scope(auth).require(source,true);
-        if (body.containsKey("worker")) {
-            String worker=body.get("worker");
-            if (worker==null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-            return Map.of("id",builds.submitRemote(source,body.get("revision"),remotes.target(worker,source)));
-        }
-        return Map.of("id",builds.submitSource(source,body.get("revision"),null));
+        var target=remotes.select(source,body);
+        return Map.of("id",builds.submitManual(source,body.get("revision"),target));
     }
 
     @PostMapping(value="/github",consumes=MediaType.APPLICATION_JSON_VALUE)

@@ -26,14 +26,21 @@ class Dispatcher extends ControlPlaneGrpc.ControlPlaneImplBase {
     private final Server server;
     private final ProjectSecrets secrets;
 
+    Dispatcher(RunQueue queue, WorkerPool pool, ProjectSecrets secrets, int port,String token) {
+        this(queue,pool,secrets,port,token,false);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
     Dispatcher(RunQueue queue, WorkerPool pool, ProjectSecrets secrets, @Value("${flowkernel.grpc-port:9797}") int port,
-               @Value("${FLOWKERNEL_TOKEN}") String token) {
+               @Value("${FLOWKERNEL_TOKEN}") String token, @Value("${FLOWKERNEL_CONTAINER_GRPC:false}") boolean containerGrpc) {
         this.secrets = secrets;
         this.queue = queue;
         this.pool = pool;
         if (token.length()<32) throw new IllegalArgumentException("Worker token too short");
         if (pool.remotes().authenticate(token)!=null) throw new IllegalArgumentException("Worker tokens must be distinct");
-        server = NettyServerBuilder.forAddress(new InetSocketAddress("127.0.0.1",port))
+        if (containerGrpc && !pool.remotes().enabled())
+            throw new IllegalArgumentException("Container gRPC requires configured remote workers");
+        server = NettyServerBuilder.forAddress(new InetSocketAddress(containerGrpc?"0.0.0.0":"127.0.0.1",port))
             .maxInboundMessageSize(264*1024).addService(this).intercept(new Auth(token,pool.remotes())).build();
     }
 

@@ -181,7 +181,10 @@ class QueueTest {
         files.cleanUploads();
         var path=temp.resolve(Long.toString(id)).resolve(Builds.FILE);
         assertThat(path).exists();
-        Assertions.assertThrows(IllegalArgumentException.class,()->files.upload(chunk));
+        files.upload(chunk);
+        assertThat(path).hasSize(6);
+        var conflict=chunk.toBuilder().setData(com.google.protobuf.ByteString.copyFromUtf8("change")).build();
+        Assertions.assertThrows(IllegalArgumentException.class,()->files.upload(conflict));
         var bad=Report.newBuilder().setLease(lease).setArtifactSize(6).setSha256("a".repeat(64)).build();
         Assertions.assertThrows(IllegalArgumentException.class,()->files.verify(bad,false));
         db.update("UPDATE job_run SET lease_until=now()-interval '1 second' WHERE id=?",id);
@@ -191,6 +194,62 @@ class QueueTest {
         files.cleanUploads();
         assertThat(path).doesNotExist();
         assertThat(queue.find(id).orElseThrow()).containsEntry("status","INTERRUPTED");
+    }
+
+    private long pooledBuild(boolean retry) {
+        return db.queryForObject("""
+            WITH queued AS (INSERT INTO job_run(job,retries) VALUES ('worker-ci',?) RETURNING id)
+            INSERT INTO ci_build(run_id,revision,source_id,branch,module_dir,image,target_platform)
+            SELECT id,repeat('b',40),'reports','release','app','test:1','linux/arm64' FROM queued RETURNING run_id
+            """,Long.class,retry?1:0);
+    }
+
+    private Assignment pollRemote(String name,String platform,String source) {
+        var entry=new RemoteWorkers.Entry(name,platform,"",java.util.List.of(source));
+        return pool.poll(Node.newBuilder().setName(name).setPlatform(platform).build(),entry);
+    }
+
+    @Test void poolDispatchesOnlyToIdleEligibleWorkers() {
+        long first=pooledBuild(true),second=pooledBuild(false);
+        assertThat(claim()).isEmpty();
+        assertThat(pollRemote("wrong","linux/amd64","reports").hasLease()).isFalse();
+        assertThat(pollRemote("other","linux/arm64","ledger").hasLease()).isFalse();
+        var lease=pollRemote("edge1","linux/arm64","reports").getLease();
+        assertThat(lease.getId()).isEqualTo(first);
+        assertThat(pollRemote("edge1","linux/arm64","reports").hasLease()).isFalse();
+        assertThat(pollRemote("edge2","linux/arm64","reports").getLease().getId()).isEqualTo(second);
+        assertThat(pool.complete(Report.newBuilder().setLease(lease).setExitCode(1).build())).isTrue();
+        assertThat(queue.recent()).hasSize(2);
+        assertThat(queue.find(first).orElseThrow()).containsEntry("status","FAILED");
+    }
+
+    @Test void expiredPoolLeaseCreatesOnlyOneFreshAttempt() throws Exception {
+        long first=pooledBuild(true);
+        var old=pollRemote("edge1","linux/arm64","reports").getLease();
+        db.update("UPDATE job_run SET lease_until=now()-interval '1 second' WHERE id=?",first);
+        try (var threads=Executors.newFixedThreadPool(2)) {
+            var a=threads.submit(queue::recover);
+            var b=threads.submit(queue::recover);
+            a.get();
+            b.get();
+        }
+        assertThat(pool.heartbeat(old)).isFalse();
+        assertThat(pool.complete(Report.newBuilder().setLease(old).build())).isFalse();
+        assertThat(queue.recent()).hasSize(2);
+        assertThat(claim()).isEmpty();
+        var next=pollRemote("edge2","linux/arm64","reports");
+        assertThat(next.getRemote()).isTrue();
+        assertThat(next.getRevision()).isEqualTo("b".repeat(40));
+        assertThat(next.getBranch()).isEqualTo("release");
+        assertThat(next.getImage()).isEqualTo("test:1");
+        assertThat(next.getModuleDir()).isEqualTo("app");
+        assertThat(next.getLease().getToken()).isNotEqualTo(old.getToken());
+        long second=next.getLease().getId();
+        assertThat(queue.find(second).orElseThrow()).containsEntry("retry_of",first);
+        db.update("UPDATE job_run SET lease_until=now()-interval '1 second' WHERE id=?",second);
+        queue.recover();
+        assertThat(queue.recent()).hasSize(2);
+        assertThat(queue.find(second).orElseThrow()).containsEntry("status","INTERRUPTED");
     }
 
     @Test void rejectAnonymousPoll() throws Exception {

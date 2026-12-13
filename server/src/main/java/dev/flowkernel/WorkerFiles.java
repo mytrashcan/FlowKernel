@@ -30,7 +30,8 @@ class WorkerFiles {
     private Checkout checkout(Lease lease,boolean lock) {
         return db.query("""
             SELECT source_id,module_dir,revision,image<>'' FROM ci_build b JOIN job_run r ON r.id=b.run_id
-            WHERE r.id=? AND r.worker_name=? AND b.target_worker=r.worker_name AND r.lease_token=?
+            WHERE r.id=? AND r.worker_name=? AND b.target_platform IS NOT NULL
+              AND (b.target_worker IS NULL OR b.target_worker=r.worker_name) AND r.lease_token=?
               AND r.status='RUNNING' AND r.lease_until>clock_timestamp()
             """+(lock?" FOR UPDATE OF r":""), (rs,i)->new Checkout(rs.getString(1),rs.getString(2),
                 rs.getString(3),rs.getBoolean(4)),lease.getId(),lease.getWorker(),UUID.fromString(lease.getToken()))
@@ -82,7 +83,7 @@ class WorkerFiles {
                 if (!id.matches("[1-9][0-9]{0,17}")) continue;
                 var rows=db.queryForList("""
                     SELECT image,sha256 FROM ci_build JOIN job_run ON id=run_id
-                    WHERE id=? AND target_worker IS NOT NULL AND finished_at IS NOT NULL
+                    WHERE id=? AND target_platform IS NOT NULL AND finished_at IS NOT NULL
                     """,Long.parseLong(id));
                 if (rows.isEmpty()) continue;
                 var row=rows.getFirst();
@@ -123,6 +124,12 @@ class WorkerFiles {
             }
             if (chunk.getKind()==UploadChunk.Kind.STEPS) {
                 if (chunk.getOffset()!=0) throw new IllegalArgumentException();
+                Path steps=dir.resolve(file);
+                if (Files.exists(steps,LinkOption.NOFOLLOW_LINKS)) {
+                    if (Files.isRegularFile(steps,LinkOption.NOFOLLOW_LINKS) && Files.size(steps)==length
+                        && Arrays.equals(Files.readAllBytes(steps),chunk.getData().toByteArray())) return;
+                    throw new IllegalArgumentException();
+                }
                 Path tmp=Files.createTempFile(dir,"steps-",".tmp");
                 try {
                     Files.write(tmp,chunk.getData().toByteArray());
@@ -133,7 +140,15 @@ class WorkerFiles {
                 return;
             }
             try (var channel=Files.newByteChannel(dir.resolve(file),StandardOpenOption.CREATE,
-                    StandardOpenOption.WRITE,LinkOption.NOFOLLOW_LINKS)) {
+                    StandardOpenOption.WRITE,StandardOpenOption.READ,LinkOption.NOFOLLOW_LINKS)) {
+                // An acknowledgement may be lost after the last chunk reached disk.
+                if (channel.size()==chunk.getOffset()+length) {
+                    channel.position(chunk.getOffset());
+                    var previous=java.nio.ByteBuffer.allocate(length);
+                    while (previous.hasRemaining()) if (channel.read(previous)<0) throw new EOFException();
+                    if (previous.flip().equals(chunk.getData().asReadOnlyByteBuffer())) return;
+                    throw new IllegalArgumentException();
+                }
                 if (channel.size()!=chunk.getOffset()) throw new IllegalArgumentException();
                 channel.position(chunk.getOffset());
                 var buf=chunk.getData().asReadOnlyByteBuffer();

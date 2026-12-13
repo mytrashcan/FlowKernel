@@ -57,8 +57,8 @@ class RunQueue {
         return db.query("""
             UPDATE job_run SET status='RUNNING', started_at=now(), worker_name=?, lease_token=?, lease_until=now()+interval '8 seconds'
             WHERE id=(SELECT r.id FROM job_run r LEFT JOIN ci_build b ON b.run_id=r.id
-                      WHERE status='QUEUED' AND ((?::text IS NULL AND b.target_worker IS NULL)
-                        OR (b.target_worker=? AND b.target_platform=? AND b.source_id=ANY(?::text[])))
+                      WHERE status='QUEUED' AND ((?::text IS NULL AND b.target_platform IS NULL)
+                        OR ((b.target_worker IS NULL OR b.target_worker=?) AND b.target_platform=? AND b.source_id=ANY(?::text[])))
                       AND available_at<=now() ORDER BY priority DESC,r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED)
             RETURNING id, job
             """, (rs, i) -> new Claim(rs.getLong(1), rs.getString(2)),worker,token,platform,worker,platform,sources).stream().findFirst();
@@ -70,14 +70,27 @@ class RunQueue {
             WHERE id=? AND status='RUNNING' RETURNING *)
             INSERT INTO job_run(job,priority,retries,attempt,retry_of,available_at,schedule_id,pipeline_id,step_name,needs)
             SELECT job,priority,retries,attempt+1,id,now()+interval '2 seconds' * (1 << (attempt-1)),schedule_id,pipeline_id,step_name,needs
-            FROM done WHERE status IN ('FAILED','TIMED_OUT') AND attempt<=retries
+            FROM done WHERE job<>'worker-ci' AND status IN ('FAILED','TIMED_OUT') AND attempt<=retries
             """, result.status(), result.exitCode(), result.elapsedMs(), result.output(), id);
     }
 
     void recover() {
         db.update("""
-            UPDATE job_run SET status='INTERRUPTED', finished_at=now(), output='Worker result unavailable'
-            WHERE status='RUNNING' AND COALESCE(lease_until,started_at) <= now()
+            WITH lost AS (
+                UPDATE job_run SET status='INTERRUPTED', finished_at=now(), output='Worker result unavailable'
+                WHERE status='RUNNING' AND COALESCE(lease_until,started_at) <= now()
+                RETURNING id,job,priority,retries,attempt
+            ), replacement AS (
+                INSERT INTO job_run(job,priority,retries,attempt,retry_of)
+                SELECT l.job,l.priority,l.retries,l.attempt+1,l.id
+                FROM lost l JOIN ci_build b ON b.run_id=l.id
+                WHERE l.job='worker-ci' AND l.attempt=1 AND l.retries=1
+                  AND b.target_worker IS NULL AND b.target_platform IS NOT NULL
+                RETURNING id,retry_of
+            )
+            INSERT INTO ci_build(run_id,revision,source_id,branch,module_dir,image,target_platform)
+            SELECT n.id,b.revision,b.source_id,b.branch,b.module_dir,b.image,b.target_platform
+            FROM replacement n JOIN ci_build b ON b.run_id=n.retry_of
             """);
     }
 }
