@@ -15,6 +15,24 @@ git switch -c fix/describe-the-change
 
 The script builds the React console, tests and builds the Go worker, and runs Maven verification against local PostgreSQL. It resets the isolated `flowkernel_test` schema. Use a development database. Run `./scripts/dev.ps1 -Run` to inspect the console.
 
+## Code quality
+
+The [quality workflow](.github/workflows/quality.yml) runs on pull requests and pushes to the main and feature branches. Use Node.js 22.13+ on the 22.x line or Node.js 24+, Python 3.10+, JDK 25 and Go 1.27.5. Run from the repository root. On Windows, open PowerShell 7 and run `. ./scripts/env.ps1` to load the local Java and Go toolchains.
+
+```sh
+npm ci --prefix frontend --ignore-scripts
+npm run check --prefix frontend
+python scripts/format-java.py
+cd worker
+go vet ./...
+```
+
+Use `python3` if your system does not provide `python`. The Java check downloads a pinned google-java-format JAR into `.tools` on first use and verifies its SHA-256 before execution. The web check runs Prettier on console sources and JavaScript verification scripts, ESLint on the TypeScript sources and the TypeScript compiler without emitting files.
+
+To apply formatting from the root, run `npm run format --prefix frontend` and `python scripts/format-java.py --write`. In the worker directory use `gofmt -w *.go` in a POSIX shell or `gofmt -w (Get-ChildItem -File -Filter '*.go').Name` in PowerShell. Leave generated code in `worker/rpc` unchanged. Review the result before committing.
+
+Keep API transport and React rendering separate. Put subscription cleanup in the hook that opens the connection. Keep permission checks at the HTTP boundary and recheck access during long-lived streams. Name transaction boundaries explicitly when a single event updates multiple records.
+
 ## Choose checks for your change
 
 | Area | What to verify |

@@ -10,14 +10,18 @@ The build uses committed HEAD and its history. It ignores uncommitted edits to t
 
 ## Start from a published release
 
-From the [release](https://github.com/mytrashcan/FlowKernel/releases/latest), download `FlowKernel-vX.Y.Z.tar.gz` and `SHA256SUMS` into a new directory. The archive includes the tagged source and needs no local Git checkout. It builds with Docker if the prebuilt image is unavailable. Allow network access for dependencies. For a Linux system with GNU coreutils, substitute the actual version below.
+From the [release](https://github.com/mytrashcan/FlowKernel/releases/latest), download `FlowKernel-vX.Y.Z.tar.gz` and `SHA256SUMS` into a new directory. The archive includes the tagged source and needs no local Git checkout. It builds with Docker if the prebuilt image is unavailable. Allow network access for dependencies. On Linux with GNU coreutils, run the following commands from that directory with exactly one installer archive.
 
 ```sh
-version=v0.19.1
-archive=FlowKernel-$version.tar.gz
-awk -v file="$archive" '$2 == file' SHA256SUMS | sha256sum -c -
-tar -xzf "$archive"
-sh quickstart.sh
+(
+  set -e
+  set -- FlowKernel-v*.tar.gz
+  [ "$#" -eq 1 ] && [ -f "$1" ] || exit 1
+  archive=$1
+  awk -v file="$archive" '$2 == file' SHA256SUMS | sha256sum -c -
+  tar -xzf "$archive"
+  sh quickstart.sh
+)
 ```
 
 Download standalone worker binaries only for [remote workers](remote-workers.md). The demo already includes its workers.
@@ -35,7 +39,7 @@ The guide never starts a build on its own. Admins can reopen it from the dashboa
 
 ## Starter projects
 
-On the v0.20.0 checkout, sign in as an admin. Select **Quick start → Browse examples** before the first build or after verification. Choose C17, C++20, Java, Node.js, Python or Parallel checks. Compare the workflow, file list and expected result, then select **Download ZIP**. You can return to the guide without losing the verified run.
+In the v0.20 series, sign in as an admin. Select **Quick start → Browse examples** before the first build or after verification. Choose C17, C++20, Java, Node.js, Python or Parallel checks. Compare the workflow, file list and expected result, then select **Download ZIP**. You can return to the guide without losing the verified run.
 
 ![Node.js starter with the workflow, project files and download](starter-projects.png)
 

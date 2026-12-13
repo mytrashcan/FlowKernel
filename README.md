@@ -20,6 +20,7 @@
 
 <p align="center">
   <a href="https://github.com/mytrashcan/FlowKernel/actions/workflows/release.yml"><img alt="Native AMD64 and ARM64 quick-start checks" src="https://github.com/mytrashcan/FlowKernel/actions/workflows/release.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/mytrashcan/FlowKernel/actions/workflows/quality.yml"><img alt="Code quality checks" src="https://github.com/mytrashcan/FlowKernel/actions/workflows/quality.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml"><img alt="Docker integration tests on main" src="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml/badge.svg?branch=main"></a>
 </p>
 
@@ -56,7 +57,7 @@ Run `sh quickstart.sh stop` to stop the demo and keep your data. See [installati
 
 ## Starter projects
 
-In the v0.20.0 checkout, open **Quick start → Browse examples**. Preview the workflow and download a ZIP with source files ready to commit. [Try the Node.js walkthrough](docs/quickstart.md#starter-projects) or pick a stack below.
+In the v0.20 series, open **Quick start → Browse examples**. Preview the workflow and download a ZIP with source files ready to commit. [Try the Node.js walkthrough](docs/quickstart.md#starter-projects) or pick a stack below.
 
 The demo runs the bundled Go build. To execute a starter, use a trusted Docker worker with its image preloaded.
 
@@ -92,7 +93,7 @@ Each step gets a fresh `/bin/sh -e` process in the same workspace. Version 1 run
 
 ## Run locally
 
-On **Windows x64**, install Git, PowerShell 7, Node.js 22.12+ and npm. Make sure `curl.exe` and `tar.exe` are on your PATH.
+On **Windows x64**, install Git, PowerShell 7, Node.js 22.13+ (22.x) or 24+ and npm. Make sure `curl.exe` and `tar.exe` are on your PATH.
 
 ```powershell
 git clone https://github.com/mytrashcan/FlowKernel.git
