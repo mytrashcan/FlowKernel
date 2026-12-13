@@ -88,7 +88,7 @@ async function backup(){
 }
 async function smoke(db,temp,restored,binary){
  const child=spawn(join(root,'.tools/jdk/bin/java.exe'),[
-  '-jar',join(root,'server/target/server-0.18.1-SNAPSHOT.jar'),'--server.port=0',
+  '-jar',join(root,'server/target/server-0.19.0-SNAPSHOT.jar'),'--server.port=0',
   '--server.address=127.0.0.1','--flowkernel.dispatch=false','--flowkernel.local-workers=false',
   '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/'+db
  ],{cwd:root,windowsHide:true,stdio:['ignore','pipe','ignore'],env:{...env,

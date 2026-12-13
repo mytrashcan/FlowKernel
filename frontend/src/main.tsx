@@ -4,6 +4,7 @@ import {ChartColumn, Shield, Hammer, GitBranch, Activity, Layers, CalendarClock,
 import './styles.css'
 import {Operations} from './Operations'
 import {Access,Admin,roles,apiFetch,type Identity} from './access'
+import {FirstBuild} from './FirstBuild'
 import {Builds} from './Builds'
 import {Pipelines} from './Pipelines'
 
@@ -35,6 +36,7 @@ function App({identity,logout}:{identity:Identity;logout:()=>void}){
  const [runs,setRuns]=useState<Run[]>([])
  const [schedules,setSchedules]=useState<Schedule[]>([])
  const [tab,setTab]=useState<'runs'|'schedules'|'pipelines'|'builds'|'admin'|'operations'>('runs')
+ const [setup,setSetup]=useState<boolean>()
  const [filter,setFilter]=useState('')
  const [connected,connect]=useState<boolean|null>(null)
  const [error,fail]=useState('')
@@ -50,6 +52,7 @@ function App({identity,logout}:{identity:Identity;logout:()=>void}){
    const [w,r,s]=await Promise.all([read<Worker[]>('workers'),read<Run[]>('runs'),read<Schedule[]>('schedules')])
    if(key!==seq.current)return
    setWorkers(w);setRuns(r);setSchedules(s);connect(true)
+   setSetup(previous=>previous??(identity.role==='ADMIN'&&r.length===0&&identity.environment==='DEMO'))
   }catch{if(key===seq.current)connect(false)}
  }
  useEffect(()=>{refresh();const timer=setInterval(refresh,1500);return ()=>clearInterval(timer)},[])
@@ -83,8 +86,11 @@ function App({identity,logout}:{identity:Identity;logout:()=>void}){
  return <>
  <header><nav><Layers size={26}/>FlowKernel<span className="env">{identity.environment}</span><small className={connected?'online':''}>{connected===null?'Connecting':connected?'● Connected':'Disconnected'}</small><span className="identity">{identity.username} · {roles[identity.role]}</span><button onClick={logout}>Sign out</button></nav></header>
  <main>
+ {setup?<FirstBuild workers={workers} labels={labels} close={builds=>{setSetup(false);setTab(builds?'builds':'runs')}}/>:<>
  <div className="line hero"><div><h1>Job dashboard</h1><small>Last 100 runs · Korea Standard Time</small></div>
- <button className="primary" disabled={!writable} onClick={()=>open(null)}><Plus/>New job</button></div>
+ <div className="line">
+ {identity.role==='ADMIN'&&<button onClick={()=>setSetup(true)}>Quick start</button>}
+ <button className="primary" disabled={!writable} onClick={()=>open(null)}><Plus/>New job</button></div></div>
  <div className="cards">{cards.map(c=><article key={c.label}><span className={c.color}><c.icon/></span><div>{c.label}<b>{runs.filter(r=>c.states.includes(r.status)).length}</b></div></article>)}</div>
  <div className="nodes" aria-label="Worker status">
  <strong>Workers {workers.filter(w=>w.online).length}/{workers.length}</strong>
@@ -120,6 +126,7 @@ function App({identity,logout}:{identity:Identity;logout:()=>void}){
  })}</tbody></table>}</div>
  {!(tab==='runs'?visible:schedules).length&&<div className="empty">{connected===false?'Check your server connection.':tab==='runs'?'No runs to display.':'No schedules yet.'}</div>}
  </>}</section>
+ </>}
  </main>
  <dialog ref={dialog} onClose={()=>{select(null);fail('')}}>
  <div className="line"><h2>{selected?'Run #'+selected:'New job'}</h2><button aria-label="Close" onClick={()=>dialog.current?.close()}><X/></button></div>
