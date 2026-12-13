@@ -1,4 +1,5 @@
 // Windows dev tools or a Linux CI checkout with Java, Go, psql and .tools/worker.
+import {createServer} from 'node:http'
 import {fixture} from './verify-managed.mjs'
 import assert from 'node:assert/strict'
 import {execFileSync,spawn} from 'node:child_process'
@@ -116,10 +117,10 @@ async function build(source){
  return row.sha256
 }
 
-let created=false,child,exited,timer,managed
+let created=false,child,exited,timer,managed,health
 async function start(env){
  cookie='';csrf=''
- child=spawn(windows?join(tools,'jdk/bin/java.exe'):'java',['-jar',join(root,'server/target/server-0.15.0-SNAPSHOT.jar'),
+ child=spawn(windows?join(tools,'jdk/bin/java.exe'):'java',['-jar',join(root,'server/target/server-0.16.0-SNAPSHOT.jar'),
   '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/'+db,'--server.address=127.0.0.1','--server.port=0',
   '--flowkernel.grpc-port=0','--flowkernel.local-workers=true'],{cwd:root,env,windowsHide:true,stdio:['ignore','pipe','pipe']})
  exited=new Promise(resolve=>child.once('exit',resolve))
@@ -200,6 +201,24 @@ try {
   FLOWKERNEL_BUILDS:join(temp,'builds'),FLOWKERNEL_SOURCES:config,FLOWKERNEL_ADMIN_PASSWORD:admin,
   FLOWKERNEL_MASTER_KEY:randomBytes(32).toString('hex'),FLOWKERNEL_TOKEN:randomBytes(32).toString('hex'),FLOWKERNEL_WORKER:join(tools,windows?'worker.exe':'worker'),
   GOCACHE:join(tools,'go-cache'),GOPATH:join(tools,'gopath'),PATH:windows?join(tools,'go/bin')+';'+process.env.PATH:process.env.PATH}
+ const stage=join(temp,'reports-stage')
+ const production=join(temp,'reports-production')
+ let unhealthy='',offline=false
+ health=createServer(async(req,res)=>{
+  try{
+   const bytes=await readFile(req.url==='/production'?production:stage)
+   const digest=createHash('sha256').update(bytes).digest('hex')
+   res.writeHead(offline||unhealthy===digest?503:200,{'X-FlowKernel-SHA256':digest}).end()
+  }catch{res.writeHead(404).end()}
+ })
+ await new Promise(resolve=>health.listen(0,'127.0.0.1',resolve))
+ const check='http://127.0.0.1:'+health.address().port
+ env.FLOWKERNEL_DEPLOY_TARGETS=join(temp,'targets.json')
+ await writeFile(env.FLOWKERNEL_DEPLOY_TARGETS,JSON.stringify([
+  {source:'reports',environment:'staging',file:stage,health:check+'/staging'},
+  {source:'reports',environment:'production',file:production,health:check+'/production'},
+  {source:'ledger',environment:'development',file:join(temp,'ledger-dev'),health:check+'/dev'}
+ ]))
  delete env.FLOWKERNEL_WEBHOOK_SECRET
  await start(env)
  const list=await json('builds/sources')
@@ -232,12 +251,61 @@ try {
  await request('runs/'+restricted.run_id,404)
  await request('builds/source?source=ledger',404)
  await request('builds',404,{source:'ledger',revision:restricted.revision})
+ await request('deployments?source=ledger',404)
+ await request('deployments',403,{run:allowed.run_id,environment:'staging',sha256:allowed.sha256})
+ await request('admin/deployments/1',403,{action:'approve',sha256:allowed.sha256})
  await request('admin/sources',403)
  await request('admin/sources',403,{})
  await request('admin/secrets',403)
  await request('admin/secrets/dag/FK_TEST',403,{value:secret})
  cookie=adminCookie
  csrf=adminToken
+ const propose=(row,environment='staging',status=201)=>json('deployments',status,{run:row.run_id,environment,sha256:row.sha256})
+ const decide=(id,row,action='approve')=>json('admin/deployments/'+id,200,{action,sha256:row.sha256})
+ const prod=await propose(allowed,'production')
+ await request('admin/deployments/'+prod.id,403,{action:'approve',sha256:allowed.sha256})
+ assert.equal((await decide(prod.id,allowed,'reject')).status,'REJECTED')
+ await request('admin/projects/reports/reviewer',204,{role:'OPERATOR'})
+ cookie=''
+ csrf=(await json('session')).csrf
+ await request('login',204,new URLSearchParams({username:'reviewer',password:passwordForReader}))
+ csrf=(await json('session')).csrf
+ const approvedProd=await propose(allowed,'production')
+ await request('admin/deployments/'+approvedProd.id,403,{action:'approve',sha256:allowed.sha256})
+ cookie=adminCookie
+ csrf=adminToken
+ assert.equal((await decide(approvedProd.id,allowed)).status,'SUCCEEDED')
+ const broken=await propose(restricted,'development')
+ assert.equal((await decide(broken.id,restricted)).detail,'PRECHECK_FAILED')
+ const first=await propose(allowed)
+ await request('deployments',409,{run:allowed.run_id,environment:'staging',sha256:allowed.sha256})
+ await request('admin/deployments/'+first.id,409,{action:'approve',sha256:'0'.repeat(64)})
+ assert.equal((await decide(first.id,allowed)).status,'SUCCEEDED')
+ await request('admin/deployments/'+first.id,409,{action:'approve',sha256:allowed.sha256})
+ const installed=await readFile(stage)
+ assert.deepEqual(await readFile(production),installed)
+ assert.equal(createHash('sha256').update(installed).digest('hex'),allowed.sha256)
+ await writeFile(join(sources[1].origin,sources[1].module,'main.go'),'package main\nfunc main(){println("update")}\n')
+ git(sources[1],'commit','-qam','new release')
+ const newBuild=await json('builds',202,{source:'reports',revision:git(sources[1],'rev-parse','HEAD')})
+ assert.match(await (await request('builds/'+newBuild.id+'/events')).text(),/^data: ?SUCCEEDED$/m)
+ const [next]=await json('builds?source=reports')
+ assert.notEqual(allowed.sha256,next.sha256)
+ unhealthy=next.sha256
+ const bad=await propose(next)
+ assert.equal((await decide(bad.id,next)).status,'ROLLED_BACK')
+ assert.deepEqual(await readFile(stage),installed)
+ const another=await propose(next)
+ offline=true
+ assert.equal((await decide(another.id,next)).status,'ROLLBACK_FAILED')
+ offline=false
+ assert.equal((await decide(another.id,next,'retry')).status,'ROLLED_BACK')
+ assert.deepEqual(await readFile(stage),installed)
+ const history=await json('deployments?source=reports')
+ assert.equal(history.items[0].previous_id,first.id)
+ assert.equal(history.items[0].decided_by,'admin')
+ assert.ok((await json('admin/audit')).some(a=>a.action==='DEPLOY ROLLED_BACK'))
+ console.log('Verified deployment approval, digest rejection, health checks, automatic rollback and recovery retry.')
  const old=restricted.run_id
  assert.match(db,/^fk_sources_[0-9a-f]+$/)
  assert.ok(Number.isSafeInteger(old))
@@ -293,13 +361,23 @@ try {
   }
   console.log('Verified Docker secret delivery, redaction, artifact rejection and removal.')
  }
+ // Recreate the crash window between atomic publish and the health verdict.
+ const interrupted=await propose(next)
+ assert.ok([first.id,interrupted.id].every(Number.isSafeInteger))
  await managed.verify(request,json,docker,async()=>{
   await stop()
+  sql("UPDATE flowkernel.deployment SET status='DEPLOYING',previous_id="+first.id+" WHERE id="+interrupted.id,db)
+  await writeFile(join(temp,'.flowkernel-'+interrupted.id+'.previous'),installed)
+  await writeFile(stage,await readFile(join(temp,'builds',String(next.run_id),'flowkernel-worker-linux-arm64')))
   await start(env)
+  assert.equal((await json('deployments?source=reports')).items[0].status,'ROLLED_BACK')
+  assert.deepEqual(await readFile(stage),installed)
+  console.log('Verified independent production approval and restart recovery after interrupted publication.')
  })
  assert.deepEqual(await json('builds?source=flowkernel'),[])
  console.log('Verified independent builds, stale and unknown source rejection, and filtered history.')
 } finally {
+ health?.close()
  managed?.close()
  await stop()
  try{

@@ -140,3 +140,9 @@ Send YAML as `text/plain;charset=UTF-8`. A name has at most 80 characters. Provi
 All signed-in roles can read `GET /api/operations`. The response includes `recordedAt`, queue counts for ready, retrying, waiting and active work, longest wait in seconds, registered and online workers, hourly completed attempts and P95 latency in milliseconds. The `buckets` array covers twelve five-minute intervals, oldest first.
 
 `GET /actuator/prometheus` requires a dedicated Bearer token. Development generates `.data/metrics-token`. Keep it separate from console sessions and workers.
+
+## Deployments
+
+- `GET /api/deployments?source=node` lists enabled environment names and the latest 50 decisions for a readable project, prioritizing open requests.
+- `POST /api/deployments` requires project write access. Send `run`, `sha256` and `environment` for a successful, unexpired output. Returns 201 with the request ID. Conflicting requests return 409.
+- `POST /api/admin/deployments/{id}` accepts `sha256` and an `action` of `approve`, `reject` or `retry` (failed recovery only). Production self-approval returns 403. Inspect the returned status even on HTTP 200. Possible outcomes include SUCCEEDED, FAILED, REJECTED, ROLLED_BACK and ROLLBACK_FAILED.

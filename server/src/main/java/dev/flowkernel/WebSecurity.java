@@ -38,7 +38,7 @@ class WebSecurity {
                 .requestMatchers(HttpMethod.GET,"/api/**").authenticated()
                 .requestMatchers(HttpMethod.POST,"/api/pipelines/validate").authenticated()
                 .requestMatchers(HttpMethod.POST,"/api/runs","/api/runs/*/cancel","/api/schedules",
-                    "/api/schedules/*/*","/api/pipelines","/api/builds").hasAnyRole("ADMIN","OPERATOR")
+                    "/api/schedules/*/*","/api/pipelines","/api/builds","/api/deployments").hasAnyRole("ADMIN","OPERATOR")
                 .anyRequest().denyAll())
             .exceptionHandling(errors->errors
                 .authenticationEntryPoint((req,res,ex)->res.setStatus(401))

@@ -140,3 +140,9 @@ The controller persists admin registrations in PostgreSQL and reloads them along
 The controller checks the exact HTTPS host and port and rejects redirects. AES-256-GCM protects the username and read token together, binding the credential purpose and project configuration as associated data. Only the Git process receives the URL-specific authorization header in its environment. Accounts able to inspect that environment must be trusted. Workers read a pinned local repository.
 
 Rotation probes the replacement before saving. Pausing blocks new submissions while preserving accepted work and history. Forgetting credentials clears the active database entry’s authentication fields and pauses the source. Revoke the token at its provider as well.
+
+## ADR 017 · Approved file deployments
+
+A unique open request per project and environment serializes promotions on one controller. The request captures the immutable run, revision, digest and a fingerprint of the server-defined destination and health URL. Only administrators decide. Production separates requester and approver.
+
+The controller stages a verified snapshot beside its destination and checks the previous release against its recorded digest. It commits a deployment intent before atomic replacement. A failed probe restores the previous copy independently of build retention. A crash with an unresolved intent triggers conservative rollback at startup. Failed recovery blocks further releases until an admin retries successfully. The deployment ledger retains the original approval, and audit events include the recovery outcome.

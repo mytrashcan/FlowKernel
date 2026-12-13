@@ -21,7 +21,7 @@
   <a href="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml"><img alt="Docker integration tests on main" src="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml/badge.svg?branch=main"></a>
 </p>
 
-**Current milestone · v0.15.0** &nbsp; Register public or private HTTPS repositories without restarting the server. [Check a connection, rotate a read token or pause new builds](#add-a-repository) from the admin console.
+**Current milestone · v0.16.0** &nbsp; [Request a deployment](#deploy-an-artifact), verify the approved file and roll back automatically if the health check fails.
 
 | What you need | Where to start |
 | --- | --- |
@@ -66,7 +66,7 @@ Each step gets a fresh `/bin/sh -e` process in the same workspace. Version 1 run
 
 </details>
 
-**Scope** · This is single-host CI for trusted repositories. It uses its own workflow format. GitHub Actions files, unreviewed pull requests and production deployment are outside this version’s scope.
+**Scope** · This is single-host CI for trusted repositories. It uses its own workflow format. GitHub Actions files and unreviewed pull requests are outside this version’s scope.
 
 ## Run locally
 
@@ -204,6 +204,24 @@ steps:
 
 The server preserves build history, step snapshots and SHA-256 metadata. Expired logs and downloads return HTTP 410. The audit log records expiry decisions and deletion results. A pending deletion can be retried even if the policy later changes. Git caches, database history and existing backups have separate lifecycles and are not pruned.
 
+## Deploy an artifact
+
+The controller can atomically publish a single verified file to a configured path on its host. This works for static assets and services that watch a file. The controller never executes the file or accepts deployment commands from a workflow.
+
+1. Create a dedicated, writable directory owned by the controller. Start with an absent destination file. Point `FLOWKERNEL_DEPLOY_TARGETS` to a local JSON file such as the example below and restart the server.
+2. In **Builds**, select a successful run with an unexpired artifact and request an environment. A project operator can request a deployment. An admin reviews the commit and digest and approves or rejects it. Production requires a different approver.
+3. Check **Deployment history** for the result and previous release ID. If recovery fails, repair the health endpoint or restore the previous bytes and retry rollback before requesting another release.
+
+```json
+[
+  {"source":"node","environment":"development","file":"/srv/dev/index.html","health":"http://127.0.0.1:8081/health"},
+  {"source":"node","environment":"staging","file":"/srv/stage/index.html","health":"http://127.0.0.1:8082/health"},
+  {"source":"node","environment":"production","file":"/srv/prod/index.html","health":"https://app.example.org/health"}
+]
+```
+
+Use absolute paths on a filesystem supporting atomic replacement. Keep these directories exclusive to FlowKernel and prevent public access to temporary `.flowkernel-*` files. Only the controller should have write access. Ensure the serving process can read the published file. Health checks require HTTP 2xx within five seconds, without redirects. Return the served digest in `X-FlowKernel-SHA256` to detect stale content. A failed first release is removed. Later failures restore and check the previous file. See [recovery](docs/recovery.md#deployment-state).
+
 ## Try a pipeline
 
 The console also has a separate DAG editor for built-in jobs. What happens when two jobs depend on the same step? Paste this into **Pipelines**, select **Validate** to preview the graph, then **Run**.
@@ -326,11 +344,11 @@ Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the depl
 
 ## Roadmap
 
-FlowKernel currently stops at a verified build artifact. The next milestone focuses on deploying that exact file and recovering from a failed rollout. The following targets are proposed and may change as testing progresses.
+File deployments now include approval and rollback. The next milestone focuses on GitHub automation. The following targets are proposed and may change as testing progresses.
 
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |
-| **v0.16 · Deployment controls** | Bind approval to a project, commit, artifact digest and target. Run a health check after deployment. | In a local test environment, reject a changed artifact and restore the previous healthy version after a failed check. Record both outcomes in the audit log. |
+| **v0.17 · GitHub automation** | Trigger builds on selected pushes and pull requests, cancel superseded work and report commit status. | Verify signed deliveries, duplicates, branch filters and cancellation against a disposable repository. |
 | **Next · ARM64 validation** | Exercise installation, upgrades and recovery on an OCI Ampere A1 with 2 OCPUs and 12 GB RAM. | Restore to a clean host, reconnect a private project and compare downloaded artifacts with the original digests. |
 | **v1.0 target · Internal pilot** | Document operating limits, incident response and upgrade procedures for a small team. | Have separate operators reproduce a deployment, a rollback and a backup restore from the published instructions. |
 

@@ -2,6 +2,7 @@ import {apiFetch} from './access'
 import {useEffect,useState} from 'react'
 import {Download,GitCommitHorizontal,Play,Terminal,RefreshCw,GitBranch} from 'lucide-react'
 import './builds.css'
+import {Deployments} from './Deployments'
 
 interface Source {writable:boolean;id:string;branch:string;module:string;image:string}
 interface Props {labels:Record<string,string>;writable:boolean}
@@ -196,5 +197,6 @@ function BuildPanel({labels,writable,sources,current,change}:Props & {
     </>}
    </div>
   </div>}
+  <Deployments source={source} run={active} writable={writable}/>
  </div>
 }

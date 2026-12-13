@@ -23,3 +23,11 @@
 .stepNeeds{font-size:12px;color:#62748b;margin-top:3px}
 .stepNeeds a{color:#2155b3;margin-left:6px}
 @media(max-width:480px){.workflowSteps li,.stepSummary{gap:7px;padding:9px 7px}.workflowSteps li{font-size:13px}}
+
+.deployments{border:1px solid #d9e3f1;background:white;border-radius:14px;padding:16px;margin-top:18px}
+.deployments article{border-top:1px solid #e2e8f0;padding:14px 0}
+.deployments .line{flex-wrap:wrap;gap:10px;margin:8px 0}
+.deployments code,.deployments small{display:block;overflow-wrap:anywhere;color:#465970;margin:6px 0}
+.deployments summary{cursor:pointer;font-size:14px;color:#2555b2}
+.deployments .ROLLBACK_FAILED,.deployments .REJECTED{color:#982828;background:#feecec}
+.deployments .ROLLED_BACK,.deployments .PENDING{color:#834500;background:#fff1cb}

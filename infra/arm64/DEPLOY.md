@@ -1,4 +1,4 @@
-# FlowKernel 0.15.0 · Linux ARM64
+# FlowKernel 0.16.0 · Linux ARM64
 
 The target is an OCI Ampere A1 with 2 OCPUs and 12 GB RAM. Install Docker Engine, Compose v2 (2.39 or later recommended), OpenSSL, curl, GNU coreutils and tar on Linux ARM64. The first build downloads Docker Hub images and Go modules. The archive contains the controller, web console, ARM64 worker, a Git bundle of main for self-builds and monitoring configuration. `REVISION` identifies the bundled commit. Live OCI deployment remains unverified.
 
@@ -9,9 +9,9 @@ On upgrade, sign in as an admin and assign project access under **Administration
 Place the archive and checksum together. Start on a host without an existing Compose project named `flowkernel`.
 
 ```sh
-sha256sum -c FlowKernel-0.15.0-linux-arm64.tar.gz.sha256
-tar -xzf FlowKernel-0.15.0-linux-arm64.tar.gz
-cd flowkernel-0.15.0
+sha256sum -c FlowKernel-0.16.0-linux-arm64.tar.gz.sha256
+tar -xzf FlowKernel-0.16.0-linux-arm64.tar.gz
+cd flowkernel-0.16.0
 sh start.sh
 ```
 
@@ -50,7 +50,7 @@ Use `docker compose down` to stop and `sh start.sh` to restart. Adding `-v` remo
 
 ## Restore to an empty host
 
-Use a trusted backup and the same package version. Stop the original instance to prevent duplicate scheduled work. Extract the archive on a clean host with no existing volumes. Enter `flowkernel-0.15.0` and replace the backup path below.
+Use a trusted backup and the same package version. Stop the original instance to prevent duplicate scheduled work. Extract the archive on a clean host with no existing volumes. Enter `flowkernel-0.16.0` and replace the backup path below.
 
 **Before starting the restored application**, ensure its configuration includes the original master key, Git hosts, trusted CA and any source configuration. On a fresh host run `sh init.sh` first, then securely replace the generated `MASTER_KEY` with the original. Keep the new host’s database credentials consistent with its new database. Review saved retention settings before allowing automatic cleanup.
 
@@ -117,3 +117,7 @@ For a file-based Java project, use this `sources.json` entry.
 ```
 
 Run `docker pull eclipse-temurin:21-jdk-jammy` on the build engine first. Provide `/bin/sh`, `tar`, `timeout`, `cat`, `mkdir`, the toolchain and all offline dependencies in the image. Version 2 also needs `sleep`. The registered image must match `.flowkernel.yml` exactly. A missing engine or image fails the build without host fallback.
+
+## Local file deployments
+
+For approved deployment, mount the target JSON read-only and each dedicated destination directory read-write in the app override. Set FLOWKERNEL_DEPLOY_TARGETS to the in-container JSON path. Use absolute container paths writable by UID 10001. Health URLs resolve from the app container. Back up the destination directories separately and preserve the configuration on upgrades.
