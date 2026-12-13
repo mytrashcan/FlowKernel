@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { GitBranch, KeyRound, Plus, RefreshCw } from 'lucide-react'
-import { apiFetch } from './access'
+import { apiFetch } from './api'
 
 interface Source {
   id: string
@@ -54,7 +54,7 @@ function Credentials() {
 export function Repositories({ changed }: { changed: (id: string) => Promise<void> }) {
   const [catalog, setCatalog] = useState<Catalog>()
   const [editing, edit] = useState('')
-  const [authenticated, useToken] = useState(false)
+  const [authenticated, setAuthenticated] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, show] = useState('')
   const [error, fail] = useState('')
@@ -72,7 +72,7 @@ export function Repositories({ changed }: { changed: (id: string) => Promise<voi
   }, [])
   function toggle(id: string) {
     edit(id === editing ? '' : id)
-    useToken(false)
+    setAuthenticated(false)
     fail('')
     show('')
   }
@@ -100,7 +100,7 @@ export function Repositories({ changed }: { changed: (id: string) => Promise<voi
       }
       const result = await res.json()
       edit('')
-      useToken(false)
+      setAuthenticated(false)
       await Promise.all([load(), changed(id)])
       show(
         id +
@@ -191,7 +191,7 @@ export function Repositories({ changed }: { changed: (id: string) => Promise<voi
             Git authentication
             <select
               value={authenticated ? 'token' : 'public'}
-              onChange={(e) => useToken(e.target.value === 'token')}
+              onChange={(e) => setAuthenticated(e.target.value === 'token')}
             >
               <option value="public">Public repository</option>
               <option value="token" disabled={!catalog?.canEncrypt}>

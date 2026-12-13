@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { apiFetch } from './access'
+import { apiFetch } from './api'
 import { GitPullRequest, GitCommitHorizontal } from 'lucide-react'
 
 interface Delivery {

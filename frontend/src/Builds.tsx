@@ -1,4 +1,5 @@
-import { apiFetch } from './access'
+import { useBuildLog } from './useBuildLog'
+import { getBuildData, isPlatform, submitBuild } from './buildApi'
 import { useEffect, useState } from 'react'
 import { Download, GitCommitHorizontal, Play, Terminal, RefreshCw, GitBranch } from 'lucide-react'
 import './builds.css'
@@ -44,13 +45,6 @@ interface Build {
   github_status: string | null
 }
 
-async function get<T>(path: string): Promise<T> {
-  const response = await apiFetch('/api/builds' + path, { cache: 'no-store' })
-  if (response.status === 423) throw Error('Repository paused. Existing builds remain available.')
-  if (!response.ok) throw new Error('Could not load build details.')
-  return response.json()
-}
-
 interface Step {
   id: string
   name: string
@@ -68,7 +62,7 @@ function WorkflowSteps({ run, labels }: { run: Build; labels: Record<string, str
       timer: number
     async function poll() {
       try {
-        const next = await get<Step[]>('/' + id + '/steps')
+        const next = await getBuildData<Step[]>('/' + id + '/steps')
         if (!closed) {
           setSteps(next)
           setFailed(false)
@@ -130,7 +124,7 @@ export function Builds(props: Props) {
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     let closed = false
-    get<Source[]>('/sources')
+    getBuildData<Source[]>('/sources')
       .then((list) => {
         if (!closed) setSources(list)
       })
@@ -179,15 +173,13 @@ function BuildPanel({
   const [loading, setLoading] = useState(true)
   const [worker, setWorker] = useState('')
   const [retry, setRetry] = useState(false)
-  const automatic = worker.includes('/')
+  const automatic = isPlatform(worker)
   const platforms = [...new Set(current.targets.map((t) => t.platform))].sort()
   const [revision, setRevision] = useState('')
   const [items, setItems] = useState<Build[]>([])
   const [selected, select] = useState<number>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [log, setLog] = useState('')
-  const [reconnecting, setReconnecting] = useState(false)
   const active = items.find((item) => item.run_id === selected) ?? items[0]
   const id = active?.run_id
   const replacement = id ? items.find((item) => item.retry_of === id) : undefined
@@ -197,7 +189,7 @@ function BuildPanel({
       timer: number
     async function poll() {
       try {
-        const list = await get<Build[]>(query)
+        const list = await getBuildData<Build[]>(query)
         if (!closed) setItems(list)
       } catch {
         if (!closed) setError('Could not refresh build history.')
@@ -214,7 +206,7 @@ function BuildPanel({
   useEffect(() => {
     let closed = false
     setLoading(true)
-    get<{ revision: string }>('/source' + query)
+    getBuildData<{ revision: string }>('/source' + query)
       .then((s) => {
         if (!closed) setRevision(s.revision)
       })
@@ -231,43 +223,12 @@ function BuildPanel({
       closed = true
     }
   }, [query, refresh])
-  useEffect(() => {
-    setLog('')
-    setReconnecting(false)
-    if (!id || expired) return
-    const events = new EventSource('/api/builds/' + id + '/events')
-    const decoder = new TextDecoder()
-    events.onopen = () => setReconnecting(false)
-    events.onerror = () => setReconnecting(true)
-    events.addEventListener('chunk', (e) => {
-      const text = decoder.decode(
-        Uint8Array.from(atob(e.data), (c) => c.charCodeAt(0)),
-        { stream: true },
-      )
-      setLog((prev) => prev + text)
-    })
-    events.addEventListener('end', () => {
-      events.close()
-      const tail = decoder.decode()
-      if (tail) setLog((prev) => prev + tail)
-    })
-    return () => events.close()
-  }, [id, expired])
+  const { log, reconnecting } = useBuildLog(id, expired)
   async function submit() {
     setBusy(true)
     setError('')
     try {
-      const res = await apiFetch('/api/builds', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          source,
-          revision,
-          ...(automatic
-            ? { platform: worker, retryOnDisconnect: retry }
-            : { worker: worker || undefined }),
-        }),
-      })
+      const res = await submitBuild(source, revision, worker, retry)
       if (res.status === 400)
         throw Error('Invalid build target. Refresh to check available workers.')
       if (res.status === 409) {
@@ -284,7 +245,7 @@ function BuildPanel({
       if (!res.ok) throw Error('Could not start build · ' + res.status)
       const next = await res.json()
       select(next.id)
-      setItems(await get<Build[]>(query))
+      setItems(await getBuildData<Build[]>(query))
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Request failed')
     } finally {

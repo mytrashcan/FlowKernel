@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { apiFetch } from './access'
+import { apiFetch } from './api'
 import './operations.css'
 
 interface Bucket {

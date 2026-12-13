@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { apiFetch } from './access'
+import { useCallback, useEffect, useState } from 'react'
+import { apiFetch } from './api'
 import { Archive, Search, Trash2 } from 'lucide-react'
 
 interface Policy {
@@ -40,26 +40,29 @@ export function Retention({ source }: { source: string }) {
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const base = '/api/admin/retention/' + source
-  async function request<T>(route: string, body?: unknown): Promise<T> {
-    const res = await apiFetch(
-      base + route,
-      body
-        ? {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-          }
-        : { cache: 'no-store' },
-    )
-    if (!res.ok)
-      throw Error(
-        res.status === 409
-          ? 'Policy or selection changed. Reload and review.'
-          : 'Could not process the retention policy.',
+  const request = useCallback(
+    async <T,>(route: string, body?: unknown): Promise<T> => {
+      const res = await apiFetch(
+        base + route,
+        body
+          ? {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(body),
+            }
+          : { cache: 'no-store' },
       )
-    return res.json()
-  }
-  async function work(action: () => Promise<void>) {
+      if (!res.ok)
+        throw Error(
+          res.status === 409
+            ? 'Policy or selection changed. Reload and review.'
+            : 'Could not process the retention policy.',
+        )
+      return res.json()
+    },
+    [base],
+  )
+  const work = useCallback(async (action: () => Promise<void>) => {
     setBusy(true)
     setError('')
     setMessage('')
@@ -71,18 +74,16 @@ export function Retention({ source }: { source: string }) {
     } finally {
       setBusy(false)
     }
-  }
-  function load() {
+  }, [])
+  const load = useCallback(() => {
     work(async () => {
       const current = await request<Policy>('')
       setSaved(current)
       setDraft(current)
       setPlan(undefined)
     })
-  }
-  useEffect(() => {
-    load()
-  }, [source])
+  }, [request, work])
+  useEffect(load, [load])
   function edit(change: Partial<Policy>) {
     if (!draft) return
     setDraft({ ...draft, ...change })

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ChartColumn,
@@ -18,124 +18,30 @@ import {
   Pause,
   Play,
   Trash2,
-  RefreshCw,
 } from 'lucide-react'
 import './styles.css'
 import { Operations } from './Operations'
-import { Access, Admin, roles, apiFetch, type Identity } from './access'
+import { Access, Admin } from './access'
+import { roles, apiFetch, type Identity } from './api'
+import { useDashboard } from './useDashboard'
+import { jobs, labels, priorities, date, duration, badge, RunDetails } from './RunDetails'
 import { FirstBuild } from './FirstBuild'
 import { Builds } from './Builds'
 import { Pipelines } from './Pipelines'
 
-const jobs: Record<string, string> = {
-  'worker-ci': 'Repository build',
-  inventory: 'System inventory',
-  success: 'Success demo',
-  failure: 'Failure demo',
-  slow: 'Timeout demo',
-}
-const labels: Record<string, string> = {
-  SKIPPED: 'Skipped',
-  WAITING: 'Blocked',
-  QUEUED: 'Queued',
-  RUNNING: 'Running',
-  SUCCEEDED: 'Succeeded',
-  FAILED: 'Failed',
-  TIMED_OUT: 'Timed out',
-  CANCELLED: 'Cancelled',
-  INTERRUPTED: 'Interrupted',
-}
-const priorities = ['Low', 'Normal', 'High']
-interface Worker {
-  name: string
-  platform: string
-  online: boolean
-  last_seen: string
-  active_id: number | null
-}
-interface Job {
-  id: number
-  job: string
-  priority: number
-  retries: number
-}
-interface Run extends Job {
-  project_writable: boolean
-  pipeline_id: number | null
-  step_name: string | null
-  status: string
-  attempt: number
-  retry_of: number | null
-  schedule_id: number | null
-  output: string
-  started_at: string | null
-  finished_at: string | null
-  available_at: string
-  created_at: string
-  worker_name: string | null
-  elapsed_ms: number | null
-  exit_code: number | null
-}
-interface Schedule extends Job {
-  cron: string
-  next_at: string | null
-}
-const date = (value: string | null) =>
-  value ? new Date(value).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }) : '—'
-const duration = (r: Run) => (r.elapsed_ms == null ? '—' : r.elapsed_ms + ' ms')
-const badge = (r: Run) => <span className={'badge ' + r.status}>{labels[r.status]}</span>
-
-async function read<T>(path: string): Promise<T> {
-  const res = await apiFetch('/api/' + path, { cache: 'no-store' })
-  if (!res.ok) throw Error(String(res.status))
-  return res.json()
-}
-
 function App({ identity, logout }: { identity: Identity; logout: () => void }) {
   const writable = identity.role !== 'VIEWER'
-  const [workers, setWorkers] = useState<Worker[]>([])
-  const [runs, setRuns] = useState<Run[]>([])
-  const [schedules, setSchedules] = useState<Schedule[]>([])
+  const { workers, runs, schedules, connected, setup, setSetup, refresh } = useDashboard(identity)
   const [tab, setTab] = useState<
     'runs' | 'schedules' | 'pipelines' | 'builds' | 'admin' | 'operations'
   >('runs')
-  const [setup, setSetup] = useState<boolean>()
   const [filter, setFilter] = useState('')
-  const [connected, connect] = useState<boolean | null>(null)
   const [error, fail] = useState('')
   const [busy, setBusy] = useState(false)
   const [recurring, repeat] = useState(false)
   const [selected, select] = useState<number | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
-  const seq = useRef(0)
   const detail = runs.find((r) => r.id === selected)
-  async function refresh() {
-    const key = ++seq.current
-    try {
-      const [w, r, s] = await Promise.all([
-        read<Worker[]>('workers'),
-        read<Run[]>('runs'),
-        read<Schedule[]>('schedules'),
-      ])
-      if (key !== seq.current) return
-      setWorkers(w)
-      setRuns(r)
-      setSchedules(s)
-      connect(true)
-      setSetup(
-        (previous) =>
-          previous ??
-          (identity.role === 'ADMIN' && r.length === 0 && identity.environment === 'DEMO'),
-      )
-    } catch {
-      if (key === seq.current) connect(false)
-    }
-  }
-  useEffect(() => {
-    refresh()
-    const timer = setInterval(refresh, 1500)
-    return () => clearInterval(timer)
-  }, [])
   async function send(path: string, done?: () => void) {
     if (busy) return
     setBusy(true)
@@ -460,67 +366,14 @@ function App({ identity, logout }: { identity: Identity; logout: () => void }) {
           </button>
         </div>
         {selected ? (
-          detail ? (
-            <>
-              <h3>
-                {jobs[detail.job]} {badge(detail)}
-              </h3>
-              <dl>
-                {Object.entries({
-                  Worker: detail.worker_name ?? '—',
-                  Submitted: date(detail.created_at),
-                  Ready: date(detail.available_at),
-                  Start: date(detail.started_at),
-                  Finished: date(detail.finished_at),
-                  'Exit code': detail.exit_code ?? '—',
-                  Duration: duration(detail),
-                }).map(([k, v]) => (
-                  <div className="line" key={k}>
-                    <dt>{k}</dt>
-                    <dd>{v}</dd>
-                  </div>
-                ))}
-              </dl>
-              <pre>{detail.output || 'No output'}</pre>
-              {detail.status === 'QUEUED' ? (
-                <button
-                  disabled={!writable || !detail.project_writable || busy}
-                  onClick={() =>
-                    send('runs/' + selected + '/cancel', () => dialog.current?.close())
-                  }
-                >
-                  Cancel queued run
-                </button>
-              ) : (
-                !detail.pipeline_id &&
-                detail.job !== 'worker-ci' &&
-                detail.status !== 'RUNNING' && (
-                  <button
-                    disabled={!writable || busy}
-                    onClick={() =>
-                      send(
-                        'runs?job=' +
-                          detail.job +
-                          '&priority=' +
-                          detail.priority +
-                          '&retries=' +
-                          detail.retries,
-                        () => {
-                          setFilter('')
-                          dialog.current?.close()
-                        },
-                      )
-                    }
-                  >
-                    <RefreshCw />
-                    Run again
-                  </button>
-                )
-              )}
-            </>
-          ) : (
-            <p>This run is outside the latest 100.</p>
-          )
+          <RunDetails
+            detail={detail}
+            busy={busy}
+            writable={writable}
+            send={send}
+            close={() => dialog.current?.close()}
+            clearFilter={() => setFilter('')}
+          />
         ) : (
           <form onSubmit={register}>
             <label>

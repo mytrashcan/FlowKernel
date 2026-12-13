@@ -10,7 +10,7 @@ import {
   RefreshCw,
   Server,
 } from 'lucide-react'
-import { apiFetch } from './access'
+import { apiFetch } from './api'
 import './first-build.css'
 import { Starters } from './Starters'
 

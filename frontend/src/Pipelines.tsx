@@ -1,4 +1,4 @@
-import { apiFetch } from './access'
+import { apiFetch } from './api'
 import { useEffect, useState } from 'react'
 import { CheckCheck, FileCode2, Play, Split, RotateCcw } from 'lucide-react'
 import './pipelines.css'

@@ -1,33 +1,10 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Layers, LogIn, RefreshCw, UserPlus } from 'lucide-react'
 import './access.css'
 import { Repositories } from './Repositories'
 import { Retention } from './Retention'
 
-export const roles = { ADMIN: 'Admin', OPERATOR: 'Operator', VIEWER: 'Viewer' }
-type Role = keyof typeof roles
-export interface Identity {
-  environment: string
-  username: string
-  role: Role
-  csrf: string
-}
-let csrf = ''
-async function session(): Promise<Identity> {
-  const res = await fetch('/api/session', { cache: 'no-store' })
-  if (!res.ok) throw Error('Could not verify session.')
-  const identity = await res.json()
-  csrf = identity.csrf
-  return identity
-}
-export async function apiFetch(path: string, options: RequestInit = {}) {
-  const headers = new Headers(options.headers)
-  if (options.method === 'POST') headers.set('X-CSRF-TOKEN', csrf)
-  const res = await fetch(path, { ...options, headers })
-  if (res.status === 401) window.dispatchEvent(new Event('session-expired'))
-  return res
-}
-
+import { apiFetch, roles, session, signIn, type Identity, type Role } from './api'
 export function Access({
   children,
 }: {
@@ -66,11 +43,7 @@ export function Access({
     setBusy(true)
     setError('')
     try {
-      const res = await fetch('/api/login', {
-        method: 'POST',
-        body,
-        headers: { 'X-CSRF-TOKEN': csrf },
-      })
+      const res = await signIn(body)
       if (!res.ok)
         setError(res.status === 401 ? 'Check your username and password.' : 'Please sign in again.')
       setIdentity(await session())
@@ -165,28 +138,36 @@ export function Admin({ username }: { username: string }) {
   const [actor, setActor] = useState('')
   const [error, fail] = useState('')
   const [busy, setBusy] = useState(false)
-  async function refresh() {
+  const refresh = useCallback(async () => {
     try {
-      const [u, a, p, g, k] = await Promise.all([
-        apiFetch('/api/admin/users'),
-        apiFetch('/api/admin/audit?actor=' + encodeURIComponent(actor)),
-        apiFetch('/api/builds/sources'),
-        apiFetch('/api/admin/projects'),
-        apiFetch('/api/admin/secrets'),
-      ])
-      if (!u.ok || !a.ok || !p.ok || !g.ok || !k.ok) throw Error()
-      setSecrets(await k.json())
-      setProjects(await p.json())
-      setGrants(await g.json())
-      setUsers(await u.json())
-      setEvents(await a.json())
+      const [usersResponse, auditResponse, sourcesResponse, grantsResponse, secretsResponse] =
+        await Promise.all([
+          apiFetch('/api/admin/users'),
+          apiFetch('/api/admin/audit?actor=' + encodeURIComponent(actor)),
+          apiFetch('/api/builds/sources'),
+          apiFetch('/api/admin/projects'),
+          apiFetch('/api/admin/secrets'),
+        ])
+      if (
+        !usersResponse.ok ||
+        !auditResponse.ok ||
+        !sourcesResponse.ok ||
+        !grantsResponse.ok ||
+        !secretsResponse.ok
+      )
+        throw Error()
+      setSecrets(await secretsResponse.json())
+      setProjects(await sourcesResponse.json())
+      setGrants(await grantsResponse.json())
+      setUsers(await usersResponse.json())
+      setEvents(await auditResponse.json())
     } catch {
       fail('Could not load administrative records.')
     }
-  }
+  }, [actor])
   useEffect(() => {
     refresh()
-  }, [actor])
+  }, [refresh])
   async function change(path: string, data: unknown, form?: HTMLFormElement) {
     fail('')
     setBusy(true)

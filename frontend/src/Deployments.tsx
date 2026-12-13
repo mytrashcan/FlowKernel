@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { apiFetch } from './access'
+import { apiFetch } from './api'
 import { RefreshCw } from 'lucide-react'
 
 interface Release {
