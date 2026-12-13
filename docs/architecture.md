@@ -176,3 +176,11 @@ The queue stores the selected worker separately from the requested platform. A n
 Platform builds can opt into one replacement on lease loss. A single SQL statement interrupts the original run, creates the linked attempt and copies immutable checkout metadata. Fresh run IDs isolate uploads. A unique retry link and the original status transition prevent duplicate replacements. Build failures do not use the generic job retry path. Operators must consider external side effects before enabling replay.
 
 The controller accepts an exact repeat of the last file chunk when its acknowledgement was lost. Conflicting content, gaps and stale leases remain invalid. Container deployments can opt into a second host-loopback port with the Compose overlay. Only trusted containers should join that network.
+
+## ADR 022 · A repeatable first build
+
+The quick-start project runs two local workers and a separate database on a loopback-only Compose stack. It generates credentials once and refuses to bootstrap new credentials over existing volumes. The installer builds the checked-out revision from a Git bundle. This preserves the commit identity across the console, source archive and build record.
+
+The first-run guide uses the existing authenticated API. Admins explicitly review a commit before submitting work. The controller verifies stored artifacts and the browser independently compares downloaded bytes to the recorded digest. The demo uses the trusted Go builder and needs no Docker socket.
+
+Native Linux AMD64 and ARM64 runners build and exercise the images independently. Version tag pushes publish a shared image index only after both checks pass. The operations package remains separate so the demo can stay small and avoid starting monitoring services by default.

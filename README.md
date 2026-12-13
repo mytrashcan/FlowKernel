@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="#inside-a-build">Workflow</a> &nbsp; · &nbsp;
-  <a href="#run-locally"><strong>Quick start</strong></a> &nbsp; · &nbsp;
+  <a href="#quick-start"><strong>Quick start</strong></a> &nbsp; · &nbsp;
   <a href="#add-a-repository">Add a repository</a> &nbsp; · &nbsp;
   <a href="#github-automation">GitHub</a> &nbsp; · &nbsp;
   <a href="#deploy-an-artifact">Deploy</a> &nbsp; · &nbsp;
@@ -19,10 +19,26 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/mytrashcan/FlowKernel/actions/workflows/release.yml"><img alt="Native AMD64 and ARM64 quick-start checks" src="https://github.com/mytrashcan/FlowKernel/actions/workflows/release.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml"><img alt="Docker integration tests on main" src="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml/badge.svg?branch=main"></a>
 </p>
 
-**v0.18.1 · [Worker pools](docs/remote-workers.md)** — Pick a specific worker or let the next available machine on your chosen platform take the build. FlowKernel sends the pinned source, streams logs back and verifies the uploaded artifact before you can download or [deploy it](#deploy-an-artifact).
+**v0.19.0 · [First build guide](docs/quickstart.md)** — Start two local workers, test a pinned commit and verify the artifact in your browser.
+
+## Quick start
+
+Use Docker Compose v2 and Git on Linux AMD64 or ARM64, or in WSL with Docker integration.
+
+```sh
+git clone https://github.com/mytrashcan/FlowKernel.git
+cd FlowKernel
+sh quickstart.sh
+sh quickstart.sh password
+```
+
+Open [127.0.0.1:8787](http://127.0.0.1:8787/) as **admin** using the printed password. Choose **Review source → Run demo build → Verify artifact**. The first run downloads dependencies. The demo builds FlowKernel’s Go worker without a separate Git account.
+
+Run `sh quickstart.sh stop` to stop the demo and keep your data. See [installation and recovery notes](docs/quickstart.md#manage-the-demo) for port conflicts, credentials and restart instructions.
 
 ![Build history with a remote worker selected, Go tests, commit and verified ARM64 download](docs/build-console.png)
 
@@ -393,7 +409,8 @@ Manual builds support named workers, automatic platform routing and one optional
 
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |
-| **v0.18.x · Distributed workers** | Extend the [two-host drill](docs/remote-workers.md#two-host-validation) to sustained workloads. | Interrupt large uploads and verify cleanup and later builds under load. |
+| **v0.20 · Build cache** | Explore project-scoped dependency caching. | Compare cold and warm runs and test cache isolation between projects. |
+| **Worker reliability** | Extend the [two-host drill](docs/remote-workers.md#two-host-validation) to sustained workloads. | Interrupt large uploads and verify cleanup and later builds under load. |
 | **Next · Disaster recovery** | Rehearse a full migration between two separate ARM64 hosts. | Restore to a clean host, reconnect a private project and compare downloaded artifacts with the original digests. |
 | **v1.0 target · Internal pilot** | Document operating limits, incident response and upgrade procedures for a small team. | Have separate operators reproduce a deployment, a rollback and a backup restore from the published instructions. |
 
@@ -401,7 +418,7 @@ Korean documentation is planned as a separate translation once the English guide
 
 ## Documentation
 
-[Remote workers](docs/remote-workers.md) · [API reference](docs/requirements.md) · [Architecture decisions](docs/architecture.md) · [Recovery](docs/recovery.md) · [ARM64 deployment](infra/arm64/DEPLOY.md)
+[Quick start](docs/quickstart.md) · [Remote workers](docs/remote-workers.md) · [API reference](docs/requirements.md) · [Architecture decisions](docs/architecture.md) · [Recovery](docs/recovery.md) · [ARM64 deployment](infra/arm64/DEPLOY.md)
 
 ## Community
 
