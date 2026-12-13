@@ -1,4 +1,5 @@
 // Run only against a fresh quick-start project. This submits one real build.
+import {checkStarters} from './check-starters.mjs'
 import {chromium} from 'playwright-core'
 import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
@@ -21,12 +22,16 @@ try{
  await page.setViewportSize({width:390,height:820})
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=390))
  await button('Back').click()
+ await checkStarters(page)
  await button('Review source').click()
  await button('Run demo build').click()
  await button('Verify artifact').waitFor({timeout:195000})
  await button('Verify artifact').click()
  await page.getByText('Artifact verified').waitFor()
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=390))
+ await button('Browse examples').click()
+ await button('Back to guide').click()
+ await page.getByText('Artifact verified').waitFor()
  await button('Open Builds').click()
  await page.locator('.download').waitFor()
  await page.reload()

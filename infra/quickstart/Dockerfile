@@ -10,6 +10,7 @@ WORKDIR /web
 COPY --from=source /src/frontend/package*.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY --from=source /src/frontend/ ./
+COPY --from=source /src/examples/ci/ /examples/ci/
 RUN npm run build
 
 FROM maven:3.9-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS java

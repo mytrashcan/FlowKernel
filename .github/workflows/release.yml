@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, 'feature/**']
     tags: ['v*']
-    paths: ['quickstart.sh', 'infra/quickstart/**', 'infra/arm64/init-db.sh', 'scripts/verify-quickstart.py', '.github/workflows/release.yml', 'frontend/**', 'server/**', 'worker/**']
+    paths: ['quickstart.sh', 'infra/quickstart/**', 'infra/arm64/init-db.sh', 'scripts/verify-quickstart.py', 'scripts/profile-demo.py', '.github/workflows/release.yml', 'frontend/**', 'examples/ci/**', 'server/**', 'worker/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,6 +36,7 @@ jobs:
             node frontend/verify-wizard.mjs
           fi
           python3 scripts/verify-quickstart.py
+          python3 scripts/profile-demo.py
           sh quickstart.sh stop
           FLOWKERNEL_IMAGE=flowkernel-local:flowkernel-demo sh quickstart.sh
           python3 scripts/verify-quickstart.py

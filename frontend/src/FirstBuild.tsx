@@ -2,12 +2,14 @@ import {useEffect,useState} from 'react'
 import {ArrowRight,Check,ChevronLeft,Download,GitBranch,Layers,Play,RefreshCw,Server} from 'lucide-react'
 import {apiFetch} from './access'
 import './first-build.css'
+import {Starters} from './Starters'
 
 type Worker={name:string;platform:string;online:boolean}
 type Result={run_id:number;status:string;revision:string;sha256:string|null;artifact_size:number|null;worker_name:string|null}
 type Props={workers:Worker[];close:(builds:boolean)=>void;labels:Record<string,string>}
 
 export function FirstBuild({workers,close,labels}:Props){
+ const [examples,setExamples]=useState(false)
  const [step,setStep]=useState(0)
  const [revision,setRevision]=useState('')
  const [run,setRun]=useState<number>()
@@ -73,6 +75,8 @@ export function FirstBuild({workers,close,labels}:Props){
   }catch{setError('Verification failed. Check the artifact in Builds and use HTTPS or localhost for browser verification.')}
   finally{setBusy(false)}
  }
+ if(examples)return <Starters back={()=>setExamples(false)}/>
+ const browse=<button onClick={()=>setExamples(true)}>Browse examples</button>
  return <section className="firstBuild" aria-label="First build">
   <div className="firstSteps">
    <div><Layers size={20}/> Quick start</div>
@@ -90,7 +94,7 @@ export function FirstBuild({workers,close,labels}:Props){
     <div className="firstInfo" role="status"><Server/>{online.length?
      <div><strong>{online.length} local worker{online.length===1?'':'s'} online</strong><small>{online.map(w=>w.name+' · '+w.platform).join('  /  ')}</small></div>:
      'Waiting for a local worker. Check the app logs if this persists.'}</div>
-    <button className="primary" onClick={review} disabled={busy||!online.length}>Review source <ArrowRight/></button>
+    <div className="firstButtons"><button className="primary" onClick={review} disabled={busy||!online.length}>Review source <ArrowRight/></button>{browse}</div>
    </>}
    {step===1&&<>
     <h1>Review the commit</h1>
@@ -108,6 +112,7 @@ export function FirstBuild({workers,close,labels}:Props){
     <div className="firstButtons">
      {success&&!verified&&<button className="primary" disabled={busy} onClick={verify}><RefreshCw/>{busy?'Checking…':'Verify artifact'}</button>}
      {verified&&<a href={path} download><Download size={16}/> Download worker</a>}
+     {verified&&browse}
      <button disabled={busy} onClick={()=>close(true)}>Open Builds <ArrowRight/></button>
     </div>
    </>}
