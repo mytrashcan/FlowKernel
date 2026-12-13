@@ -100,9 +100,13 @@ class Builds {
         if (source != null) sources.source(source);
         return db.queryForList(
                 """
-                SELECT b.run_id,r.attempt,r.retry_of,(r.attempt<=r.retries) AS retry_on_disconnect,b.target_worker,b.target_platform,b.revision,b.sha256,b.artifact_size,b.log_expired_at,b.artifact_expired_at,r.status,r.created_at,
-                       b.source_id,b.branch,b.module_dir,b.image,b.artifact_name,r.worker_name,r.elapsed_ms,r.output,(b.delivery IS NOT NULL OR g.id IS NOT NULL) AS webhook,
-                       g.event AS github_event,g.pr_number,g.reported AS github_status
+                SELECT b.run_id, r.attempt, r.retry_of, (r.attempt<=r.retries) AS retry_on_disconnect,
+                       b.target_worker, b.target_platform, b.revision, b.sha256, b.artifact_size,
+                       b.log_expired_at, b.artifact_expired_at, r.status, r.created_at,
+                       b.source_id, b.branch, b.module_dir, b.image, b.artifact_name,
+                       r.worker_name, r.elapsed_ms, r.output,
+                       (b.delivery IS NOT NULL OR g.id IS NOT NULL) AS webhook,
+                       g.event AS github_event, g.pr_number, g.reported AS github_status
                 FROM ci_build b JOIN job_run r ON b.run_id=r.id LEFT JOIN github_delivery g ON g.run_id=b.run_id
                 WHERE (?::text IS NULL OR b.source_id=?) AND (? OR b.source_id=ANY(?::text[])) ORDER BY r.id DESC LIMIT 50
                 """,

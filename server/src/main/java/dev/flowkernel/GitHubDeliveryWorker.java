@@ -109,35 +109,7 @@ class GitHubDeliveryWorker {
                             e.source,
                             e.branch,
                             e.revision,
-                            source ->
-                                    tx.execute(
-                                            ignored -> {
-                                                if (e.base != null && source.image().isBlank())
-                                                    throw new IllegalArgumentException();
-                                                if (hook.cancelPrevious()) {
-                                                    db.update(
-                                                            """
-                                                            UPDATE job_run r SET status='CANCELLED',finished_at=now(),output='Superseded by a newer commit'
-                                                            FROM github_delivery d WHERE d.run_id=r.id AND d.source_id=? AND d.branch=?
-                                                            AND d.revision<>? AND r.status IN ('QUEUED','RUNNING')
-                                                            """,
-                                                            e.source,
-                                                            e.branch,
-                                                            e.revision);
-                                                }
-                                                long run = builds.enqueue(source, e.revision, null);
-                                                if (db.update(
-                                                                """
-                                                                UPDATE github_delivery SET state=?,run_id=?,next_at=now() WHERE id=? AND state='RECEIVED'
-                                                                """,
-                                                                hook.reports()
-                                                                        ? "QUEUED"
-                                                                        : "SUBMITTED",
-                                                                run,
-                                                                e.id)
-                                                        != 1) throw new IllegalStateException();
-                                                return run;
-                                            }));
+                            source -> tx.execute(ignored -> enqueueDelivery(e, hook, source)));
         } catch (ResponseStatusException failure) {
             int status = failure.getStatusCode().value();
             if (status == 409) state(e.id, "STALE");
@@ -152,6 +124,40 @@ class GitHubDeliveryWorker {
         } catch (IllegalArgumentException invalid) {
             state(e.id, "DISABLED");
         }
+    }
+
+    // Keep cancellation, enqueue and the delivery transition in the same transaction.
+    private long enqueueDelivery(Delivery event, GitHubHooks.Hook hook, GitSources.Source source) {
+        if (event.base != null && source.image().isBlank()) throw new IllegalArgumentException();
+        if (hook.cancelPrevious()) cancelSuperseded(event);
+
+        long run = builds.enqueue(source, event.revision, null);
+        String nextState = hook.reports() ? "QUEUED" : "SUBMITTED";
+        int updated =
+                db.update(
+                        """
+                        UPDATE github_delivery SET state=?, run_id=?, next_at=now()
+                        WHERE id=? AND state='RECEIVED'
+                        """,
+                        nextState,
+                        run,
+                        event.id);
+        if (updated != 1) throw new IllegalStateException();
+        return run;
+    }
+
+    private void cancelSuperseded(Delivery event) {
+        db.update(
+                """
+                UPDATE job_run r
+                SET status='CANCELLED', finished_at=now(), output='Superseded by a newer commit'
+                FROM github_delivery d
+                WHERE d.run_id=r.id AND d.source_id=? AND d.branch=?
+                  AND d.revision<>? AND r.status IN ('QUEUED','RUNNING')
+                """,
+                event.source,
+                event.branch,
+                event.revision);
     }
 
     private void state(long id, String state) {

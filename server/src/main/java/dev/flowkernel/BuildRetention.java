@@ -206,10 +206,12 @@ class BuildRetention {
                                         """
                                         UPDATE ci_build b SET
                                             log_expired_at=CASE WHEN ? THEN coalesce(log_expired_at,now()) ELSE log_expired_at END,
-                                            artifact_expired_at=CASE WHEN ? THEN coalesce(artifact_expired_at,now()) ELSE artifact_expired_at END,
+                                            artifact_expired_at=CASE WHEN ? THEN coalesce(artifact_expired_at,now())
+                                                ELSE artifact_expired_at END,
                                             log_pending=?,artifact_pending=?,cleanup_attempted_at=now()
                                         FROM job_run r WHERE b.run_id=? AND b.source_id=? AND r.id=b.run_id
-                                            AND r.finished_at IS NOT NULL AND r.status IN ('SUCCEEDED','FAILED','TIMED_OUT','INTERRUPTED','CANCELLED')
+                                            AND r.finished_at IS NOT NULL
+                                                AND r.status IN ('SUCCEEDED','FAILED','TIMED_OUT','INTERRUPTED','CANCELLED')
                                         """,
                                         item.log(),
                                         item.artifact(),

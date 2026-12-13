@@ -79,10 +79,12 @@ class RunQueue {
         return db
                 .query(
                         """
-                        UPDATE job_run SET status='RUNNING', started_at=now(), worker_name=?, lease_token=?, lease_until=now()+interval '8 seconds'
+                        UPDATE job_run SET status='RUNNING', started_at=now(),
+                            worker_name=?, lease_token=?, lease_until=now()+interval '8 seconds'
                         WHERE id=(SELECT r.id FROM job_run r LEFT JOIN ci_build b ON b.run_id=r.id
                                   WHERE status='QUEUED' AND ((?::text IS NULL AND b.target_platform IS NULL)
-                                    OR ((b.target_worker IS NULL OR b.target_worker=?) AND b.target_platform=? AND b.source_id=ANY(?::text[])))
+                                    OR ((b.target_worker IS NULL OR b.target_worker=?)
+                                        AND b.target_platform=? AND b.source_id=ANY(?::text[])))
                                   AND available_at<=now() ORDER BY priority DESC,r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED)
                         RETURNING id, job
                         """,
@@ -103,7 +105,8 @@ class RunQueue {
                 WITH done AS (UPDATE job_run SET status=?, finished_at=now(), exit_code=?, elapsed_ms=?, output=?
                 WHERE id=? AND status='RUNNING' RETURNING *)
                 INSERT INTO job_run(job,priority,retries,attempt,retry_of,available_at,schedule_id,pipeline_id,step_name,needs)
-                SELECT job,priority,retries,attempt+1,id,now()+interval '2 seconds' * (1 << (attempt-1)),schedule_id,pipeline_id,step_name,needs
+                SELECT job,priority,retries,attempt+1,id,now()+interval '2 seconds' * (1 << (attempt-1)),
+                    schedule_id,pipeline_id,step_name,needs
                 FROM done WHERE job<>'worker-ci' AND status IN ('FAILED','TIMED_OUT') AND attempt<=retries
                 """,
                 result.status(),
