@@ -173,30 +173,8 @@ func buildIn(ctx context.Context, client rpc.ControlPlaneClient, a *rpc.Assignme
 		if err = receiveSource(ctx, client, a.Lease, temp, work); err != nil {
 			return err
 		}
-	} else {
-		git := exec.CommandContext(ctx, "git", "-C", repo, "archive", "--format=tar", tree)
-		git.Env = buildEnv()
-		git.Stderr = log
-		stream, err := git.StdoutPipe()
-		if err != nil {
-			return err
-		}
-		if err = git.Start(); err != nil {
-			return err
-		}
-		err = snapshot(stream, work)
-		if err != nil {
-			_ = git.Process.Kill()
-		} else {
-			_, err = io.Copy(io.Discard, stream)
-		}
-		waitErr := git.Wait()
-		if err != nil {
-			return err
-		}
-		if waitErr != nil {
-			return fmt.Errorf("checkout: %w", waitErr)
-		}
+	} else if err := extractGitArchive(ctx, repo, tree, work, log); err != nil {
+		return err
 	}
 	dest := filepath.Join(temp, "worker.bin")
 	if a.Image != "" {
@@ -228,8 +206,40 @@ func buildIn(ctx context.Context, client rpc.ControlPlaneClient, a *rpc.Assignme
 	return publishArtifact(dest, dir, report, log)
 }
 
+// Reap git even when extraction rejects a file before the archive ends.
+func extractGitArchive(ctx context.Context, repo, tree, work string, log io.Writer) error {
+	git := exec.CommandContext(ctx, "git", "-C", repo, "archive", "--format=tar", tree)
+	git.Env = buildEnv()
+	git.Stderr = log
+	stream, err := git.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err = git.Start(); err != nil {
+		return err
+	}
+	err = snapshot(stream, work)
+	if err != nil {
+		_ = git.Process.Kill()
+	} else {
+		_, err = io.Copy(io.Discard, stream)
+	}
+	waitErr := git.Wait()
+	if err != nil {
+		return err
+	}
+	if waitErr != nil {
+		return fmt.Errorf("checkout: %w", waitErr)
+	}
+	return nil
+}
+
 func buildGo(ctx context.Context, work string, log io.Writer) error {
-	for _, args := range [][]string{{"test", "-mod=readonly", "-count=1", "-v", "./..."}, {"build", "-mod=readonly", "-trimpath", "-buildvcs=false", "-o", "../worker.bin", "."}} {
+	commands := [][]string{
+		{"test", "-mod=readonly", "-count=1", "-v", "./..."},
+		{"build", "-mod=readonly", "-trimpath", "-buildvcs=false", "-o", "../worker.bin", "."},
+	}
+	for _, args := range commands {
 		cmd := exec.CommandContext(ctx, "go", args...)
 		cmd.Env = buildEnv()
 		cmd.Dir = work
