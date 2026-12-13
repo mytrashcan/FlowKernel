@@ -13,7 +13,8 @@
   <a href="#architecture">Architecture</a> &nbsp; · &nbsp;
   <a href="#benchmark">Benchmark</a> &nbsp; · &nbsp;
   <a href="#operations">Operations</a> &nbsp; · &nbsp;
-  <a href="#roadmap">Roadmap</a>
+  <a href="#roadmap">Roadmap</a> &nbsp; · &nbsp;
+  <a href="#community">Community</a>
 </p>
 
 <p align="center">
@@ -338,6 +339,14 @@ Korean documentation is planned as a separate translation once the English guide
 ## Documentation
 
 [API reference](docs/requirements.md) · [Architecture decisions](docs/architecture.md) · [Recovery](docs/recovery.md) · [ARM64 deployment](infra/arm64/DEPLOY.md)
+
+## Community
+
+[Report a bug or suggest a feature](https://github.com/mytrashcan/FlowKernel/issues/new/choose) · [Contribute](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Accessibility](ACCESSIBILITY.md)
+
+For suspected vulnerabilities, follow the [security policy](SECURITY.md) and [report privately](https://github.com/mytrashcan/FlowKernel/security/advisories/new).
+
+FlowKernel is licensed under the [Apache License 2.0](LICENSE).
 
 ---
 
