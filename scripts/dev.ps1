@@ -24,7 +24,7 @@ try {
     if ($LASTEXITCODE) { throw 'Server verification failed' }
     if ($Run) {
         $jar = "$tools/flowkernel.jar"
-        Copy-Item "$root/server/target/server-0.17.1-SNAPSHOT.jar" $jar -Force
+        Copy-Item "$root/server/target/server-0.18.0-SNAPSHOT.jar" $jar -Force
         Copy-Item $env:FLOWKERNEL_WORKER "$tools/active-worker.exe" -Force
         $env:FLOWKERNEL_WORKER = "$tools/active-worker.exe"
         $env:FLOWKERNEL_TOKEN = [guid]::NewGuid().ToString('N')

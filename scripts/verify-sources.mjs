@@ -17,6 +17,8 @@ const docker=process.env.FLOWKERNEL_TEST_DOCKER==='1'
 const password=(await readFile(join(root,'.data/password'),'utf8')).trim()
 const temp=await mkdtemp(join(root,'.data','multi-'))
 const db='fk_sources_'+randomBytes(10).toString('hex')
+const workerToken=randomBytes(32).toString('hex')
+const platform=(windows?'windows':process.platform)+'/'+(process.arch==='x64'?'amd64':process.arch)
 const admin=randomBytes(24).toString('hex')
 const secret='  '+randomBytes(24).toString('hex')+" $()'="+String.fromCharCode(92)
 const sources=[
@@ -56,7 +58,14 @@ async function build(source){
  assert.equal(revision,git(source,'rev-parse','HEAD'))
  assert.equal(ref,source.branch)
  assert.equal(module,source.module)
- const {id}=await json('builds',202,{source:source.id,revision})
+ const remote=['reports','dag'].includes(source.id)
+ const {id}=await json('builds',202,{source:source.id,revision,worker:remote?'satellite':undefined})
+ if(source.id==='reports'){
+  await delay(1400)
+  assert.equal((await json('builds'+query))[0].status,'QUEUED')
+  await stopSatellite()
+  startSatellite(workerToken)
+ }
  const streams=await Promise.all(Array.from({length:source.id==='ledger'?4:1},
   async()=> (await request('builds/'+id+'/events')).text()))
  const log=await readFile(join(temp,'builds',String(id),'build.log'),'utf8')
@@ -74,6 +83,9 @@ async function build(source){
  const [row]=list
  assert.equal(row.run_id,id)
  assert.equal(row.source_id,source.id)
+ assert.equal(row.target_worker,remote?'satellite':null)
+ assert.equal(row.target_platform,remote?platform:null)
+ if(remote)assert.equal(row.worker_name,'satellite')
  assert.equal(row.revision,revision)
  assert.equal(row.branch,source.branch)
  assert.equal(row.module_dir,source.module)
@@ -118,12 +130,32 @@ async function build(source){
  return row.sha256
 }
 
+let satellite,remoteEnv,grpcPort
+function startSatellite(token){
+ const env={...remoteEnv,FLOWKERNEL_GRPC:'127.0.0.1:'+grpcPort,FLOWKERNEL_TOKEN:token}
+ for(const key of Object.keys(env))if((key.startsWith('FLOWKERNEL_')&&!['FLOWKERNEL_GRPC','FLOWKERNEL_TOKEN'].includes(key))||key.startsWith('SPRING_'))delete env[key]
+ satellite=spawn(remoteEnv.FLOWKERNEL_WORKER,['serve','satellite'],{cwd:temp,env,windowsHide:true,stdio:'ignore'})
+}
+async function stopSatellite(){
+ if(satellite?.pid&&satellite.exitCode===null){
+  const end=new Promise(resolve=>satellite.once('exit',resolve))
+  satellite.kill()
+  await end
+ }
+ satellite=undefined
+}
+
 let created=false,child,exited,timer,managed,health,github
 async function start(env){
  cookie='';csrf=''
- child=spawn(windows?join(tools,'jdk/bin/java.exe'):'java',['-jar',join(root,'server/target/server-0.17.1-SNAPSHOT.jar'),
+ remoteEnv=env
+ const portProbe=createServer()
+ await new Promise(resolve=>portProbe.listen(0,'127.0.0.1',resolve))
+ grpcPort=portProbe.address().port
+ await new Promise(resolve=>portProbe.close(resolve))
+ child=spawn(windows?join(tools,'jdk/bin/java.exe'):'java',['-jar',join(root,'server/target/server-0.18.0-SNAPSHOT.jar'),
   '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/'+db,'--server.address=127.0.0.1','--server.port=0',
-  '--flowkernel.grpc-port=0','--flowkernel.local-workers=true'],{cwd:root,env,windowsHide:true,stdio:['ignore','pipe','pipe']})
+  '--flowkernel.grpc-port='+grpcPort,'--flowkernel.local-workers=true'],{cwd:root,env,windowsHide:true,stdio:['ignore','pipe','pipe']})
  exited=new Promise(resolve=>child.once('exit',resolve))
  child.stderr.resume()
  base=await new Promise((resolve,reject)=>{
@@ -155,6 +187,7 @@ async function start(env){
  csrf=session.csrf
 }
 async function stop(){
+ await stopSatellite()
  clearTimeout(timer)
  if(child?.pid){
   if(child.exitCode===null){
@@ -223,6 +256,9 @@ try {
  ]))
  github=await githubFixture(temp,()=>base,json)
  env.FLOWKERNEL_GITHUB_HOOKS=github.config
+ env.FLOWKERNEL_REMOTE_WORKERS=join(temp,'workers.json')
+ await writeFile(env.FLOWKERNEL_REMOTE_WORKERS,JSON.stringify([{name:'satellite',platform,
+  tokenSha256:createHash('sha256').update(workerToken).digest('hex'),sources:['reports','dag']}]))
  delete env.FLOWKERNEL_WEBHOOK_SECRET
  await start(env)
  const list=await json('builds/sources')
@@ -233,7 +269,13 @@ try {
  await request('builds',409,{source:'ledger',revision:stale})
  await request('builds',404,{source:'unknown',revision:stale})
  assert.deepEqual(await json('builds'),[])
+ assert.deepEqual(list.find(s=>s.id==='reports').targets,[{name:'satellite',platform}])
+ assert.deepEqual(list.find(s=>s.id==='ledger').targets,[])
+ await request('builds',400,{source:'ledger',revision:stale,worker:'satellite'})
+ await request('builds',400,{source:'reports',revision:stale,worker:'unknown'})
+ startSatellite(randomBytes(32).toString('hex'))
  const results=await Promise.all(sources.map(build))
+ console.log('Verified remote identity, project routing, snapshot transfer and artifact upload.')
  assert.notEqual(results[0],results[1])
  const [allowed]=await json('builds?source=reports')
  const [restricted]=await json('builds?source=ledger')

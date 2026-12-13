@@ -5,12 +5,12 @@ import './builds.css'
 import {GitHubEvents} from './GitHubEvents'
 import {Deployments} from './Deployments'
 
-interface Source {writable:boolean;id:string;branch:string;module:string;image:string}
+interface Source {targets:{name:string;platform:string}[];writable:boolean;id:string;branch:string;module:string;image:string}
 interface Props {labels:Record<string,string>;writable:boolean}
 interface Build {
  log_expired_at:string|null;artifact_expired_at:string|null
  source_id:string;branch:string;module_dir:string;image:string;artifact_name:string|null
- run_id:number;revision:string;sha256:string|null;artifact_size:number|null
+ target_worker:string|null;target_platform:string|null;run_id:number;revision:string;sha256:string|null;artifact_size:number|null
  status:string;created_at:string;worker_name:string|null;elapsed_ms:number|null
  output:string;webhook:boolean;github_event:string|null;pr_number:number|null;github_status:string|null
 }
@@ -92,6 +92,7 @@ function BuildPanel({labels,writable,sources,current,change}:Props & {
  const query='?source='+encodeURIComponent(source)
  const [refresh,reload]=useState(0)
  const [loading,setLoading]=useState(true)
+ const [worker,setWorker]=useState('')
  const [revision,setRevision]=useState('')
  const [items,setItems]=useState<Build[]>([])
  const [selected,select]=useState<number>()
@@ -143,7 +144,7 @@ function BuildPanel({labels,writable,sources,current,change}:Props & {
  async function submit(){
   setBusy(true);setError('')
   try{
-   const res=await apiFetch('/api/builds',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source,revision})})
+   const res=await apiFetch('/api/builds',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source,revision,worker:worker||undefined})})
    if(res.status===409){
     setRevision('');reload(n=>n+1)
     throw Error('Branch changed. Review the new commit and try again.')
@@ -165,6 +166,12 @@ function BuildPanel({labels,writable,sources,current,change}:Props & {
      {sources.map(item=><option key={item.id} value={item.id}>{item.id}</option>)}
     </select>
    </label>
+   {writable&&current.targets.length>0&&<label>Worker
+    <select value={worker} disabled={busy} onChange={e=>setWorker(e.target.value)}>
+     <option value="">Local pool</option>
+     {current.targets.map(t=><option key={t.name} value={t.name}>{t.name} · {t.platform}</option>)}
+    </select>
+   </label>}
    {!writable&&<span>Read only</span>}
    <span><GitBranch size={16}/>{current.branch}</span>
    <span>Path <code>{current.module}</code></span>
@@ -185,13 +192,14 @@ function BuildPanel({labels,writable,sources,current,change}:Props & {
     <small>{new Date(b.created_at).toLocaleString('en-GB',{timeZone:'Asia/Seoul'})}</small>
    </button>)}</aside>
    <div className="buildDetail">
-    <div className="line"><strong><Terminal size={16}/> #{id} · {active.worker_name??'Waiting for a worker'}</strong>
+    <div className="line"><strong><Terminal size={16}/> #{id} · {active.worker_name??(active.target_worker?'Waiting for '+active.target_worker:'Waiting for a worker')}</strong>
      <small>{reconnecting?'Reconnecting to logs…':active.elapsed_ms==null?labels[active.status]:active.elapsed_ms+' ms'}</small></div>
     {active.image&&<WorkflowSteps key={active.run_id} run={active} labels={labels}/> }
     <pre tabIndex={0} aria-label="Build log">{expired?'Log expired.':log||'Waiting for output…'}</pre>
     <p>{active.output}</p>
     <small>{active.source_id} · {active.branch} · {active.module_dir} · {active.image||'Go · Linux ARM64'}</small>
      {active.github_event&&<small>GitHub · {active.github_event} · {active.github_status??'Status not sent'}</small>}
+    {active.target_worker&&<small>Remote target · {active.target_worker} · {active.target_platform}</small>}
     <small>Git SHA · {active.revision}</small>
     {active.sha256&&active.status==='SUCCEEDED'&&<>
      <small>SHA-256 · {active.sha256}</small>
