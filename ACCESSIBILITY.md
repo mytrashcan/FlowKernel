@@ -4,7 +4,7 @@ Our goal is for people to register a repository, start a build, follow its progr
 
 ## Current coverage
 
-The console uses Korean interface labels. The documentation is in English. Local browser checks have covered repository management in Microsoft Edge on Windows at desktop and 390-pixel viewport widths. This is a limited check. We have not completed a full screen reader, browser compatibility or WCAG conformance audit.
+The console and documentation use English. Local checks in Microsoft Edge on Windows covered all six console tabs at viewport widths of 390, 900 and 1230 pixels, including repository registration and the build history. This is a limited check. We have not completed a full screen reader, browser compatibility or WCAG conformance audit.
 
 The build log can receive keyboard focus. Step details list dependencies and text statuses. Some views also use graphs, dense tables and frequently refreshed output. Long lines can require horizontal scrolling. If a diagram is difficult to read, the workflow YAML and step list provide the dependency information.
 

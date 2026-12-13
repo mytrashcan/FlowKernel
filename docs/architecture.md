@@ -53,7 +53,7 @@ The controller saves the build and commit together. Ordinary jobs, cron and pipe
 
 Workers and controller share per-run directories under `.data/builds`. Logs are capped at 512 KiB and streamed over SSE. Success records the reported size and digest. Downloads recompute the digest. See ADR 015 for retention. Separate hosts would need shared storage. Go tests run as the host user and require trusted code.
 
-**Reproducibility check.** Runs 23–25 built `dd45967` on Windows x64 with Go 1.27.5 and local PostgreSQL. All three produced 15,415,044 bytes with SHA-256 `070c6226740dc1a92cc3e76bdd93a260e17595c1e9731293c95a27c69d5175d0`. Run 25 streamed the same 559 bytes as the saved log. Execution on ARM64 hardware remains unverified.
+**Reproducibility check.** Runs 23–25 built `dd45967` on Windows x64 with Go 1.27.5 and local PostgreSQL. All three produced 15,415,044 bytes with SHA-256 `070c6226740dc1a92cc3e76bdd93a260e17595c1e9731293c95a27c69d5175d0`. Run 25 streamed the same 559 bytes as the saved log. These three runs only measured cross-compilation. Later, two native workers built the bundled Go project on OCI Ampere A1 at revision `ae18ddb` and produced identical artifact digests.
 
 ## ADR 007 · Console sessions
 
@@ -154,3 +154,9 @@ The controller authenticates each project’s raw JSON with HMAC-SHA256 and chec
 One background consumer rechecks the branch head under the source lock. It atomically cancels older webhook runs when enabled, queues the pinned build and associates it with the inbox row. Stale revisions cannot supersede newer work. Cancelling a running attempt invalidates lease renewal and rejects late completion. PRs from forks are ignored. Only same-repository Docker PRs matching explicit base and head rules qualify. The controller denies PR secret requests and promotions.
 
 Status delivery uses a separate credential, no redirects and bounded retries. A newer build for the same project and SHA supersedes delayed reports. The database records the last acknowledged state. A crash after GitHub accepts a POST but before the local update can duplicate a status. Status reporting cannot alter a build result.
+
+## ADR 019 · Verify ARM64 backups in isolation
+
+An archive checksum alone cannot show whether PostgreSQL can restore the dump or whether the retained files match the restored records. The verifier starts a temporary PostgreSQL container from the image pinned in Compose, with no network connection or host mounts. It restores as the application role and streams the archive without extracting files. It checks the size and SHA-256 of each retained artifact, including both host Go builds and Docker workflows.
+
+The verifier needs Docker access and spare disk for a second database. It starts no controller, so schedules, retention and GitHub reporting stay inactive. Full host recovery still requires a separate drill with configuration, keys and deployment destinations.

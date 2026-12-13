@@ -1,5 +1,7 @@
 # FlowKernel API reference
 
+Pipeline validation messages are in English. Clients should use HTTP status codes and structured fields for control flow.
+
 Paths are relative to the local server at `http://127.0.0.1:8787`. The synchronous v0.1 endpoint `/api/demo` has been removed.
 
 [Sessions](#sessions) · [Builds](#repository-builds) · [Sources](#managed-repositories) · [Access](#accounts-and-projects) · [Retention](#build-retention) · [Jobs](#runs) · [Pipelines](#pipelines) · [Metrics](#operations)

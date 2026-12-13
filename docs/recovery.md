@@ -39,6 +39,12 @@ Backups contain logs and password hashes. Restrict access, set a retention perio
 
 From a clean `main` checkout run `./scripts/package-arm64.ps1`. Tests and builds precede packaging. The archive and checksum appear under `.tools/releases` unless you supply `-OutDir`. The app image clones the bundled Git history to pin local main. The JVM and two workers communicate over loopback gRPC and share a persistent build directory. Follow the [ARM64 guide](../infra/arm64/DEPLOY.md) for installation and recovery.
 
+## Check a Linux ARM64 backup
+
+Follow the [isolated restore procedure](../infra/arm64/DEPLOY.md#verify-a-backup) in the extracted package. Use a completed backup from `sh backup.sh`. The Windows recovery command above uses a different backup layout.
+
+In the OCI Ampere A1 drill, the verifier restored a v0.17.0 dump with two completed builds and matched both archived ARM64 binaries to their database records. The original database stayed online. This exercise covered the dump and retained artifacts on one host. A migration to another machine and reconnection of private repositories remain on the roadmap.
+
 ## Deployment state
 
 Backups include deployment records. Target configuration, installed files and rollback copies live outside the build store. Back them up together while no deployment is active. Verification disables deployment targets. Restore the original absolute paths, endpoint settings and matching files before restarting the regular controller. Startup rolls interrupted deployments back only when the stored target fingerprint matches. Keep targets offline if a rollback needs repair.

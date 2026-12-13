@@ -22,7 +22,11 @@
   <a href="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml"><img alt="Docker integration tests on main" src="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml/badge.svg?branch=main"></a>
 </p>
 
-**Current milestone · v0.17.0** &nbsp; [Build on GitHub pushes and pull requests](#github-automation), report commit status and [promote verified artifacts](#deploy-an-artifact) with approval and automatic rollback.
+**v0.17.1** · Follow a [GitHub push or pull request](#github-automation) from checkout to test results, then [approve the same artifact for deployment](#deploy-an-artifact). If the health check fails, FlowKernel restores the previous file.
+
+![English Builds tab with a successful GitHub-triggered test, pinned commit, log and downloadable ARM64 binary](docs/build-console.png)
+
+*Local integration test with a signed GitHub event fixture. The example builds a Go project for Linux ARM64.*
 
 | What you need | Where to start |
 | --- | --- |
@@ -58,15 +62,6 @@ artifact: dist/index.html
 
 Each step gets a fresh `/bin/sh -e` process in the same workspace. Version 1 runs sequentially and stops on the first failure. Omit `artifact` for checks that produce no download. The [Docker integration tests](.github/workflows/docker.yml) run the examples through both the worker and the HTTP API.
 
-<details>
-<summary>See a real build in the console</summary>
-
-![A Go build showing the selected commit, live test log, checksum and download](docs/build-console.png)
-
-*Go compatibility mode · [Commit `95056c3`](https://github.com/mytrashcan/FlowKernel/commit/95056c397c41e0469b7ef995609a88012aca007c) · Windows x64 to Linux ARM64*
-
-</details>
-
 **Scope** · This is single-host CI for trusted repositories. It uses its own workflow format. GitHub Actions files and unreviewed pull requests are outside this version’s scope.
 
 ## Run locally
@@ -81,7 +76,7 @@ cd FlowKernel
 
 The first run downloads and verifies the JDK, Maven, Go and PostgreSQL, builds the React console, runs the tests, then starts the server and two workers.
 
-The console currently uses Korean labels. This guide translates them into English. The default demo builds FlowKernel’s own Go worker locally. For a containerized project, [add a repository](#add-a-repository).
+The console is in English. Schedule times use Korea Standard Time (UTC+9). The default demo builds FlowKernel’s own Go worker locally. For a containerized project, [add a repository](#add-a-repository).
 
 1. Open [localhost:8787](http://127.0.0.1:8787/) and sign in as `admin`. The initial password is in `.data/admin-password.txt`.
 2. Open **Builds** and select **Test & build**. The console shows the current local `main` commit.
@@ -386,7 +381,7 @@ Admins have full access to all projects. Built-in jobs and operational totals re
 
 After the first local run, execute `./scripts/pg-tools.ps1` followed by `node scripts/recovery.mjs verify`. The drill restores a backup into a temporary database, starts a separate server with dispatch disabled and checks authenticated access and artifact integrity.
 
-Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the deployment archive. The package targets a single Linux ARM64 host with 2 CPUs and 12 GB RAM. Live deployment on OCI remains unverified.
+Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the deployment archive. The package targets a single Linux ARM64 host with 2 CPUs and 12 GB RAM. Two workers built and tested the bundled Go project on an OCI Ampere A1. The package includes a [backup verifier](infra/arm64/DEPLOY.md#verify-a-backup) that restores PostgreSQL in isolation and checks retained artifacts against the restored records.
 
 </details>
 
@@ -397,7 +392,7 @@ The current version covers GitHub events through approved file deployment. The f
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |
 | **v0.18 · Distributed workers** | Explore remote worker identity, platform labels and shared artifacts. | Run a mixed-architecture build and test worker loss across hosts. |
-| **Next · ARM64 validation** | Exercise installation, upgrades and recovery on an OCI Ampere A1 with 2 OCPUs and 12 GB RAM. | Restore to a clean host, reconnect a private project and compare downloaded artifacts with the original digests. |
+| **Next · Disaster recovery** | Rehearse a full migration between two separate ARM64 hosts. | Restore to a clean host, reconnect a private project and compare downloaded artifacts with the original digests. |
 | **v1.0 target · Internal pilot** | Document operating limits, incident response and upgrade procedures for a small team. | Have separate operators reproduce a deployment, a rollback and a backup restore from the published instructions. |
 
 Korean documentation is planned as a separate translation once the English guides stabilize.
