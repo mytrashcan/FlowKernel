@@ -33,7 +33,13 @@ try {
     git bundle verify "$stage/image/source.bundle"
     if ($LASTEXITCODE) { throw 'Invalid bundle' }
     $old = $env:GOOS,$env:GOARCH,$env:CGO_ENABLED
-    Push-Location worker
+    # Build the exact tree served by the snapshot RPC, including its line endings.
+    $source = New-Item -ItemType Directory "$parent/worker-source"
+    git archive --format=tar "--output=$parent/worker.tar" "${revision}:worker"
+    if ($LASTEXITCODE) { throw 'Worker snapshot failed' }
+    tar.exe -xf "$parent/worker.tar" -C $source.FullName
+    if ($LASTEXITCODE) { throw 'Worker snapshot extraction failed' }
+    Push-Location $source.FullName
     try {
         $env:GOOS='linux'
         $env:GOARCH='arm64'

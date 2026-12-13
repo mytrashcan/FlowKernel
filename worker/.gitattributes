@@ -1,0 +1,4 @@
+# Keep git archive HEAD:worker independent of the controller's core.autocrlf setting.
+*.go text eol=lf
+go.mod text eol=lf
+go.sum text eol=lf

@@ -28,6 +28,8 @@ openssl rand -hex 32 > worker.token
 tr -d '\n' < worker.token | sha256sum
 ```
 
+The ARM64 package builds the bundled worker from the same pinned Git archive used by the controller. The worker tree specifies LF line endings so Git settings on Windows and Linux produce identical Go source bytes. Compare digests with matching Go versions, build flags and build hosts.
+
 Keep the token on the worker. Copy only the hexadecimal digest to the controller. Use a unique random token per machine. Protect the token file, process environment and account home. Host Go tests execute with the worker account's privileges. Only allow trusted projects. For the built-in Go demo, keep the worker module cache populated and the Go toolchain on PATH. Docker workflows require a dedicated engine and preloaded images on that worker.
 
 ## 2. Configure the controller
