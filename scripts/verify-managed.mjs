@@ -1,126 +1,207 @@
 // Loopback-only smart HTTP fixture with a private CA and disposable credentials.
 import assert from 'node:assert/strict'
-import {execFileSync} from 'node:child_process'
-import {randomBytes} from 'node:crypto'
-import {readFile,cp,writeFile} from 'node:fs/promises'
-import {createServer} from 'node:https'
-import {join} from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { readFile, cp, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:https'
+import { join } from 'node:path'
 
-export async function fixture(root,temp,git){
- const windows=process.platform==='win32'
- const openssl=windows?join(process.env.ProgramFiles,'Git/usr/bin/openssl.exe'):'openssl'
- const ca=join(temp,'ca.crt'),key=join(temp,'git.key')
- execFileSync(openssl,['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=127.0.0.1',
-  '-addext','subjectAltName=IP:127.0.0.1','-keyout',key,'-out',ca],{stdio:'ignore'})
- const work={origin:join(temp,'project')}
- await cp(join(root,'examples/ci/python'),work.origin,{recursive:true})
- await writeFile(join(work.origin,'.flowkernel.yml'),[
-  'version: 1','image: python:3.13-slim','steps:','  - name: Verify checkout','    run: |',
-  '      test -z "$GIT_CONFIG_VALUE_0$FLOWKERNEL_MASTER_KEY"',
-  '      python -m unittest -v',''].join('\n'))
- git(work,'init','-q','-b','main')
- git(work,'add','.')
- git(work,'commit','-qm','private build')
- git(work,'clone','--bare','--quiet','.',join(temp,'project.git'))
- const token=randomBytes(32).toString('hex')
- const next=randomBytes(32).toString('hex')
- const basic=value=>'Basic '+Buffer.from('reader:'+value).toString('base64')
- let valid=token,redirected=false
- const server=createServer({cert:await readFile(ca),key:await readFile(key)},async(req,res)=>{
-  try{
-   const url=new URL(req.url,'https://127.0.0.1')
-   if(url.pathname.startsWith('/redirect.git/')){
-    res.writeHead(302,{Location:'/forbidden.git/info/refs'}).end()
-    return
-   }
-   if(url.pathname.startsWith('/forbidden.git/'))redirected=true
-   const isPublic=url.pathname.startsWith('/public.git/')
-   if(!isPublic&&req.headers.authorization!==basic(valid)){
-    res.writeHead(401,{'WWW-Authenticate':'Basic realm="fixture"'}).end()
-    return
-   }
-   if(isPublic&&req.headers.authorization)throw Error('unexpected authorization')
-   const path=url.pathname.replace('/public.git/','/project.git/')
-   if(!['/project.git/info/refs','/project.git/git-upload-pack'].includes(path)){
-    res.writeHead(404).end()
-    return
-   }
-   const chunks=[]
-   for await(const chunk of req)chunks.push(chunk)
-   const input=Buffer.concat(chunks)
-   const response=execFileSync('git',['http-backend'],{input,timeout:10000,env:{
-    ...process.env,GIT_PROJECT_ROOT:temp,GIT_HTTP_EXPORT_ALL:'1',PATH_INFO:path,REQUEST_METHOD:req.method,
-    QUERY_STRING:url.search.slice(1),CONTENT_TYPE:req.headers['content-type']??'',CONTENT_LENGTH:String(input.length),
-    HTTP_GIT_PROTOCOL:req.headers['git-protocol']??'',REMOTE_USER:'reader',REMOTE_ADDR:'127.0.0.1'}})
-   const split=response.indexOf('\r\n\r\n')
-   assert(split>=0)
-   for(const line of response.subarray(0,split).toString().split('\r\n')){
-    const index=line.indexOf(':')
-    if(line.startsWith('Status:'))res.statusCode=Number(line.slice(index+1).trim().split(' ')[0])
-    else res.setHeader(line.slice(0,index),line.slice(index+1).trim())
-   }
-   res.end(response.subarray(split+4))
-  }catch{res.writeHead(500).end()}
- })
- await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve))
- const host='127.0.0.1:'+server.address().port
- const source={id:'private',origin:'https://'+host+'/project.git',branch:'main',module:'.',image:'python:3.13-slim'}
- const revision=git(work,'rev-parse','HEAD')
- return {
-  env:{FLOWKERNEL_GIT_HOSTS:host,FLOWKERNEL_GIT_CA_FILE:ca},
-  close:()=>server.close(),
-  async verify(request,json,docker,restart,github){
-   const api='admin/sources'
-   const body={source,username:'reader',token}
-   for(const [origin,status] of [['file:///invalid',400],['https://not-allowed.invalid/project.git',403],
-    ['https://user@'+host+'/project.git',400],[source.origin+'?token=invalid',400]]){
-    await request(api,status,{...body,source:{...source,origin}})
-   }
-   await request(api,503,{...body,source:{...source,origin:'https://'+host+'/redirect.git'}})
-   assert(!redirected)
-   await request(api,400,{...body,source:{...source,image:''}})
-   await request(api,400,{...body,source:{...source,module:'../wrong'}})
-   await request(api,409,{...body,source:{...source,id:'ledger'}})
-   await request(api,503,{source})
-   await request(api,503,{...body,token:next})
-   assert.equal((await json(api)).items.length,0)
-   const added=await json(api,201,body)
-   assert.equal(added.revision,revision)
-   await request(api,409,body)
-   const action=api+'/private/'
-   const details=await json(api)
-   assert.equal(details.items[0].authenticated,true)
-   assert.equal(details.items[0].generation,1)
-   assert.equal((await json('builds/source?source=private')).revision,revision)
-   await request(action+'rotate',503,{generation:1,username:'reader',token:next})
-   assert.equal((await json(action+'check',200,{generation:1})).revision,revision)
-   valid=next
-   await request(action+'rotate',200,{generation:1,username:'reader',token:next})
-   await restart()
-   assert.equal((await json('builds/source?source=private')).revision,revision)
-   console.log('Verified encrypted Git credentials after server restart.')
-   await request(action+'pause',409,{generation:1})
-   await request(action+'pause',200,{generation:2})
-   await request('builds/source?source=private',423)
-   await request('builds',423,{source:'private',revision})
-   await request(action+'resume',200,{generation:3})
-   const {id}=await json('builds',202,{source:'private',revision})
-   const events=await (await request('builds/'+id+'/events')).text()
-   const log=await readFile(join(temp,'builds',String(id),'build.log'),'utf8')
-   if(docker)assert.match(events,/^data: ?SUCCEEDED$/m)
-   assert(log.includes('[docker]')&&log.includes(revision))
-   const metadata=await json('builds/sources')
-   assert(metadata.every(row=>!('origin' in row)))
-   const cache=join(temp,'builds','.git-cache','repo-private.git')
-   const output=JSON.stringify([details,await json(api),await json('admin/audit'),await json('builds?source=private'),
-    log,await readFile(join(cache,'config'),'utf8'),await readFile(join(cache,'FETCH_HEAD'),'utf8')])
-   for(const value of [token,next,basic(token),basic(next)])assert(!output.includes(value),'credential exposed')
-   await github.pr(work,git,docker,request)
-   await request(action+'forget',200,{generation:4})
-   await request(action+'resume',503,{generation:5})
-   assert.equal((await json(api)).items[0].authenticated,false)
-   await request(api,201,{source:{...source,id:'public',origin:'https://'+host+'/public.git'}})
-   console.log('Verified private HTTPS checkout, host restrictions, rotation, pause, removal and public checkout.')
+export async function fixture(root, temp, git) {
+  const windows = process.platform === 'win32'
+  const openssl = windows ? join(process.env.ProgramFiles, 'Git/usr/bin/openssl.exe') : 'openssl'
+  const ca = join(temp, 'ca.crt'),
+    key = join(temp, 'git.key')
+  execFileSync(
+    openssl,
+    [
+      'req',
+      '-x509',
+      '-newkey',
+      'rsa:2048',
+      '-nodes',
+      '-days',
+      '1',
+      '-subj',
+      '/CN=127.0.0.1',
+      '-addext',
+      'subjectAltName=IP:127.0.0.1',
+      '-keyout',
+      key,
+      '-out',
+      ca,
+    ],
+    { stdio: 'ignore' },
+  )
+  const work = { origin: join(temp, 'project') }
+  await cp(join(root, 'examples/ci/python'), work.origin, { recursive: true })
+  await writeFile(
+    join(work.origin, '.flowkernel.yml'),
+    [
+      'version: 1',
+      'image: python:3.13-slim',
+      'steps:',
+      '  - name: Verify checkout',
+      '    run: |',
+      '      test -z "$GIT_CONFIG_VALUE_0$FLOWKERNEL_MASTER_KEY"',
+      '      python -m unittest -v',
+      '',
+    ].join('\n'),
+  )
+  git(work, 'init', '-q', '-b', 'main')
+  git(work, 'add', '.')
+  git(work, 'commit', '-qm', 'private build')
+  git(work, 'clone', '--bare', '--quiet', '.', join(temp, 'project.git'))
+  const token = randomBytes(32).toString('hex')
+  const next = randomBytes(32).toString('hex')
+  const basic = (value) => 'Basic ' + Buffer.from('reader:' + value).toString('base64')
+  let valid = token,
+    redirected = false
+  const server = createServer(
+    { cert: await readFile(ca), key: await readFile(key) },
+    async (req, res) => {
+      try {
+        const url = new URL(req.url, 'https://127.0.0.1')
+        if (url.pathname.startsWith('/redirect.git/')) {
+          res.writeHead(302, { Location: '/forbidden.git/info/refs' }).end()
+          return
+        }
+        if (url.pathname.startsWith('/forbidden.git/')) redirected = true
+        const isPublic = url.pathname.startsWith('/public.git/')
+        if (!isPublic && req.headers.authorization !== basic(valid)) {
+          res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="fixture"' }).end()
+          return
+        }
+        if (isPublic && req.headers.authorization) throw Error('unexpected authorization')
+        const path = url.pathname.replace('/public.git/', '/project.git/')
+        if (!['/project.git/info/refs', '/project.git/git-upload-pack'].includes(path)) {
+          res.writeHead(404).end()
+          return
+        }
+        const chunks = []
+        for await (const chunk of req) chunks.push(chunk)
+        const input = Buffer.concat(chunks)
+        const response = execFileSync('git', ['http-backend'], {
+          input,
+          timeout: 10000,
+          env: {
+            ...process.env,
+            GIT_PROJECT_ROOT: temp,
+            GIT_HTTP_EXPORT_ALL: '1',
+            PATH_INFO: path,
+            REQUEST_METHOD: req.method,
+            QUERY_STRING: url.search.slice(1),
+            CONTENT_TYPE: req.headers['content-type'] ?? '',
+            CONTENT_LENGTH: String(input.length),
+            HTTP_GIT_PROTOCOL: req.headers['git-protocol'] ?? '',
+            REMOTE_USER: 'reader',
+            REMOTE_ADDR: '127.0.0.1',
+          },
+        })
+        const split = response.indexOf('\r\n\r\n')
+        assert(split >= 0)
+        for (const line of response.subarray(0, split).toString().split('\r\n')) {
+          const index = line.indexOf(':')
+          if (line.startsWith('Status:'))
+            res.statusCode = Number(
+              line
+                .slice(index + 1)
+                .trim()
+                .split(' ')[0],
+            )
+          else res.setHeader(line.slice(0, index), line.slice(index + 1).trim())
+        }
+        res.end(response.subarray(split + 4))
+      } catch {
+        res.writeHead(500).end()
+      }
+    },
+  )
+  await new Promise((resolve, reject) =>
+    server.once('error', reject).listen(0, '127.0.0.1', resolve),
+  )
+  const host = '127.0.0.1:' + server.address().port
+  const source = {
+    id: 'private',
+    origin: 'https://' + host + '/project.git',
+    branch: 'main',
+    module: '.',
+    image: 'python:3.13-slim',
   }
- }
+  const revision = git(work, 'rev-parse', 'HEAD')
+  return {
+    env: { FLOWKERNEL_GIT_HOSTS: host, FLOWKERNEL_GIT_CA_FILE: ca },
+    close: () => server.close(),
+    async verify(request, json, docker, restart, github) {
+      const api = 'admin/sources'
+      const body = { source, username: 'reader', token }
+      for (const [origin, status] of [
+        ['file:///invalid', 400],
+        ['https://not-allowed.invalid/project.git', 403],
+        ['https://user@' + host + '/project.git', 400],
+        [source.origin + '?token=invalid', 400],
+      ]) {
+        await request(api, status, { ...body, source: { ...source, origin } })
+      }
+      await request(api, 503, {
+        ...body,
+        source: { ...source, origin: 'https://' + host + '/redirect.git' },
+      })
+      assert(!redirected)
+      await request(api, 400, { ...body, source: { ...source, image: '' } })
+      await request(api, 400, { ...body, source: { ...source, module: '../wrong' } })
+      await request(api, 409, { ...body, source: { ...source, id: 'ledger' } })
+      await request(api, 503, { source })
+      await request(api, 503, { ...body, token: next })
+      assert.equal((await json(api)).items.length, 0)
+      const added = await json(api, 201, body)
+      assert.equal(added.revision, revision)
+      await request(api, 409, body)
+      const action = api + '/private/'
+      const details = await json(api)
+      assert.equal(details.items[0].authenticated, true)
+      assert.equal(details.items[0].generation, 1)
+      assert.equal((await json('builds/source?source=private')).revision, revision)
+      await request(action + 'rotate', 503, { generation: 1, username: 'reader', token: next })
+      assert.equal((await json(action + 'check', 200, { generation: 1 })).revision, revision)
+      valid = next
+      await request(action + 'rotate', 200, { generation: 1, username: 'reader', token: next })
+      await restart()
+      assert.equal((await json('builds/source?source=private')).revision, revision)
+      console.log('Verified encrypted Git credentials after server restart.')
+      await request(action + 'pause', 409, { generation: 1 })
+      await request(action + 'pause', 200, { generation: 2 })
+      await request('builds/source?source=private', 423)
+      await request('builds', 423, { source: 'private', revision })
+      await request(action + 'resume', 200, { generation: 3 })
+      const { id } = await json('builds', 202, { source: 'private', revision })
+      const events = await (await request('builds/' + id + '/events')).text()
+      const log = await readFile(join(temp, 'builds', String(id), 'build.log'), 'utf8')
+      if (docker) assert.match(events, /^data: ?SUCCEEDED$/m)
+      assert(log.includes('[docker]') && log.includes(revision))
+      const metadata = await json('builds/sources')
+      assert(metadata.every((row) => !('origin' in row)))
+      const cache = join(temp, 'builds', '.git-cache', 'repo-private.git')
+      const output = JSON.stringify([
+        details,
+        await json(api),
+        await json('admin/audit'),
+        await json('builds?source=private'),
+        log,
+        await readFile(join(cache, 'config'), 'utf8'),
+        await readFile(join(cache, 'FETCH_HEAD'), 'utf8'),
+      ])
+      for (const value of [token, next, basic(token), basic(next)])
+        assert(!output.includes(value), 'credential exposed')
+      await github.pr(work, git, docker, request)
+      await request(action + 'forget', 200, { generation: 4 })
+      await request(action + 'resume', 503, { generation: 5 })
+      assert.equal((await json(api)).items[0].authenticated, false)
+      await request(api, 201, {
+        source: { ...source, id: 'public', origin: 'https://' + host + '/public.git' },
+      })
+      console.log(
+        'Verified private HTTPS checkout, host restrictions, rotation, pause, removal and public checkout.',
+      )
+    },
+  }
 }

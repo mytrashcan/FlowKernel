@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "format": "prettier --write src \"*.mjs\"",
-    "format:check": "prettier --check src \"*.mjs\"",
+    "format": "prettier --write --config .prettierrc.json src \"*.mjs\" \"../scripts/*.mjs\"",
+    "format:check": "prettier --check --config .prettierrc.json src \"*.mjs\" \"../scripts/*.mjs\"",
     "check": "npm run format:check && npm run lint && tsc --noEmit",
     "lint": "eslint src --max-warnings 0",
     "build": "tsc --noEmit && vite build"
