@@ -1,19 +1,19 @@
-# FlowKernel 0.18.0 · Linux ARM64
+# FlowKernel 0.18.1 · Linux ARM64
 
 The target is an OCI Ampere A1 with 2 OCPUs and 12 GB RAM. Install Docker Engine, Compose v2 (2.39 or later recommended), OpenSSL, curl, GNU coreutils and tar on Linux ARM64. The first build downloads Docker Hub images and Go modules. The archive contains the controller, web console, ARM64 worker, a Git bundle of main for self-builds and monitoring configuration. `REVISION` identifies the bundled commit. The built-in Go workflow ran on an OCI Ampere A1 with Ubuntu 24.04, Docker Engine 29.1.3 and Compose 2.40.3. Backup verification also needs Python 3.10 or later.
 
 On upgrade, sign in as an admin and assign project access under **Administration → Project permissions**, including for the built-in source. Give each project a permanent ID.
 
-The default package runs only local workers. The app container keeps the gRPC listener private. For named remote targets use a directly hosted controller as described in the repository’s remote worker guide.
+The default package runs only local workers. The app container keeps the gRPC listener private. To accept trusted workers over SSH, enable the [optional overlay](#remote-worker-overlay).
 
 ## First start
 
 Place the archive and checksum together. Start on a host without an existing Compose project named `flowkernel`.
 
 ```sh
-sha256sum -c FlowKernel-0.18.0-linux-arm64.tar.gz.sha256
-tar -xzf FlowKernel-0.18.0-linux-arm64.tar.gz
-cd flowkernel-0.18.0
+sha256sum -c FlowKernel-0.18.1-linux-arm64.tar.gz.sha256
+tar -xzf FlowKernel-0.18.1-linux-arm64.tar.gz
+cd flowkernel-0.18.1
 sh start.sh
 ```
 
@@ -26,6 +26,21 @@ ssh -N -L 18787:127.0.0.1:8787 -L 13000:127.0.0.1:3000 user@host
 ```
 
 Check both workers and run the built-in Go build in the [console](http://127.0.0.1:18787). Check collection in [Grafana](http://127.0.0.1:13000/d/flowkernel-ops). For diagnostics use `docker compose ps` and `docker compose logs --tail 80 app db`. For other toolchains configure a [dedicated build engine](#docker-build-engine). Run only trusted code.
+
+## Remote worker overlay
+
+Run the normal first start. Create `private/workers.json` from the [remote worker guide](https://github.com/mytrashcan/FlowKernel/blob/main/docs/remote-workers.md) using distinct token digests and approved project IDs. Give the application UID 10001 read access to this file. Keep the original worker tokens only on the workers.
+
+```sh
+chmod 0444 private/workers.json
+docker compose -f compose.yaml -f compose.workers.yaml config --quiet
+docker compose -f compose.yaml -f compose.workers.yaml up -d --no-deps --wait app
+docker compose -f compose.yaml -f compose.workers.yaml port app 9797
+```
+
+The private directory stays mode 0700. Expect `127.0.0.1:9797`. Set `WORKER_HOST_PORT` in `.env` to change the host port. Keep OCI ingress closed and forward this loopback port over SSH. The app listens on all container interfaces when the overlay is active. Restrict the Compose network to trusted containers. Empty worker registries prevent startup in this mode.
+
+Keep using both Compose files when recreating the app. Include any existing override file explicitly. Running the base `sh start.sh` alone reverts to local-only mode. To disable the listener intentionally, drain remote work and recreate the app with the base Compose file alone.
 
 ## Master key
 
@@ -64,7 +79,7 @@ This check can run while the application is online. It does not start a second c
 
 ## Restore to an empty host
 
-Use a trusted backup and the same package version. Stop the original instance to prevent duplicate scheduled work. Extract the archive on a clean host with no existing volumes. Enter `flowkernel-0.18.0` and replace the backup path below.
+Use a trusted backup and the same package version. Stop the original instance to prevent duplicate scheduled work. Extract the archive on a clean host with no existing volumes. Enter `flowkernel-0.18.1` and replace the backup path below.
 
 **Before starting the restored application**, ensure its configuration includes the original master key, Git hosts, trusted CA and any source configuration. On a fresh host run `sh init.sh` first, then securely replace the generated `MASTER_KEY` with the original. Keep the new host’s database credentials consistent with its new database. Review saved retention settings before allowing automatic cleanup.
 

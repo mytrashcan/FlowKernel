@@ -1,0 +1,15 @@
+# Optional overlay. Forward the host loopback port over SSH.
+services:
+  app:
+    environment:
+      FLOWKERNEL_CONTAINER_GRPC: "true"
+      FLOWKERNEL_REMOTE_WORKERS: /run/flowkernel-workers.json
+    ports:
+      - "127.0.0.1:${WORKER_HOST_PORT:-9797}:9797"
+    volumes:
+      - type: bind
+        source: ./private/workers.json
+        target: /run/flowkernel-workers.json
+        read_only: true
+        bind:
+          create_host_path: false

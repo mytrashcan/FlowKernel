@@ -1,6 +1,9 @@
 .sourcePicker,.sourcePicker label,.sourcePicker span{display:flex;align-items:center;gap:8px}
 .sourcePicker{flex-wrap:wrap;gap:14px 22px;padding:14px 16px;background:#f5f8fc;border:1px solid #e2e9f2;border-radius:10px;margin-bottom:20px;color:#47607d;overflow-wrap:anywhere}
-.sourcePicker label{font-weight:600;color:#203958}
+.sourcePicker label{flex:0 0 auto;max-width:100%;font-weight:600;color:#203958;overflow-wrap:normal}
+.sourcePicker label input[type=checkbox]{flex:none;width:16px;height:16px;accent-color:#2458dc}
+.sourcePicker .targetInfo{flex-basis:100%;display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px}
+@media(max-width:560px){.sourcePicker label{width:100%;justify-content:space-between}.sourcePicker select{min-width:0;flex:1}.sourcePicker label:has(input){justify-content:flex-start}}
 .sourcePicker select{max-width:min(52vw,280px);font-weight:600}
 .sourcePicker span:last-child{font-size:12px;color:#31599e}
 .builds{padding:22px;border-top:1px solid #edf0f4}.builds>.line{justify-content:flex-start;flex-wrap:wrap}

@@ -58,8 +58,8 @@ async function build(source){
  assert.equal(revision,git(source,'rev-parse','HEAD'))
  assert.equal(ref,source.branch)
  assert.equal(module,source.module)
- const remote=['reports','dag'].includes(source.id)
- const {id}=await json('builds',202,{source:source.id,revision,worker:remote?'satellite':undefined})
+ const remote=source.id==='reports', pooled=source.id==='dag'
+ const {id}=await json('builds',202,{source:source.id,revision,worker:remote?'satellite':undefined,platform:pooled?platform:undefined})
  if(source.id==='reports'){
   await delay(1400)
   assert.equal((await json('builds'+query))[0].status,'QUEUED')
@@ -84,8 +84,8 @@ async function build(source){
  assert.equal(row.run_id,id)
  assert.equal(row.source_id,source.id)
  assert.equal(row.target_worker,remote?'satellite':null)
- assert.equal(row.target_platform,remote?platform:null)
- if(remote)assert.equal(row.worker_name,'satellite')
+ assert.equal(row.target_platform,remote||pooled?platform:null)
+ if(remote||pooled)assert.equal(row.worker_name,'satellite')
  assert.equal(row.revision,revision)
  assert.equal(row.branch,source.branch)
  assert.equal(row.module_dir,source.module)
@@ -153,7 +153,7 @@ async function start(env){
  await new Promise(resolve=>portProbe.listen(0,'127.0.0.1',resolve))
  grpcPort=portProbe.address().port
  await new Promise(resolve=>portProbe.close(resolve))
- child=spawn(windows?join(tools,'jdk/bin/java.exe'):'java',['-jar',join(root,'server/target/server-0.18.0-SNAPSHOT.jar'),
+ child=spawn(windows?join(tools,'jdk/bin/java.exe'):'java',['-jar',join(root,'server/target/server-0.18.1-SNAPSHOT.jar'),
   '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/'+db,'--server.address=127.0.0.1','--server.port=0',
   '--flowkernel.grpc-port='+grpcPort,'--flowkernel.local-workers=true'],{cwd:root,env,windowsHide:true,stdio:['ignore','pipe','pipe']})
  exited=new Promise(resolve=>child.once('exit',resolve))
@@ -273,6 +273,9 @@ try {
  assert.deepEqual(list.find(s=>s.id==='ledger').targets,[])
  await request('builds',400,{source:'ledger',revision:stale,worker:'satellite'})
  await request('builds',400,{source:'reports',revision:stale,worker:'unknown'})
+ for(const options of [{platform:'unknown/os'},{worker:'satellite',platform},{worker:'satellite',retryOnDisconnect:true},{retryOnDisconnect:true}])
+  await request('builds',400,{source:'reports',revision:stale,...options})
+ await request('builds',400,{source:'ledger',revision:stale,platform})
  startSatellite(randomBytes(32).toString('hex'))
  const results=await Promise.all(sources.map(build))
  console.log('Verified remote identity, project routing, snapshot transfer and artifact upload.')
@@ -423,6 +426,24 @@ try {
   console.log('Verified independent production approval and restart recovery after interrupted publication.')
  },github)
  assert.deepEqual(await json('builds?source=flowkernel'),[])
+ // A pool build must stay queued while the worker is offline, then run on reconnect.
+ const revision=(await json('builds/source?source=reports')).revision
+ const pooled=await json('builds',202,{source:'reports',revision,platform,retryOnDisconnect:true})
+ await delay(900)
+ const [waiting]=await json('builds?source=reports')
+ assert.equal(waiting.run_id,pooled.id)
+ assert.equal(waiting.status,'QUEUED')
+ assert.equal(waiting.retry_on_disconnect,true)
+ startSatellite(workerToken)
+ const events=await (await request('builds/'+pooled.id+'/events')).text()
+ assert.match(events,/^data: ?SUCCEEDED$/m)
+ const [completed]=await json('builds?source=reports')
+ assert.equal(completed.worker_name,'satellite')
+ assert.equal(completed.target_platform,platform)
+ assert.equal(completed.target_worker,null)
+ const data=await (await request('builds/'+pooled.id+'/artifact')).arrayBuffer()
+ assert.equal(createHash('sha256').update(Buffer.from(data)).digest('hex'),completed.sha256)
+ console.log('Verified platform routing, reconnect and pooled artifact delivery.')
  console.log('Verified independent builds, stale and unknown source rejection, and filtered history.')
 } finally {
  github?.close()
