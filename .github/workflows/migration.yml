@@ -1,0 +1,49 @@
+name: ARM64 migration
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'feature/**']
+    paths:
+      - .github/workflows/migration.yml
+      - scripts/migration*
+      - scripts/verify-quickstart.py
+      - scripts/verify-managed.mjs
+      - infra/arm64/backup.sh
+      - infra/quickstart/**
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    outputs:
+      digest: ${{ steps.capture.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: capture
+        run: bash scripts/migration.sh source
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: synthetic-migration-${{ github.run_id }}
+          path: transfer.tar
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+  restore:
+    needs: source
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: synthetic-migration-${{ github.run_id }}
+      - run: bash scripts/migration.sh restore
+        env:
+          EXPECTED_SHA: ${{ needs.source.outputs.digest }}

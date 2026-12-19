@@ -41,6 +41,29 @@ assert len(workers) == 2
 revision = read('builds/source')['revision']
 if os.getenv('GITHUB_SHA'):
     assert revision == os.environ['GITHUB_SHA']
+phase = os.getenv('MIGRATION_PHASE')
+if phase:
+    from pathlib import Path
+    receipt = Path('.data/receipt.json')
+    if phase == 'source':
+        private = {'id': 'private', 'origin': 'https://127.0.0.1:8443/project.git',
+                   'branch': 'main', 'module': '.', 'image': 'python:3.13-slim'}
+        expected = json.load(api('admin/sources', {
+            'source': private, 'username': 'reader', 'token': 'migration-test-only'
+        }))['revision']
+    else:
+        assert phase == 'restore'
+        prior = json.loads(receipt.read_text())
+        assert prior['commit'] == revision
+        expected = prior['private']
+        original = api(f"builds/{prior['run']}/artifact").read()
+        assert hashlib.sha256(original).hexdigest() == prior['digest']
+        assert len(original) == prior['size']
+        print('Verified original download on destination', prior['run'], prior['digest'])
+    checked = json.load(api('admin/sources/private/check', {'generation': 1}))
+    assert checked['revision'] == expected
+    print('Verified authenticated Git connection', phase, expected)
+
 run = json.load(api('builds', {'source': 'flowkernel', 'revision': revision}))['id']
 for _ in range(195):
     row = next(r for r in read('builds') if r['run_id'] == run)
@@ -52,4 +75,9 @@ data = api(f'builds/{run}/artifact').read()
 assert data[:4] == b'\x7fELF' and int.from_bytes(data[18:20], 'little') == 183
 assert hashlib.sha256(data).hexdigest() == row['sha256'] and len(data) == row['artifact_size']
 print('Verified demo', workers[0]['platform'], revision, run, len(data), row['sha256'])
+if phase == 'source':
+    receipt.write_text(json.dumps({'commit': revision, 'run': run, 'digest': row['sha256'],
+                                   'size': len(data), 'private': expected}))
+elif phase == 'restore':
+    assert run > prior['run']
 api('logout', b'')

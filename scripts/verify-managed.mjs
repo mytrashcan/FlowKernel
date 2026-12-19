@@ -6,7 +6,7 @@ import { readFile, cp, writeFile, mkdir } from 'node:fs/promises'
 import { createServer } from 'node:https'
 import { join } from 'node:path'
 
-export async function fixture(root, temp, git) {
+export async function fixture(root, temp, git, { port = 0, password } = {}) {
   const windows = process.platform === 'win32'
   const openssl = windows ? join(process.env.ProgramFiles, 'Git/usr/bin/openssl.exe') : 'openssl'
   const ca = join(temp, 'ca.crt'),
@@ -63,7 +63,7 @@ export async function fixture(root, temp, git) {
   git(work, 'add', '.')
   git(work, 'commit', '-qm', 'private build')
   git(work, 'clone', '--bare', '--quiet', '.', join(temp, 'project.git'))
-  const token = randomBytes(32).toString('hex')
+  const token = password ?? randomBytes(32).toString('hex')
   const next = randomBytes(32).toString('hex')
   const basic = (value) => 'Basic ' + Buffer.from('reader:' + value).toString('base64')
   let valid = token,
@@ -129,7 +129,7 @@ export async function fixture(root, temp, git) {
     },
   )
   await new Promise((resolve, reject) =>
-    server.once('error', reject).listen(0, '127.0.0.1', resolve),
+    server.once('error', reject).listen(port, '127.0.0.1', resolve),
   )
   const host = '127.0.0.1:' + server.address().port
   const source = {
