@@ -34,6 +34,7 @@ export async function verifyTransfers({
   port,
   storage,
   start,
+  startPool,
   stop,
 }) {
   const bytes = 16 * 1024 * 1024
@@ -45,7 +46,7 @@ export async function verifyTransfers({
       'image: python:3.13-slim',
       'steps:',
       '  - name: Prepare fixture',
-      '    run: dd if=/dev/zero of=payload.bin bs=1048576 count=16',
+      '    run: sleep 1 && dd if=/dev/zero of=payload.bin bs=1048576 count=16',
       'artifact: payload.bin',
       '',
     ].join('\n'),
@@ -103,7 +104,11 @@ export async function verifyTransfers({
     await stop()
     const ids = [replacement.run_id]
     for (let i = 0; i < 7; i++) ids.push((await submit(false)).id)
-    start()
+    startPool()
+    await until('two workers building concurrently', async () => {
+      const running = (await rows()).filter((r) => ids.includes(r.run_id) && r.status === 'RUNNING')
+      return new Set(running.map((r) => r.worker_name)).size === 2
+    })
     await until(
       'queued transfer builds',
       async () => {
@@ -112,7 +117,7 @@ export async function verifyTransfers({
           const row = history.find((r) => r.run_id === next)
           if (!row || ['QUEUED', 'RUNNING'].includes(row.status)) return false
           assert.equal(row.status, 'SUCCEEDED')
-          assert.equal(row.worker_name, 'satellite')
+          assert.ok(['satellite', 'wing'].includes(row.worker_name))
           assert.equal(row.sha256, digest)
         }
         assert.equal(history.filter((row) => row.retry_of === id).length, 1)
@@ -120,6 +125,12 @@ export async function verifyTransfers({
       },
       120000,
     )
+    const completed = (await rows()).filter((row) => ids.includes(row.run_id))
+    const split = ['satellite', 'wing'].map(
+      (name) => completed.filter((row) => row.worker_name === name).length,
+    )
+    assert.ok(split.every((count) => count > 0))
+    console.log('Verified concurrent authorized pool workers, completed builds per worker:', split)
     for (const next of ids) {
       const response = await request('builds/' + next + '/artifact')
       const hash = createHash('sha256')

@@ -32,8 +32,8 @@ export async function checkGraph(page) {
             branch: 'main',
             module: '.',
             image: row.image,
-            targets: [],
-            writable: false,
+            targets: [{ name: 'offline', platform: 'linux/arm64' }],
+            writable: true,
           },
         ],
       })
@@ -55,6 +55,9 @@ export async function checkGraph(page) {
     return route.continue()
   })
   await page.getByRole('button', { name: 'Builds', exact: true }).click()
+  await page.getByLabel('Worker', { exact: true }).selectOption('linux/arm64')
+  assert.ok((await page.locator('.poolSummary').innerText()).includes('0 / 1 online'))
+  await page.getByText('Builds will wait for an authorized worker to connect.').waitFor()
   await page.locator('.stepNode.FAILED').waitFor({ timeout: 6000 })
   assert.equal(await page.locator('.stepNode').count(), 4)
   assert.equal(await page.locator('.stepCanvas > svg > path').count(), 4)

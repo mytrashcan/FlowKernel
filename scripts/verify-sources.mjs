@@ -212,7 +212,12 @@ async function build(source) {
 }
 
 let satellite, remoteEnv, grpcPort
+const secondToken = randomBytes(32).toString('hex')
+let secondWorker
 function startSatellite(token, port = grpcPort) {
+  satellite = launchWorker('satellite', token, port)
+}
+function launchWorker(name, token, port) {
   const env = { ...remoteEnv, FLOWKERNEL_GRPC: '127.0.0.1:' + port, FLOWKERNEL_TOKEN: token }
   for (const key of Object.keys(env))
     if (
@@ -220,7 +225,7 @@ function startSatellite(token, port = grpcPort) {
       key.startsWith('SPRING_')
     )
       delete env[key]
-  satellite = spawn(remoteEnv.FLOWKERNEL_WORKER, ['serve', 'satellite'], {
+  return spawn(remoteEnv.FLOWKERNEL_WORKER, ['serve', name], {
     cwd: temp,
     env,
     windowsHide: true,
@@ -228,12 +233,17 @@ function startSatellite(token, port = grpcPort) {
   })
 }
 async function stopSatellite() {
-  if (satellite?.pid && satellite.exitCode === null) {
-    const end = new Promise((resolve) => satellite.once('exit', resolve))
-    satellite.kill()
-    await end
-  }
+  await Promise.all(
+    [satellite, secondWorker].map(async (worker) => {
+      if (worker?.pid && worker.exitCode === null && worker.signalCode === null) {
+        const end = new Promise((resolve) => worker.once('exit', resolve))
+        worker.kill()
+        await end
+      }
+    }),
+  )
   satellite = undefined
+  secondWorker = undefined
 }
 
 let created = false,
@@ -255,7 +265,7 @@ async function start(env) {
     windows ? join(tools, 'jdk/bin/java.exe') : 'java',
     [
       '-jar',
-      join(root, 'server/target/server-0.26.0.jar'),
+      join(root, 'server/target/server-0.27.0.jar'),
       '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/' + db,
       '--server.address=127.0.0.1',
       '--server.port=0',
@@ -449,6 +459,12 @@ try {
         platform,
         tokenSha256: createHash('sha256').update(workerToken).digest('hex'),
         sources: ['reports', 'dag', 'private'],
+      },
+      {
+        name: 'wing',
+        platform,
+        tokenSha256: createHash('sha256').update(secondToken).digest('hex'),
+        sources: ['dag'],
       },
     ]),
   )
@@ -763,6 +779,10 @@ try {
       port: grpcPort,
       storage: env.FLOWKERNEL_BUILDS,
       start: (port) => startSatellite(workerToken, port),
+      startPool: () => {
+        startSatellite(workerToken)
+        secondWorker = launchWorker('wing', secondToken, grpcPort)
+      },
       stop: stopSatellite,
     })
   }

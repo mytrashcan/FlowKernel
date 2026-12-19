@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { apiFetch, type Identity } from './api'
-interface Worker {
+export interface Worker {
   name: string
   platform: string
   online: boolean

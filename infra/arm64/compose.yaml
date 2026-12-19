@@ -19,7 +19,7 @@ services:
   app:
     build:
       context: ./image
-    image: flowkernel:0.26.0-arm64
+    image: flowkernel:0.27.0-arm64
     platform: linux/arm64
     restart: unless-stopped
     init: true

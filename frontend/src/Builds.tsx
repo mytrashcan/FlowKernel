@@ -1,3 +1,5 @@
+import { poolSummary } from './pool'
+import type { Worker } from './useDashboard'
 import { timestamp } from './format'
 import { WorkflowSteps } from './WorkflowSteps'
 import { useBuildLog } from './useBuildLog'
@@ -17,6 +19,7 @@ interface Source {
   image: string
 }
 interface Props {
+  workers: Worker[]
   labels: Record<string, string>
   writable: boolean
 }
@@ -117,6 +120,7 @@ export function Builds({ fallback, ...props }: Props & { fallback?: (tab: 'runs'
 }
 
 function BuildPanel({
+  workers,
   labels,
   writable,
   sources,
@@ -137,6 +141,7 @@ function BuildPanel({
   const platforms = [...new Set(current.targets.map((t) => t.platform))].sort()
   const [revision, setRevision] = useState('')
   const [items, setItems] = useState<Build[]>([])
+  const pool = automatic ? poolSummary(worker, current.targets, workers, items) : null
   const [selected, select] = useState<number>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -268,6 +273,25 @@ function BuildPanel({
           </label>
         )}
         {automatic && retry && <span>Only enable for builds safe to repeat.</span>}
+        {pool && (
+          <section className="poolSummary" aria-label="Worker pool">
+            <strong>
+              {pool.online} / {pool.members.length} online · {pool.queued} queued
+            </strong>
+            <span>Auto assignments in the latest 50 project builds</span>
+            <ul>
+              {pool.members.map((m) => (
+                <li key={m.name}>
+                  <b>{m.name}</b> · {m.online ? (m.running ? 'Running' : 'Online') : 'Offline'} ·{' '}
+                  {m.completed} finished
+                </li>
+              ))}
+            </ul>
+            {!pool.online && (
+              <span role="status">Builds will wait for an authorized worker to connect.</span>
+            )}
+          </section>
+        )}
         {!writable && <span>Read only</span>}
         <div className="targetInfo">
           <span>

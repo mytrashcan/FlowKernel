@@ -8,7 +8,7 @@
   </parent>
   <groupId>dev.flowkernel</groupId>
   <artifactId>server</artifactId>
-  <version>0.26.0</version>
+  <version>0.27.0</version>
   <properties><java.version>25</java.version><grpc.version>1.86.0</grpc.version></properties>
   <dependencies>
     <dependency>

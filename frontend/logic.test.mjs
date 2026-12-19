@@ -1,3 +1,4 @@
+import { poolSummary } from './src/pool.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { layout, column } from './src/stepLayout.ts'
@@ -38,4 +39,34 @@ test('session timezone controls dates, clocks and daylight saving changes', () =
   assert.equal(clock('2026-03-08T07:00:00Z'), '03:00:00')
   assert.throws(() => setTimezone('Bad/Zone'), RangeError)
   assert.equal(timezone, 'America/New_York')
+})
+
+test('pool activity excludes named runs, other platforms and unauthorized workers', () => {
+  const arm = { name: 'edge', platform: 'linux/arm64' }
+  const x86 = { name: 'fast', platform: 'linux/amd64' }
+  const run = {
+    target_platform: arm.platform,
+    target_worker: null,
+    worker_name: 'edge',
+    status: 'SUCCEEDED',
+  }
+  const result = poolSummary(
+    arm.platform,
+    [arm, x86],
+    [
+      { ...arm, online: true },
+      { name: 'other', platform: arm.platform, online: true },
+    ],
+    [
+      run,
+      { ...run, status: 'QUEUED', worker_name: null },
+      { ...run, target_worker: 'edge' },
+      { ...run, target_platform: x86.platform },
+    ],
+  )
+  assert.deepEqual(result, {
+    members: [{ name: 'edge', online: true, running: false, completed: 1 }],
+    online: 1,
+    queued: 1,
+  })
 })

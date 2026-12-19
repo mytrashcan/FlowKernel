@@ -325,3 +325,33 @@
 .cacheSummary meter {
   width: 100%;
 }
+
+.poolSummary {
+  display: flex;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  gap: 8px 16px;
+  align-items: center;
+  padding: 12px;
+  background: white;
+  border: 1px solid #dce5f0;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.poolSummary ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  width: 100%;
+}
+.poolSummary li {
+  padding: 6px 10px;
+  background: #eef4fb;
+  border-radius: 6px;
+}
+.poolSummary [role='status'] {
+  color: #875621;
+}

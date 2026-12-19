@@ -215,6 +215,7 @@ function App({ identity, logout }: { identity: Identity; logout: () => void }) {
                 <Admin username={identity.username} />
               ) : tab === 'builds' ? (
                 <Builds
+                  workers={workers}
                   labels={labels}
                   writable={writable}
                   fallback={choice === undefined ? setTab : undefined}
