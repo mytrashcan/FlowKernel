@@ -51,3 +51,5 @@ Keep API transport and React rendering separate. Put subscription cleanup in the
 4. Open a pull request against `main`. Describe the observed behavior, changes, test results and any migration steps. Distinguish cross-compilation from execution on ARM64 hardware.
 
 Contributions are accepted under the [Apache License 2.0](LICENSE).
+
+The quality workflow checks the controller and frontend versions with `python3 scripts/check-version.py`. On a tag, the version must also match the tag. The frontend check includes Node's built-in test runner for graph layout and session time formatting. The [CI recovery exercise](docs/recovery.md#ci-recovery-exercise) runs with the Docker integration suite.

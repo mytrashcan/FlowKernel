@@ -52,3 +52,7 @@ Backups include deployment records. Target configuration, installed files and ro
 ## GitHub deliveries
 
 The database includes delivery IDs, payload hashes and reporting progress. Store the private hook configuration separately. The verification server disables hooks. Restoring the live controller may resume pending checkouts and status posts. Stop the original instance first and check that the restored repository mapping and credentials are current.
+
+## CI recovery exercise
+
+The Docker builds workflow sets `FLOWKERNEL_TEST_RECOVERY=1` for the source integration suite. After the workers and controller stop, the suite invokes `node scripts/recovery.mjs verify` against the temporary PostgreSQL database and build directory. The service container supplies matching dump and restore tools. The drill checks row fingerprints, retained artifact bytes, unauthenticated denial, authenticated downloads and the next generated ID. A missing artifact fails the CI exercise. Only synthetic fixture credentials are used. The restored controller starts without notification destinations, GitHub hooks or remote workers. This is a single-host restore and does not cover migration between ARM machines.

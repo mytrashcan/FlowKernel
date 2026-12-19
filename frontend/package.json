@@ -6,7 +6,7 @@
   "scripts": {
     "format": "prettier --write --config .prettierrc.json src \"*.mjs\" \"../scripts/*.mjs\"",
     "format:check": "prettier --check --config .prettierrc.json src \"*.mjs\" \"../scripts/*.mjs\"",
-    "check": "npm run format:check && npm run lint && tsc --noEmit",
+    "check": "npm run format:check && npm run lint && tsc --noEmit && node --experimental-strip-types --test logic.test.mjs",
     "lint": "eslint src --max-warnings 0",
     "build": "tsc --noEmit && vite build"
   },

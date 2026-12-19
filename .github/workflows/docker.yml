@@ -1,8 +1,9 @@
 name: Docker builds
 on:
   push:
+    tags: ['v*']
     branches: [main, 'feature/**']
-    paths: ['infra/arm64/**', 'scripts/test-backup.py', 'worker/**', 'server/**', 'frontend/**', 'scripts/verify-sources.mjs', 'scripts/verify-managed.mjs', 'scripts/verify-github.mjs', 'examples/ci/**', '.github/workflows/docker.yml']
+    paths: ['infra/arm64/**', 'scripts/test-backup.py', 'scripts/recovery.mjs', 'worker/**', 'server/**', 'frontend/**', 'scripts/verify-sources.mjs', 'scripts/verify-managed.mjs', 'scripts/verify-github.mjs', 'examples/ci/**', '.github/workflows/docker.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -48,10 +49,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - name: Exercise the API, PostgreSQL, gRPC workers and downloads
+          cache: maven
+          cache-dependency-path: server/pom.xml
+      - name: Exercise the API, PostgreSQL, workers, downloads and recovery drill
         env:
           FLOWKERNEL_TEST_DOCKER: '1'
           FLOWKERNEL_TEST_BROWSER: '1'
+          FLOWKERNEL_TEST_RECOVERY: '1'
+          FLOWKERNEL_PG_CONTAINER: ${{ job.services.postgres.id }}
           CI_DB_PASSWORD: local-ci-${{ github.run_id }}
         run: |
           mkdir -p .tools .data
@@ -60,6 +65,12 @@ jobs:
           (cd worker && go build -o ../.tools/worker .)
           git show-ref --verify --quiet refs/heads/main || git branch main refs/remotes/origin/main
           export FLOWKERNEL_REPO="$PWD" FLOWKERNEL_BUILDS="$PWD/.data/builds" FLOWKERNEL_WORKER="$PWD/.tools/worker"
-          SPRING_DATASOURCE_PASSWORD="$CI_DB_PASSWORD" mvn -B -q -f server/pom.xml verify
+          export SPRING_DATASOURCE_PASSWORD="$CI_DB_PASSWORD"
+          if ! mvn -B -q -f server/pom.xml verify > .tools/maven.log 2>&1; then
+            cat .tools/maven.log
+            grep -Eq 'Could not transfer artifact .*status code: (429|502|503|504)' .tools/maven.log || exit 1
+            sleep 20
+            mvn -B -q -U -f server/pom.xml verify
+          fi
           grep -h 'Tests run:' server/target/surefire-reports/*.txt
           node scripts/verify-sources.mjs

@@ -2,21 +2,25 @@
 // The drill never restores over an existing database or existing file tree.
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { createReadStream } from 'node:fs'
+import { createReadStream, openSync, closeSync } from 'node:fs'
 import { readFile, writeFile, mkdir, copyFile, stat, rename, rm, mkdtemp } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const data = join(root, '.data')
+const windows = process.platform === 'win32'
+const testDB = process.env.FLOWKERNEL_RECOVERY_FIXTURE
+if (testDB) assert(/^fk_sources_[a-f0-9]{20}$/.test(testDB))
+const sourceDB = testDB || 'postgres'
+const data = testDB ? process.env.FLOWKERNEL_RECOVERY_DATA : join(root, '.data')
 const dir = join(data, 'backups')
 const env = {
   ...process.env,
   PGHOST: '127.0.0.1',
   PGPORT: '55432',
   PGUSER: 'flowkernel',
-  PGPASSWORD: (await readFile(join(data, 'password'), 'utf8')).trim(),
+  PGPASSWORD: (await readFile(join(root, '.data', 'password'), 'utf8')).trim(),
   PGCLIENTENCODING: 'UTF8',
 }
 const tables = [
@@ -31,16 +35,41 @@ const tables = [
   'worker_node',
 ]
 function pg(command, args) {
-  return execFileSync(join(root, '.tools', 'pgcli', command + '.exe'), ['-w', ...args], {
-    env,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-    timeout: 180000,
-  })
+  // Match the server's PostgreSQL major version on hosted runners.
+  const container = process.env.FLOWKERNEL_PG_CONTAINER
+  if (testDB && container && command !== 'psql') {
+    assert(/^[0-9a-f]{12,64}$/.test(container))
+    const dump = command === 'pg_dump'
+    const path = dump ? args.splice(args.indexOf('-f'), 2)[1] : args.pop()
+    const file = openSync(path, dump ? 'wx' : 'r')
+    try {
+      execFileSync(
+        'docker',
+        ['exec', '-i', container, command, '-U', 'flowkernel', '-w', ...args],
+        {
+          stdio: dump ? ['ignore', file, 'inherit'] : [file, 'ignore', 'inherit'],
+          timeout: 180000,
+        },
+      )
+    } finally {
+      closeSync(file)
+    }
+    return
+  }
+  return execFileSync(
+    windows ? join(root, '.tools', 'pgcli', command + '.exe') : command,
+    ['-w', ...args],
+    {
+      env,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: 180000,
+    },
+  )
 }
 const sql = (db, statement) =>
   pg('psql', ['-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-d', db, '-c', statement]).trim()
-const source = (statement) => sql('postgres', statement)
+const source = (statement) => sql(sourceDB, statement)
 async function digest(file) {
   const hash = createHash('sha256')
   for await (const part of createReadStream(file)) hash.update(part)
@@ -96,7 +125,7 @@ async function backup() {
   const stage = join(dir, '.staging-' + key)
   await mkdir(stage, { mode: 0o700 })
   try {
-    const before = fingerprint('postgres')
+    const before = fingerprint(sourceDB)
     assert.equal(
       source("SELECT count(*) FROM flowkernel.job_run WHERE status='RUNNING'"),
       '0',
@@ -110,10 +139,10 @@ async function backup() {
       '-f',
       join(stage, 'database.dump'),
       '-d',
-      'postgres',
+      sourceDB,
     ])
     const files = ['database.dump']
-    for (const { id, hash, size, logExpired, file: artifact } of artifacts('postgres')) {
+    for (const { id, hash, size, logExpired, file: artifact } of artifacts(sourceDB)) {
       assert(Number.isSafeInteger(id))
       const path = 'builds/' + id
       await mkdir(join(stage, path), { recursive: true })
@@ -134,7 +163,7 @@ async function backup() {
       }
     }
     assert.deepEqual(
-      fingerprint('postgres'),
+      fingerprint(sourceDB),
       before,
       'Database changed during backup. Retry when idle.',
     )
@@ -154,7 +183,7 @@ async function backup() {
 }
 async function smoke(db, temp, restored, binary) {
   const child = spawn(
-    join(root, '.tools/jdk/bin/java.exe'),
+    windows ? join(root, '.tools/jdk/bin/java.exe') : 'java',
     [
       '-jar',
       join(root, 'server/target/server-0.25.0.jar'),
@@ -171,6 +200,8 @@ async function smoke(db, temp, restored, binary) {
       env: {
         ...env,
         FLOWKERNEL_GITHUB_HOOKS: '',
+        FLOWKERNEL_NOTIFICATIONS: '',
+        FLOWKERNEL_REMOTE_WORKERS: '',
         FLOWKERNEL_DEPLOY_TARGETS: '',
         FLOWKERNEL_SOURCES: '',
         SPRING_DATASOURCE_PASSWORD: env.PGPASSWORD,
@@ -298,6 +329,7 @@ async function drill(key) {
       assert.equal((await stat(binary)).size, size)
       assert.equal(await digest(binary), hash)
     }
+    if (testDB) assert(binaries.length > 0, 'Recovery CI requires an artifact')
     await smoke(db, temp, restored, binaries.at(-1))
     const next = sql(db, `INSERT INTO flowkernel.job_run(job) VALUES ('inventory') RETURNING id`)
     assert(Number(next) > 0)

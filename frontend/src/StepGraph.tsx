@@ -2,47 +2,8 @@ import { useState } from 'react'
 import { CheckCircle2, Circle, CircleDashed, CircleX, SkipForward } from 'lucide-react'
 import './stepGraph.css'
 
-export interface Step {
-  id: string
-  name: string
-  needs: string[]
-  status: string
-  elapsedMs: number
-}
-
-const width = 164,
-  height = 68,
-  column = 208,
-  row = 90
-type Node = Step & { x: number; y: number }
-
-// Resolve forward references without assuming declaration order.
-function layout(steps: Step[]) {
-  const pending = new Set(steps)
-  const depth = new Map<string, number>()
-  while (pending.size) {
-    const before = pending.size
-    for (const step of pending) {
-      if (step.needs.some((id) => !depth.has(id))) continue
-      depth.set(step.id, Math.max(0, ...step.needs.map((id) => depth.get(id)! + 1)))
-      pending.delete(step)
-    }
-    if (pending.size === before) return null
-  }
-  const levels = Array.from({ length: 1 + Math.max(...depth.values()) }, (_, i) =>
-    steps.filter((s) => depth.get(s.id) === i),
-  )
-  const rows = Math.max(...levels.map((level) => level.length))
-  const nodes = levels.flatMap((level, i) =>
-    level.map((step, j) => ({
-      ...step,
-      x: i * column + 20,
-      y: 32 + row * (j + (rows - level.length) / 2),
-    })),
-  )
-  return { nodes, w: levels.length * column - 4, h: rows * row + 28 }
-}
-
+import { width, height, column, layout, type Step, type Node } from './stepLayout'
+export type { Step } from './stepLayout'
 function path(from: Node, to: Node) {
   const x = from.x + width,
     y = from.y + height / 2,

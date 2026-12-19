@@ -743,6 +743,20 @@ try {
   const data = await (await request('builds/' + pooled.id + '/artifact')).arrayBuffer()
   assert.equal(createHash('sha256').update(Buffer.from(data)).digest('hex'), completed.sha256)
   console.log('Verified platform routing, reconnect and pooled artifact delivery.')
+  if (process.env.FLOWKERNEL_TEST_RECOVERY === '1') {
+    await stop()
+    execFileSync(process.execPath, [join(root, 'scripts/recovery.mjs'), 'verify'], {
+      env: {
+        ...process.env,
+        FLOWKERNEL_RECOVERY_FIXTURE: db,
+        FLOWKERNEL_RECOVERY_DATA: temp,
+        FLOWKERNEL_RECOVERY_PASSWORD: admin,
+        FLOWKERNEL_MASTER_KEY: env.FLOWKERNEL_MASTER_KEY,
+      },
+      stdio: 'inherit',
+      timeout: 240000,
+    })
+  }
   console.log(
     'Verified independent builds, stale and unknown source rejection, and filtered history.',
   )

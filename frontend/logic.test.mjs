@@ -1,0 +1,41 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { layout, column } from './src/stepLayout.ts'
+import { setTimezone, timezone, clock, timestamp } from './src/format.ts'
+
+const step = (id, ...needs) => ({ id, needs, name: id, status: 'WAITING', elapsedMs: 0 })
+test('a join follows both parallel steps, even with forward references', () => {
+  const graph = layout([
+    step('publish', 'lint', 'test'),
+    step('test', 'compile'),
+    step('lint', 'compile'),
+    step('compile'),
+  ])
+  const [root, test, lint, join] = graph.nodes
+  assert.equal(join.x - root.x, 2 * column)
+  assert.equal(test.x, lint.x)
+  assert.notEqual(test.y, lint.y)
+  assert.equal(root.y, join.y)
+})
+test('invalid graphs fall back to the list', () => {
+  for (const malformed of [
+    [],
+    [step('a', 'a')],
+    [step('a', 'b'), step('b', 'a')],
+    [step('a', 'b')],
+    [step('a'), step('a')],
+  ])
+    assert.equal(layout(malformed), null)
+})
+test('session timezone controls dates, clocks and daylight saving changes', () => {
+  const iso = '2026-01-01T18:00:00Z'
+  assert.equal(timestamp(iso), '2026-01-02 03:00:00')
+  setTimezone('UTC')
+  assert.equal(timestamp(iso), '2026-01-01 18:00:00')
+  assert.equal(timestamp(null), '—')
+  setTimezone('America/New_York')
+  assert.equal(clock('2026-03-08T06:59:59Z'), '01:59:59')
+  assert.equal(clock('2026-03-08T07:00:00Z'), '03:00:00')
+  assert.throws(() => setTimezone('Bad/Zone'), RangeError)
+  assert.equal(timezone, 'America/New_York')
+})
