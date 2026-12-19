@@ -185,3 +185,51 @@ artifact: result
 	writeFixture(t, dir, "package-lock.json", "{}")
 	run("one", "cold")
 }
+
+// Use the compiler's own trace to distinguish a real reuse from a restored marker.
+func TestDockerGoCache(t *testing.T) {
+	if os.Getenv("FLOWKERNEL_TEST_DOCKER") != "1" {
+		t.Skip("requires Docker")
+	}
+	t.Setenv("FLOWKERNEL_CACHE_DIR", t.TempDir())
+	dir := t.TempDir()
+	const image = "golang:1.27.5-bookworm"
+	writeFixture(t, dir, "go.mod", "module example.org/demo\n\ngo 1.25\n")
+	writeFixture(t, dir, "main.go", "package main\nimport \"fmt\"\nfunc main(){fmt.Println(42)}\n")
+	writeFixture(t, dir, workflowFile, `version: 2
+image: golang:1.27.5-bookworm
+cache: go
+steps:
+  - id: build
+    run: GOPROXY=off GOTOOLCHAIN=local go build -x -o demo . 2>trace
+  - id: verify
+    needs: [build]
+    run: test "$(./demo)" = 42
+artifact: trace
+`)
+	for _, want := range []string{"miss", "hit", "hit"} {
+		w, err := loadWorkflow(dir, image)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var log bytes.Buffer
+		a := &rpc.Assignment{Source: "go-demo", Branch: "main", ModuleDir: ".", Image: image}
+		dest := filepath.Join(t.TempDir(), "trace")
+		start := time.Now()
+		if err = w.prepareCache(t.Context(), dir, a, &log); err != nil {
+			t.Fatal(err)
+		}
+		err = executeDocker(t.Context(), dir, dest, t.TempDir(), w, &log)
+		t.Logf("Go compiler %s %s %s", want, time.Since(start), log.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		trace, err := os.ReadFile(dest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if w.cache.result != want || bytes.Contains(trace, []byte("/compile ")) != (want == "miss") {
+			t.Fatalf("unexpected compiler trace for %s: %.300s", w.cache.result, trace)
+		}
+	}
+}
