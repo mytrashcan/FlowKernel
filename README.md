@@ -174,6 +174,8 @@ Add `cache: npm`, `go`, `maven`, `gradle` or `cargo` to a Docker workflow and se
 
 ## Parallel builds
 
+Open **Builds → Build history → Workflow steps**. The graph reads from left to right. Select a step to highlight its direct dependencies and the steps that depend on it. Each card shows the latest reported state and duration when available. Switch to **List** for full names, millisecond values and links to prerequisites. Both views use the same worker snapshots. The graph shows ordering constraints, not a timeline. A host build or a workflow without step snapshots shows only its build log.
+
 Set `version: 2` to use dependencies inside a repository workflow. In the [working example](examples/ci/dag), two checks can start as soon as the output directory exists. Packaging waits for both. To run it, register `examples/ci/dag` as the module and preload `python:3.13-slim`.
 
 ```mermaid
@@ -428,11 +430,11 @@ Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the depl
 
 ## Roadmap
 
-The v0.23 checkout includes runtime and package manager detection, [workflow generation](docs/discovery.md) and [project-scoped dependency caching](docs/build-cache.md). Manual builds support named workers, automatic platform routing and one optional retry after a lost lease. GitHub events still run locally. The following targets are proposed and may change as testing progresses.
+The v0.24 checkout includes a workflow graph, runtime and package manager detection, [workflow generation](docs/discovery.md) and [project-scoped dependency caching](docs/build-cache.md). Manual builds support named workers, automatic platform routing and one optional retry after a lost lease. GitHub events still run locally. The following targets are proposed and may change as testing progresses.
 
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |
-| **Pipeline view and notifications** | Visualize step dependencies and send build results to configured channels. | Exercise parallel failures, skipped steps, retries and duplicate notifications. |
+| **Next · Notifications** | Send build results to configured channels. | Exercise delivery failures, retries and duplicate notifications. |
 | **Worker reliability** | Extend the [two-host drill](docs/remote-workers.md#two-host-validation) to sustained workloads. | Interrupt large uploads and verify cleanup and later builds under load. |
 | **Next · Disaster recovery** | Rehearse a full migration between two separate ARM64 hosts. | Restore to a clean host, reconnect a private project and compare downloaded artifacts with the original digests. |
 | **v1.0 target · Internal pilot** | Document operating limits, incident response and upgrade procedures for a small team. | Have separate operators reproduce a deployment, a rollback and a backup restore from the published instructions. |

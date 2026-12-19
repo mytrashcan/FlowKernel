@@ -204,3 +204,7 @@ An operator supplies a private directory per trust domain. The worker streams no
 ## Runtime hints
 
 Index version files and lockfile names separately from build markers so metadata-only directories do not consume the project limit. Follow parents only inside the selected Git tree. Lockfile names select known package managers without fetching lockfile contents. Fixed command templates and allowlisted numeric runtime families keep untrusted strings out of shell commands. When a lockfile belongs to an ancestor, a module checkout would omit it. Warn the operator and omit installation in that case.
+
+## Workflow graph
+
+The build detail panel polls the existing authorized step endpoint while a run is queued or running. The graph and list share one snapshot. A bounded layout pass groups nodes by their longest dependency chain, including forward references. Missing dependencies and cycles stop layout and leave the list available. Paths spanning multiple columns pass above the cards. Selection highlights immediate predecessors and successors without changing execution. The server remains the source of status and elapsed time.

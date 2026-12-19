@@ -255,7 +255,7 @@ async function start(env) {
     windows ? join(tools, 'jdk/bin/java.exe') : 'java',
     [
       '-jar',
-      join(root, 'server/target/server-0.23.0.jar'),
+      join(root, 'server/target/server-0.24.0.jar'),
       '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/' + db,
       '--server.address=127.0.0.1',
       '--server.port=0',
@@ -639,6 +639,10 @@ try {
   }
   for (const source of workflows) await build(source)
   if (docker) {
+    if (process.env.FLOWKERNEL_TEST_BROWSER === '1') {
+      const { verifyDockerGraph } = await import('../frontend/check-graph.mjs')
+      await verifyDockerGraph(base.slice(0, -4), admin)
+    }
     const source = workflows.find((s) => s.id === 'dag')
     const file = join(source.origin, '.flowkernel.yml')
     await writeFile(

@@ -1,3 +1,4 @@
+import { WorkflowSteps } from './WorkflowSteps'
 import { useBuildLog } from './useBuildLog'
 import { getBuildData, isPlatform, submitBuild } from './buildApi'
 import { useEffect, useState } from 'react'
@@ -70,79 +71,6 @@ function CacheSummary({ items }: { items: Build[] }) {
         Mean duration · Cold {mean(runs.filter((b) => b.output.endsWith(' miss')))} · Warm{' '}
         {mean(hits)}
       </span>
-    </section>
-  )
-}
-
-interface Step {
-  id: string
-  name: string
-  needs: string[]
-  status: string
-  elapsedMs: number
-}
-
-function WorkflowSteps({ run, labels }: { run: Build; labels: Record<string, string> }) {
-  const [steps, setSteps] = useState<Step[]>([])
-  const [failed, setFailed] = useState(false)
-  const { run_id: id, status } = run
-  useEffect(() => {
-    let closed = false,
-      timer: number
-    async function poll() {
-      try {
-        const next = await getBuildData<Step[]>('/' + id + '/steps')
-        if (!closed) {
-          setSteps(next)
-          setFailed(false)
-        }
-      } catch {
-        if (!closed) setFailed(true)
-      } finally {
-        if (!closed && (status === 'QUEUED' || status === 'RUNNING'))
-          timer = window.setTimeout(poll, 850)
-      }
-    }
-    poll()
-    return () => {
-      closed = true
-      clearTimeout(timer)
-    }
-  }, [id, status])
-  if (failed) return <p role="alert">Could not load step status.</p>
-  if (!steps.length) return null
-  return (
-    <section className="workflowSteps" aria-label="Workflow steps">
-      <div className="stepSummary">
-        <strong>
-          <GitBranch size={16} />
-          Workflow steps
-        </strong>
-        <span>
-          {steps.filter((s) => s.status === 'SUCCEEDED').length} / {steps.length} succeeded
-        </span>
-      </div>
-      <ol>
-        {steps.map((s) => (
-          <li key={s.id} id={'step-' + id + '-' + s.id}>
-            <span className={'badge ' + s.status}>{labels[s.status] ?? s.status}</span>
-            <div>
-              <b>{s.name}</b> {s.id !== s.name && <code>{s.id}</code>}
-              {!!s.needs.length && (
-                <div className="stepNeeds">
-                  Needs{' '}
-                  {s.needs.map((dep) => (
-                    <a key={dep} href={'#step-' + id + '-' + dep}>
-                      {dep}
-                    </a>
-                  ))}
-                </div>
-              )}
-            </div>
-            <small>{s.elapsedMs > 0 ? s.elapsedMs.toLocaleString() + ' ms' : '—'}</small>
-          </li>
-        ))}
-      </ol>
     </section>
   )
 }

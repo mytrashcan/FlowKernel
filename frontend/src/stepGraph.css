@@ -1,0 +1,109 @@
+.stepScroll {
+  overflow: auto;
+  max-height: 360px;
+  background:
+    radial-gradient(#d6e1ed 0.8px, transparent 0.85px) 0 0/15px 15px,
+    #f8fafc;
+  border-block: 1px solid #e1e8f1;
+}
+.stepCanvas {
+  position: relative;
+  margin: auto;
+}
+.stepCanvas > svg {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: #90a5bc;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+}
+.stepCanvas .emphasis {
+  stroke: #1c62d6;
+  stroke-width: 2.5;
+}
+.stepCanvas .stepNode {
+  position: absolute;
+  display: grid;
+  justify-content: stretch;
+  gap: 5px;
+  padding: 10px 12px;
+  background: #fff;
+  color: #263954;
+  text-align: left;
+  box-shadow: 0 2px 4px #2449820c;
+  border-left: 4px solid var(--step-color, #8494ab);
+}
+.stepNode.SUCCEEDED {
+  --step-color: #0e765e;
+}
+.stepNode.RUNNING {
+  --step-color: #195ac8;
+}
+.stepNode.FAILED,
+.stepNode.CANCELLED {
+  --step-color: #b32c46;
+}
+.stepNode.SKIPPED {
+  --step-color: #85601c;
+}
+.stepCanvas .stepNode:hover,
+.stepCanvas .stepNode[aria-pressed='true'] {
+  outline: 2px solid #2864d9;
+  outline-offset: 2px;
+}
+.stepNode strong {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-size: 13px;
+}
+.stepNode span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--step-color, #4f6482);
+  font-size: 11px;
+}
+.stepNode span svg {
+  width: 14px;
+  height: 14px;
+}
+.stepNode span small {
+  margin-left: auto;
+  color: #526682;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.stepInspector {
+  padding: 10px 14px;
+  color: #526682;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.stepSummary {
+  flex-wrap: wrap;
+}
+.stepSummary strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.stepViews {
+  display: flex;
+  padding: 2px;
+  border-radius: 7px;
+  background: #e6edf6;
+}
+.stepViews button {
+  padding: 4px 10px;
+  border: none;
+  background: transparent;
+  font-size: 12px;
+}
+.stepViews button[aria-pressed='true'] {
+  background: white;
+  color: #1b54b7;
+  box-shadow: 0 1px 3px #14203a20;
+  border-radius: 5px;
+}

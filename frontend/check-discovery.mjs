@@ -1,3 +1,4 @@
+import { checkGraph } from './check-graph.mjs'
 import { unzipSync } from 'fflate'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -12,6 +13,7 @@ export async function verifyDiscovery(url, password, host) {
     await page.fill('[name=password]', password)
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await checkDiscovery(page, 'https://' + host + '/public.git')
+    await checkGraph(page)
   } finally {
     await browser.close()
   }
