@@ -224,3 +224,17 @@ Resolve a single IANA timezone at startup and expose its ID through the session 
 ## Interrupted upload cleanup
 
 Treat each remote upload marker as an independent retry unit. Keep the marker until database state is terminal and any unaccepted file has been removed. An I/O failure for a single run must not abort the directory scan. The controller retries every ten seconds. A loopback relay in the Docker integration test cuts the worker connection during an upload, then verifies retry identity, partial file cleanup and subsequent downloads.
+
+## ADR 023 · Optional mutual TLS for remote workers (proposed)
+
+**Status** — Design only. The current worker requires a loopback endpoint. Keep SSH forwarding as the supported remote path until the acceptance checks below pass.
+
+**Problem** — A dropped SSH tunnel can interrupt uploads and require independent tunnel supervision. An operator may want a direct connection on a private network with the same registry, job and project restrictions.
+
+**Proposed boundary** — Retain the existing local endpoint and create a separate, explicitly enabled gRPC listener for remote clients. Never accept the controller's local worker token on it. Validate the controller name against a provisioned trust bundle and require a client certificate. Use the existing gRPC TLS facilities on each side. Reject incomplete configuration at startup. Never fall back to plaintext on a connection failure.
+
+**Enrollment** — An administrator provisions the worker name, platform, source grants and initial token digest in the existing registry. The worker creates a private key locally and sends a certificate request through an authenticated administrative channel. A controller-side administrative command validates the request against that exact entry and issues a short-lived client certificate with a single worker identity. Keep the issuing key outside the running controller and all build mounts. The controller must match the presented identity and the existing worker token to the same active entry on each call. The certificate cannot grant project access. Local tokens, worker credentials and TLS key paths must stay out of child build environments.
+
+**Rotation and failure** — Overlap old and new trust bundles during renewal. Maintain a per-worker serial allowlist to retire a compromised credential independently of other workers. On revocation, stop accepting calls for that identity, let outstanding leases expire and retain the existing single-retry policy. Record identity, serial and outcome only. Rollback drains the direct listener and reconnects the same registered worker over SSH. No checkout metadata or artifact format changes are needed.
+
+**Acceptance** — Use isolated controller and worker hosts. Check a valid build and reconnect during a large transfer. Reject missing, expired, untrusted and revoked client certificates, mismatched names, a local token on the direct endpoint and unauthorized sources. Exercise both renewal and rollback while unrelated workers continue building. Measure memory and CPU on the target ARM64 host before enabling this option in a deployment guide.
