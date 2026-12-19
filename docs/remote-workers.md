@@ -108,4 +108,10 @@ To repeat the failure check with the tunnel above, start a long-running trusted 
 
 The controller rechecks upload markers every ten seconds. A failed cleanup retains its marker for another pass without delaying other runs. Only terminal attempts without an accepted digest lose their partial artifact. Logs remain available under the normal retention policy.
 
-The Docker builds workflow launches a separate worker process behind a loopback TCP relay. It drops the connection during a 16 MiB artifact transfer, checks that the first run is interrupted and its artifact inaccessible, and waits for a single replacement. The worker reconnects with seven more builds queued. The drill checks all eight downloads against an independently computed digest and confirms that the original partial file and marker disappear. This exercises the real gRPC and storage paths on a single runner. It does not establish behavior across two physical hosts or prolonged production load.
+The Docker builds workflow launches a separate worker process behind a loopback TCP relay. It drops the connection during a 16 MiB artifact transfer, checks that the first run is interrupted and its artifact inaccessible, and waits for a single replacement. Two authorized worker processes connect with seven more builds queued. The drill requires overlapping runs and at least one completed build on each worker. The exact split depends on timing. The drill checks all eight downloads against an independently computed digest and confirms that the original partial file and marker disappear. This exercises the real gRPC and storage paths on a single runner. It does not establish behavior across two physical hosts or prolonged production load.
+
+## Check pool availability
+
+In **Builds**, choose the project and an automatic platform in **Worker**. The panel lists eligible workers, including disconnected ones. Online means a recent heartbeat. A worker can still be busy with another project. When all eligible workers are offline, queued builds wait for a matching connection.
+
+Queued, running and finished counts cover automatic assignments for this platform within the latest 50 project builds. A failed or interrupted attempt counts as finished. Named assignments and other projects are excluded. Use build history to inspect individual outcomes.

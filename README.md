@@ -437,7 +437,7 @@ Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the depl
 
 ## Roadmap
 
-The v0.26 checkout includes [build notifications](docs/notifications.md), a workflow graph, runtime and package manager detection, [workflow generation](docs/discovery.md) and [project-scoped dependency caching](docs/build-cache.md). Manual builds support named workers, automatic platform routing and one optional retry after a lost lease. GitHub events can opt into the same platform pools and lease recovery. The following targets are proposed and may change as testing progresses.
+The v0.27 checkout includes [build notifications](docs/notifications.md), a workflow graph, runtime and package manager detection, [workflow generation](docs/discovery.md) and [project-scoped dependency caching](docs/build-cache.md). Manual builds support named workers, automatic platform routing and one optional retry after a lost lease. GitHub events can opt into the same platform pools and lease recovery. Select **Auto** in the Worker menu to see which authorized workers are online and how recent builds were distributed. The following targets are proposed and may change as testing progresses.
 
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |

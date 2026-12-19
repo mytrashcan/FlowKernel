@@ -224,3 +224,7 @@ Resolve a single IANA timezone at startup and expose its ID through the session 
 ## Interrupted upload cleanup
 
 Treat each remote upload marker as an independent retry unit. Keep the marker until database state is terminal and any unaccepted file has been removed. An I/O failure for a single run must not abort the directory scan. The controller retries every ten seconds. A loopback relay in the Docker integration test cuts the worker connection during an upload, then verifies retry identity, partial file cleanup and subsequent downloads.
+
+## Worker pool visibility
+
+Intersect the project's authorized targets with worker heartbeats by name and platform. Derive recent activity from the same project history already available to the viewer. This keeps the panel within existing access boundaries and avoids a global queue query. The panel cannot establish idle capacity or guarantee when a build will start.

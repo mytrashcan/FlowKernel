@@ -159,3 +159,7 @@ A ping or filtered event returns 204. Accepted events return 202 and a receipt I
 A hook can set `platform` to an authorized remote platform and `retryLostLease` to true for a single replacement after disconnect. Both fields are optional. Retry requires a platform. Payloads cannot choose the worker. The delivery points to the latest attempt and build history retains both attempts. Both have the original PR restrictions.
 
 Use `GET /api/builds/github/events?source=node` with project read permission. Each receipt includes its branch, SHA, optional PR number, run ID and last reported status. RECEIVED awaits a fetch. STALE means the head moved. FETCH_FAILED indicates checkout failure, DISABLED an unavailable policy. SUBMITTED means reporting is off. QUEUED awaits publication or completion. REPORTED, SUPERSEDED and REPORT_FAILED are terminal reporting states. Resolve configuration problems and send a new event to request another build. Build history includes github_event, pr_number and github_status.
+
+## Worker pool summary
+
+For automatic routing, show online status only for targets eligible for the selected project and platform. Count queued and assigned attempts from the latest 50 project builds, excluding named targets. Warn when all eligible workers are offline. Submission remains available to authorized users.
