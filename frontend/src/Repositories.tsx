@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { GitBranch, KeyRound, Plus, RefreshCw } from 'lucide-react'
+import { Discovery, analyzeRepository, type Report } from './Discovery'
 import { apiFetch } from './api'
 
 interface Source {
@@ -52,6 +53,7 @@ function Credentials() {
 }
 
 export function Repositories({ changed }: { changed: (id: string) => Promise<void> }) {
+  const [report, setReport] = useState<Report>()
   const [catalog, setCatalog] = useState<Catalog>()
   const [editing, edit] = useState('')
   const [authenticated, setAuthenticated] = useState(false)
@@ -70,7 +72,28 @@ export function Repositories({ changed }: { changed: (id: string) => Promise<voi
   useEffect(() => {
     load()
   }, [])
+  async function analyze(form: HTMLFormElement) {
+    if (busy) return
+    for (const input of form.querySelectorAll<HTMLInputElement>(
+      'input:not([name=id]):not([name=image])',
+    )) {
+      if (!input.reportValidity()) return
+    }
+    setReport(undefined)
+    setBusy(true)
+    fail('')
+    show('')
+    try {
+      const result = await analyzeRepository(form)
+      if (form.isConnected) setReport(result)
+    } catch (error) {
+      fail(error instanceof Error ? error.message : 'Analysis failed.')
+    } finally {
+      setBusy(false)
+    }
+  }
   function toggle(id: string) {
+    setReport(undefined)
     edit(id === editing ? '' : id)
     setAuthenticated(false)
     fail('')
@@ -160,7 +183,18 @@ export function Repositories({ changed }: { changed: (id: string) => Promise<voi
         the server configuration.
       </small>
       {editing === '+' && (
-        <form autoComplete="off" onSubmit={(e) => save(e)}>
+        <form
+          autoComplete="off"
+          inert={busy}
+          onChange={(e) => {
+            if (
+              e.target.getAttribute('name') !== 'id' &&
+              !(e.target as HTMLElement).closest('.discovery')
+            )
+              setReport(undefined)
+          }}
+          onSubmit={(e) => save(e)}
+        >
           <label>
             Project ID
             <input name="id" pattern="[a-z][a-z0-9_\-]{0,39}" placeholder="ledger" required />
@@ -200,6 +234,12 @@ export function Repositories({ changed }: { changed: (id: string) => Promise<voi
             </select>
           </label>
           {authenticated && <Credentials />}
+          <Discovery
+            key={report?.revision ?? 'empty'}
+            report={report}
+            disabled={busy}
+            analyze={analyze}
+          />
           <small className="wide">
             The ID and URL are permanent. Use a trusted branch and a preloaded image.
           </small>

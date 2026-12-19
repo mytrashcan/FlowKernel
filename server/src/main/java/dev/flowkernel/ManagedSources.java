@@ -109,11 +109,16 @@ class ManagedSources implements SmartInitializingSingleton {
     }
 
     private static void validate(GitSources.Entry entry) {
+        validateOrigin(entry);
+        if (entry.image() == null || entry.image().isEmpty())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+    }
+
+    private static void validateOrigin(GitSources.Entry entry) {
         try {
-            var source = GitSources.validate(entry);
-            if (source.image().isEmpty()
-                    || !entry.origin().startsWith("https://")
-                    || entry.origin().length() > 512) throw new IllegalArgumentException();
+            GitSources.validate(entry);
+            if (!entry.origin().startsWith("https://") || entry.origin().length() > 512)
+                throw new IllegalArgumentException();
             var uri = URI.create(entry.origin());
             if (!uri.getRawPath().matches("(/[A-Za-z0-9_][A-Za-z0-9_.-]*)+")
                     || uri.getRawPath().contains("..")
@@ -190,6 +195,22 @@ class ManagedSources implements SmartInitializingSingleton {
 
     private String check(Stored stored) {
         return sources.probe(stored.entry().origin(), stored.entry().branch(), environment(stored));
+    }
+
+    record Scan(String origin, String branch, String module, String username, String token) {
+        @Override
+        public String toString() {
+            return "Scan[redacted]";
+        }
+    }
+
+    @PostMapping("/analyze")
+    WorkflowDiscovery.Report analyze(@RequestBody Scan scan) {
+        var entry =
+                new GitSources.Entry("preview", scan.origin(), scan.branch(), scan.module(), "");
+        validateOrigin(entry);
+        var auth = credentials(entry, scan.username(), scan.token());
+        return sources.analyze(entry, environment(auth));
     }
 
     @GetMapping

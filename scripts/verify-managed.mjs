@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { readFile, cp, writeFile } from 'node:fs/promises'
+import { readFile, cp, writeFile, mkdir } from 'node:fs/promises'
 import { createServer } from 'node:https'
 import { join } from 'node:path'
 
@@ -46,6 +46,13 @@ export async function fixture(root, temp, git) {
       '      python -m unittest -v',
       '',
     ].join('\n'),
+  )
+  await mkdir(join(work.origin, 'web'))
+  await mkdir(join(work.origin, 'lib'))
+  await writeFile(join(work.origin, 'lib', 'go.mod'), 'module example.org/demo')
+  await writeFile(
+    join(work.origin, 'web', 'package.json'),
+    JSON.stringify({ scripts: { test: 'node -e "console.log(42)"' } }),
   )
   git(work, 'init', '-q', '-b', 'main')
   git(work, 'add', '.')
@@ -153,6 +160,24 @@ export async function fixture(root, temp, git) {
       await request(api, 503, { source })
       await request(api, 503, { ...body, token: next })
       assert.equal((await json(api)).items.length, 0)
+      const inspect = api + '/analyze'
+      const scan = { origin: source.origin, branch: 'main', module: '.', username: 'reader', token }
+      await request(inspect, 400, { ...scan, module: '../escape' })
+      await request(inspect, 403, { ...scan, origin: 'https://not-allowed.invalid/project.git' })
+      await request(inspect, 503, { ...scan, token: next })
+      const report = await json(inspect, 200, scan)
+      assert.equal(report.revision, revision)
+      assert.deepEqual(report.existing, ['.'])
+      assert.equal(report.drafts.length, 2)
+      const draft = report.drafts.find((d) => d.module === 'web')
+      assert.equal(draft.image, 'node:22-bookworm-slim')
+      assert(draft.yaml.includes('npm run test'))
+      assert(!JSON.stringify(report).includes(token))
+      const scoped = await json(inspect, 200, { ...scan, module: 'web' })
+      assert.deepEqual(scoped.drafts, [draft])
+      assert.deepEqual(scoped.existing, [])
+      assert.equal((await json(api)).items.length, 0)
+      console.log('Verified private project discovery and existing workflow preservation.')
       const added = await json(api, 201, body)
       assert.equal(added.revision, revision)
       await request(api, 409, body)
@@ -192,6 +217,25 @@ export async function fixture(root, temp, git) {
       ])
       for (const value of [token, next, basic(token), basic(next)])
         assert(!output.includes(value), 'credential exposed')
+      if (docker) {
+        await writeFile(join(work.origin, 'web', '.flowkernel.yml'), draft.yaml)
+        git(work, 'add', 'web/.flowkernel.yml')
+        git(work, 'commit', '-qm', 'Review generated workflow')
+        git(work, 'push', '-q', join(temp, 'project.git'), 'HEAD:refs/heads/generated')
+        const project = {
+          ...source,
+          id: 'generated',
+          origin: 'https://' + host + '/public.git',
+          branch: 'generated',
+          module: draft.module,
+          image: draft.image,
+        }
+        const added = await json(api, 201, { source: project })
+        const run = await json('builds', 202, { source: project.id, revision: added.revision })
+        const results = await (await request('builds/' + run.id + '/events')).text()
+        assert.match(results, /^data: ?SUCCEEDED$/m)
+        console.log('Verified generated Node.js workflow on a Docker worker.')
+      }
       await github.pr(work, git, docker, request)
       await request(action + 'forget', 200, { generation: 4 })
       await request(action + 'resume', 503, { generation: 5 })

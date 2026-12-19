@@ -50,6 +50,7 @@ jobs:
       - name: Exercise the API, PostgreSQL, gRPC workers and downloads
         env:
           FLOWKERNEL_TEST_DOCKER: '1'
+          FLOWKERNEL_TEST_BROWSER: '1'
           CI_DB_PASSWORD: local-ci-${{ github.run_id }}
         run: |
           mkdir -p .tools .data

@@ -255,7 +255,7 @@ async function start(env) {
     windows ? join(tools, 'jdk/bin/java.exe') : 'java',
     [
       '-jar',
-      join(root, 'server/target/server-0.20.1.jar'),
+      join(root, 'server/target/server-0.21.0.jar'),
       '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/' + db,
       '--server.address=127.0.0.1',
       '--server.port=0',
@@ -433,6 +433,10 @@ try {
   )
   delete env.FLOWKERNEL_WEBHOOK_SECRET
   await start(env)
+  if (process.env.FLOWKERNEL_TEST_BROWSER === '1') {
+    const { verifyDiscovery } = await import('../frontend/check-discovery.mjs')
+    await verifyDiscovery(base.slice(0, -4), admin, managed.env.FLOWKERNEL_GIT_HOSTS)
+  }
   const list = await json('builds/sources')
   assert.deepEqual(
     list.map((item) => item.id),

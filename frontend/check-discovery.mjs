@@ -1,0 +1,52 @@
+import { unzipSync } from 'fflate'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+
+export async function verifyDiscovery(url, password, host) {
+  const { chromium } = await import('playwright-core')
+  const browser = await chromium.launch({ channel: process.env.FLOWKERNEL_BROWSER || 'chrome' })
+  try {
+    const page = await browser.newPage()
+    await page.goto(url)
+    await page.fill('[name=username]', 'admin')
+    await page.fill('[name=password]', password)
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await checkDiscovery(page, 'https://' + host + '/public.git')
+  } finally {
+    await browser.close()
+  }
+}
+
+export async function checkDiscovery(page, origin) {
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  await button('Administration').click()
+  await button('Add repository').click()
+  const form = page.locator('.repoAdmin form').first()
+  await form.locator('[name=origin]').fill(origin)
+  const response = page.waitForResponse((r) => r.url().endsWith('/api/admin/sources/analyze'))
+  await button('Analyze repository').click()
+  const result = await response
+  assert.equal(result.status(), 200)
+  const report = await result.json()
+  const web = report.drafts.findIndex((d) => d.module === 'web')
+  assert.ok(web >= 0)
+  await page.getByText(/Existing workflows kept/).waitFor()
+  await form.locator('.discovery select').selectOption(String(web))
+  const draft = report.drafts[web]
+  const preview = form.locator('.scanPreview pre')
+  assert.equal((await preview.textContent()).trim(), draft.yaml.trim())
+  await page.setViewportSize({ width: 390, height: 840 })
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  const download = page.waitForEvent('download')
+  await button('Download ZIP & fill settings').click()
+  const file = await download
+  assert.equal(file.suggestedFilename(), 'flowkernel-workflow.zip')
+  const files = unzipSync(await readFile(await file.path()))
+  assert.deepEqual(Object.keys(files), ['web/.flowkernel.yml'])
+  assert.equal(Buffer.from(files['web/.flowkernel.yml']).toString(), draft.yaml)
+  assert.equal(await form.locator('[name=image]').inputValue(), draft.image)
+  assert.equal(await form.locator('[name=module]').inputValue(), 'web')
+  await form.locator('[name=branch]').fill('release')
+  assert.equal(await preview.count(), 0)
+  console.log('Verified discovery, mobile layout, YAML download and stale preview removal.')
+}

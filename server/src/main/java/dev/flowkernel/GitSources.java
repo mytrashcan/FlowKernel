@@ -200,6 +200,65 @@ final class GitSources {
         }
     }
 
+    private final java.util.concurrent.Semaphore scans = new java.util.concurrent.Semaphore(2);
+
+    WorkflowDiscovery.Report analyze(Entry entry, Map<String, String> environment) {
+        if (!scans.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
+        try {
+            Path dir = Files.createTempDirectory("flowkernel-discovery-");
+            try {
+                git(dir, "init", "--bare", "--quiet");
+                git(
+                        dir,
+                        environment,
+                        "fetch",
+                        "--quiet",
+                        "--no-tags",
+                        "--no-auto-maintenance",
+                        "--depth=1",
+                        entry.origin(),
+                        "refs/heads/" + entry.branch());
+                String revision = sha(git(dir, "rev-parse", "--verify", "FETCH_HEAD^{commit}"));
+                String tree =
+                        runGit(
+                                dir,
+                                Map.of(),
+                                2 * 1024 * 1024,
+                                "ls-tree",
+                                "-r",
+                                "-t",
+                                "-z",
+                                revision,
+                                "--",
+                                entry.module());
+                return WorkflowDiscovery.analyze(
+                        revision,
+                        entry.module(),
+                        tree,
+                        blob -> runGit(dir, Map.of(), 65536, "cat-file", "blob", blob));
+            } finally {
+                deleteScan(dir);
+            }
+        } catch (IOException failure) {
+            throw unavailable();
+        } finally {
+            scans.release();
+        }
+    }
+
+    private static void deleteScan(Path dir) throws IOException {
+        // Git marks object files read-only on Windows. Clear only files in this private bare repo.
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            try (var paths = Files.walk(dir)) {
+                for (Path file : (Iterable<Path>) paths::iterator) {
+                    if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
+                        Files.setAttribute(file, "dos:readonly", false, LinkOption.NOFOLLOW_LINKS);
+                }
+            }
+        }
+        org.springframework.util.FileSystemUtils.deleteRecursively(dir);
+    }
+
     private static String sha(String value) {
         if (!value.matches("[0-9a-f]{40}")) throw unavailable();
         return value;
@@ -219,6 +278,11 @@ final class GitSources {
     }
 
     private static String git(Path dir, Map<String, String> environment, String... args) {
+        return runGit(dir, environment, 512, args).strip();
+    }
+
+    private static String runGit(
+            Path dir, Map<String, String> environment, int limit, String... args) {
         var command =
                 new ArrayList<>(
                         List.of(
@@ -253,13 +317,23 @@ final class GitSources {
         try {
             process = builder.start();
             process.getOutputStream().close();
-            if (process.waitFor(30, TimeUnit.SECONDS) && process.exitValue() == 0) {
-                try (var output = process.getInputStream()) {
-                    return new String(
-                                    output.readNBytes(512), java.nio.charset.StandardCharsets.UTF_8)
-                            .strip();
-                }
-            }
+            // Drain stdout concurrently so a large tree cannot block Git on a full pipe.
+            var output = process.getInputStream();
+            var read =
+                    new java.util.concurrent.FutureTask<byte[]>(
+                            () -> {
+                                try (output) {
+                                    return output.readNBytes(limit + 1);
+                                }
+                            });
+            Thread.startVirtualThread(read);
+            byte[] data = read.get(30, TimeUnit.SECONDS);
+            if (data.length > limit) throw new ResponseStatusException(HttpStatus.valueOf(413));
+            if (process.waitFor(30, TimeUnit.SECONDS) && process.exitValue() == 0)
+                return new String(data, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.util.concurrent.TimeoutException
+                | java.util.concurrent.ExecutionException failure) {
+            throw unavailable();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (IOException ignored) {
