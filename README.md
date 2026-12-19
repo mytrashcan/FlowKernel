@@ -442,7 +442,7 @@ The v0.27 checkout includes [build notifications](docs/notifications.md), a work
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |
 | **Worker reliability** | Extend the [interrupted upload drill](docs/remote-workers.md#interrupted-uploads) to sustained workloads on separate hosts. | Compare repeated large transfers with the single-host baseline. |
-| **Next · Disaster recovery** | Rehearse a full migration between two separate ARM64 hosts. | Restore to a clean host, reconnect a private project and compare downloaded artifacts with the original digests. |
+| **Disaster recovery** | Repeat the [ARM64 migration drill](docs/recovery.md#arm64-migration) on the target infrastructure. | Record downtime and verify private Git access, retained downloads and a new build after cutover. |
 | **v1.0 target · Internal pilot** | Document operating limits, incident response and upgrade procedures for a small team. | Have separate operators reproduce a deployment, a rollback and a backup restore from the published instructions. |
 
 Korean documentation is planned as a separate translation once the English guides stabilize.

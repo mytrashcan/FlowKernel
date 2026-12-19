@@ -43,7 +43,7 @@ From a clean `main` checkout run `./scripts/package-arm64.ps1`. Tests and builds
 
 Follow the [isolated restore procedure](../infra/arm64/DEPLOY.md#verify-a-backup) in the extracted package. Use a completed backup from `sh backup.sh`. The Windows recovery command above uses a different backup layout.
 
-In the OCI Ampere A1 drill, the verifier restored a v0.17.0 dump with two completed builds and matched both archived ARM64 binaries to their database records. The original database stayed online. This exercise covered the dump and retained artifacts on one host. A migration to another machine and reconnection of private repositories remain on the roadmap.
+In the OCI Ampere A1 drill, the verifier restored a v0.17.0 dump with two completed builds and matched both archived ARM64 binaries to their database records. The original database stayed online. This exercise covered the dump and retained artifacts on one host. See the [two-runner exercise](#arm64-migration) for a separate test with a private Git fixture.
 
 ## Deployment state
 
@@ -56,3 +56,15 @@ The database includes delivery IDs, payload hashes and reporting progress. Store
 ## CI recovery exercise
 
 The Docker builds workflow sets `FLOWKERNEL_TEST_RECOVERY=1` for the source integration suite. After the workers and controller stop, the suite invokes `node scripts/recovery.mjs verify` against the temporary PostgreSQL database and build directory. The service container supplies matching dump and restore tools. The drill checks row fingerprints, retained artifact bytes, unauthenticated denial, authenticated downloads and the next generated ID. A missing artifact fails the CI exercise. Only synthetic fixture credentials are used. The restored controller starts without notification destinations, GitHub hooks or remote workers. This is a single-host restore and does not cover migration between ARM machines.
+
+## ARM64 migration
+
+Run **Actions → ARM64 migration → Run workflow** on a trusted revision. The [workflow](../.github/workflows/migration.yml) uses two ephemeral Ubuntu ARM64 runners and the quick-start Compose stack. Each builds its own image from the same commit.
+
+1. The source registers a private HTTPS Git fixture, checks its revision, runs the bundled Go build and downloads the result. It records the run ID, revision, size and SHA-256 before calling the ARM64 package's `backup.sh`.
+2. The workflow transfers only the synthetic database dump, builds archive, checksums and test receipt. The destination compares the transfer against a separate digest from the source job, checks both backup files and requires an empty schema and build directory.
+3. The destination restores into fresh volumes with new database credentials. It signs in with the original test account, downloads the original artifact, compares its length and digest, checks the private Git revision using the restored credential and completes another build with a higher run ID.
+
+The fixture recreates the same Git content behind a fresh test CA on each runner. Only the controller and the fixture share the loopback interface. The test key and login are reproducible from the workflow run ID, and the disposable Git token is public. Treat the one-day workflow artifact as public test data. Never supply real projects, secrets or backups to this exercise.
+
+For an actual migration, follow the [empty-host procedure](../infra/arm64/DEPLOY.md#restore-to-an-empty-host). Verify the original master key, private CA, project configuration, external deployment files and monitoring separately. The hosted drill cannot measure OCI downtime or verify an operator's key escrow.
