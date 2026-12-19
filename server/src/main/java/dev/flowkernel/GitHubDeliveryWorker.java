@@ -64,6 +64,7 @@ class GitHubDeliveryWorker {
             String revision,
             String base,
             Long run,
+            Long activeRun,
             String status,
             int attempts,
             int reportAttempts) {}
@@ -72,7 +73,9 @@ class GitHubDeliveryWorker {
         var entries =
                 db.query(
                         """
-                        SELECT d.*,r.status FROM github_delivery d LEFT JOIN job_run r ON r.id=d.run_id
+                        SELECT d.*,r.id AS active_run,r.status FROM github_delivery d
+                        LEFT JOIN job_run n ON n.retry_of=d.run_id
+                        LEFT JOIN job_run r ON r.id=COALESCE(n.id,d.run_id)
                         WHERE d.state IN ('RECEIVED','QUEUED') AND d.next_at<=now()
                         AND (d.reported IS NULL OR r.status NOT IN ('QUEUED','RUNNING'))
                         ORDER BY d.next_at,d.id LIMIT 10
@@ -86,6 +89,7 @@ class GitHubDeliveryWorker {
                                         rs.getString("revision"),
                                         rs.getString("base_branch"),
                                         rs.getObject("run_id", Long.class),
+                                        rs.getObject("active_run", Long.class),
                                         rs.getString("status"),
                                         rs.getInt("attempts"),
                                         rs.getInt("report_attempts")));
@@ -131,7 +135,7 @@ class GitHubDeliveryWorker {
         if (event.base != null && source.image().isBlank()) throw new IllegalArgumentException();
         if (hook.cancelPrevious()) cancelSuperseded(event);
 
-        long run = builds.enqueue(source, event.revision, null);
+        long run = builds.enqueue(source, event.revision, null, hooks.target(event.source));
         String nextState = hook.reports() ? "QUEUED" : "SUBMITTED";
         int updated =
                 db.update(
@@ -147,12 +151,13 @@ class GitHubDeliveryWorker {
     }
 
     private void cancelSuperseded(Delivery event) {
+        RunQueue.lockRecovery(db);
         db.update(
                 """
                 UPDATE job_run r
                 SET status='CANCELLED', finished_at=now(), output='Superseded by a newer commit'
                 FROM github_delivery d
-                WHERE d.run_id=r.id AND d.source_id=? AND d.branch=?
+                WHERE d.run_id=COALESCE(r.retry_of,r.id) AND d.source_id=? AND d.branch=?
                   AND d.revision<>? AND r.status IN ('QUEUED','RUNNING')
                 """,
                 event.source,
@@ -198,7 +203,7 @@ class GitHubDeliveryWorker {
                                             "context",
                                             "FlowKernel/" + e.source,
                                             "description",
-                                            "Build #" + e.run + " · " + e.status));
+                                            "Build #" + e.activeRun + " · " + e.status));
             var url =
                     URI.create(
                             hook.endpoint() + "/repos/" + e.repository + "/statuses/" + e.revision);

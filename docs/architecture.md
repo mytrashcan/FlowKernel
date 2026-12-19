@@ -153,6 +153,8 @@ The controller authenticates each project’s raw JSON with HMAC-SHA256 and chec
 
 One background consumer rechecks the branch head under the source lock. It atomically cancels older webhook runs when enabled, queues the pinned build and associates it with the inbox row. Stale revisions cannot supersede newer work. Cancelling a running attempt invalidates lease renewal and rejects late completion. PRs from forks are ignored. Only same-repository Docker PRs matching explicit base and head rules qualify. The controller denies PR secret requests and promotions.
 
+An optional hook platform uses the same source allowlist as manual pool selection. The hook cannot name a worker. An absent platform keeps the original local path. Worker selection comes from controller configuration alone. The delivery stores the initial run ID as its identity. History, secret resolution and promotion checks trace the single retry link back to that delivery. The status publisher and event list follow the replacement if present.
+
 Status delivery uses a separate credential, no redirects and bounded retries. A newer build for the same project and SHA supersedes delayed reports. The database records the last acknowledged state. A crash after GitHub accepts a POST but before the local update can duplicate a status. Status reporting cannot alter a build result.
 
 ## ADR 019 · Verify ARM64 backups in isolation
@@ -174,6 +176,8 @@ The explicit target avoids silently running code on an unintended machine. An of
 The queue stores the selected worker separately from the requested platform. A null platform keeps work local. A platform without a name opens the build to idle remote workers with matching project access. Each worker claims one run under the existing row lock. This pull model distributes work according to availability without trusting reported CPU load.
 
 Platform builds can opt into one replacement on lease loss. A single SQL statement interrupts the original run, creates the linked attempt and copies immutable checkout metadata. Fresh run IDs isolate uploads. A unique retry link and the original status transition prevent duplicate replacements. Build failures do not use the generic job retry path. Operators must consider external side effects before enabling replay.
+
+GitHub cancellation and lease recovery take the same transaction-scoped advisory lock before changing attempts. This prevents a replacement from appearing just after cancellation checked the original. The queue claim and heartbeat paths do not take that lock. The replacement remains subject to the original branch, commit, module, image, platform and PR policy.
 
 The controller accepts an exact repeat of the last file chunk when its acknowledgement was lost. Conflicting content, gaps and stale leases remain invalid. Container deployments can opt into a second host-loopback port with the Compose overlay. Only trusted containers should join that network.
 

@@ -78,7 +78,7 @@ class ProjectSecrets {
                 SELECT b.source_id,b.branch,b.module_dir,b.image,s.name,s.nonce,s.ciphertext
                 FROM job_run r JOIN ci_build b ON b.run_id=r.id JOIN project_secret s ON s.source_id=b.source_id
                 WHERE r.id=? AND r.worker_name=? AND r.lease_token=? AND r.lease_until>now()
-                  AND NOT EXISTS (SELECT 1 FROM github_delivery g WHERE g.run_id=b.run_id AND g.event='pull_request')
+                  AND NOT EXISTS (SELECT 1 FROM github_delivery g WHERE g.run_id=COALESCE(r.retry_of,b.run_id) AND g.event='pull_request')
                   AND r.status='RUNNING' AND b.image<>'' AND s.name=ANY(?::text[])
                 """,
                 rs -> {

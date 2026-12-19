@@ -67,7 +67,7 @@ class Builds {
         return enqueue(source, revision, delivery, null);
     }
 
-    private long enqueue(
+    long enqueue(
             GitSources.Source source, String revision, UUID delivery, RemoteWorkers.Target target) {
         // One SQL statement keeps the run and its immutable checkout metadata atomic.
         return db.queryForObject(
@@ -107,7 +107,7 @@ class Builds {
                        r.worker_name, r.elapsed_ms, r.output,
                        (b.delivery IS NOT NULL OR g.id IS NOT NULL) AS webhook,
                        g.event AS github_event, g.pr_number, g.reported AS github_status
-                FROM ci_build b JOIN job_run r ON b.run_id=r.id LEFT JOIN github_delivery g ON g.run_id=b.run_id
+                FROM ci_build b JOIN job_run r ON b.run_id=r.id LEFT JOIN github_delivery g ON g.run_id=COALESCE(r.retry_of,b.run_id)
                 WHERE (?::text IS NULL OR b.source_id=?) AND (? OR b.source_id=ANY(?::text[])) ORDER BY r.id DESC LIMIT 50
                 """,
                 source,

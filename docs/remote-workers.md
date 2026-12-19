@@ -90,7 +90,7 @@ Auto uses one concurrent slot per identity. Faster workers can claim more work a
 - After assignment a worker renews an eight-second lease. An expired run becomes `INTERRUPTED`. With the default settings, check for side effects before submitting a new build.
 - The controller streams a Git archive of at most 40 MiB. The worker checks the 32 MiB extracted file limit. The 180-second build deadline includes transfers.
 - Logs arrive during execution. Docker step details arrive at completion. Artifacts are limited to 64 MiB. The controller rejects out-of-order writes and verifies size and digest before a successful download is available.
-- The host platform describes the worker. The built-in Go builder still targets Linux ARM64. GitHub deliveries, schedules and submissions without a target continue to use the local pool.
+- The host platform describes the worker. The built-in Go builder still targets Linux ARM64. GitHub deliveries use the local pool unless their controller hook specifies a platform. Schedules and submissions without a target stay local.
 
 ## Reproduce the integration test
 

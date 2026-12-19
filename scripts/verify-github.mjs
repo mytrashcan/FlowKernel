@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import assert from 'node:assert/strict'
 
-export async function githubFixture(temp, base, json) {
+export async function githubFixture(temp, base, json, platform, disconnect, reconnect) {
   const secrets = {
     reports: randomBytes(24).toString('hex'),
     private: randomBytes(24).toString('hex'),
@@ -43,6 +43,8 @@ export async function githubFixture(temp, base, json) {
         pullRequestBases: ['main'],
         trustedHeads: ['feature/*'],
         cancelPrevious: true,
+        platform,
+        retryLostLease: true,
       })),
     ),
   )
@@ -123,6 +125,23 @@ export async function githubFixture(temp, base, json) {
         ),
       )
       assert.ok(posts.some((p) => p.state === 'pending' && p.context === 'FlowKernel/reports'))
+      assert.equal(first.worker_name, 'satellite')
+      assert.equal(first.target_platform, platform)
+      assert.equal(first.retry_on_disconnect, true)
+      await disconnect()
+      const retry = await until(async () =>
+        (await json('builds?source=reports')).find((b) => b.retry_of === first.run_id),
+      )
+      assert.equal(retry.status, 'QUEUED')
+      assert.equal(retry.github_event, 'push')
+      assert.equal(retry.revision, old.after)
+      assert.equal((await events('reports')).find((e) => e.id === id).run_id, retry.run_id)
+      reconnect()
+      await until(async () =>
+        (await json('builds?source=reports')).find(
+          (b) => b.run_id === retry.run_id && b.status === 'RUNNING',
+        ),
+      )
       git(source, 'restore', '--source=HEAD~1', '--', path)
       git(source, 'commit', '-qam', 'short check')
       const latest = message()
@@ -133,8 +152,9 @@ export async function githubFixture(temp, base, json) {
       const late = await send('reports', 'push', { ...old, late: true })
       await wait('reports', late, 'STALE')
       const builds = await json('builds?source=reports')
-      assert.equal(builds.filter((b) => b.webhook).length, 2)
-      assert.equal(builds.find((b) => b.run_id === first.run_id).status, 'CANCELLED')
+      assert.equal(builds.filter((b) => b.webhook).length, 3)
+      assert.equal(builds.find((b) => b.run_id === first.run_id).status, 'INTERRUPTED')
+      assert.equal(builds.find((b) => b.run_id === retry.run_id).status, 'CANCELLED')
       assert.equal(builds[0].status, 'SUCCEEDED')
       assert.ok(
         posts.some(
@@ -142,7 +162,7 @@ export async function githubFixture(temp, base, json) {
         ),
       )
       console.log(
-        'Verified signed pushes, filters, concurrent duplicates, running cancellation, stale delivery and status retry.',
+        'Verified remote GitHub push, lost lease replacement, filters, concurrent duplicates, running cancellation, stale delivery and status retry.',
       )
     },
     async pr(work, git, docker, request) {
@@ -173,6 +193,8 @@ export async function githubFixture(temp, base, json) {
       const [row] = await json('builds?source=private')
       assert.equal(row.revision, head.sha)
       assert.equal(row.branch, head.ref)
+      assert.equal(row.worker_name, 'satellite')
+      assert.equal(row.target_platform, platform)
       assert.equal(row.github_event, 'pull_request')
       if (docker) {
         assert.ok(row.sha256)

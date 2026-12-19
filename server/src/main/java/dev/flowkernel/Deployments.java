@@ -86,7 +86,7 @@ class Deployments {
                         SELECT run_id,source_id,revision,sha256,?,?,? FROM ci_build JOIN job_run ON id=run_id
                         WHERE run_id=? AND NOT EXISTS (
                             SELECT 1 FROM github_delivery g
-                            WHERE g.run_id=ci_build.run_id AND g.event='pull_request')
+                            WHERE g.run_id=COALESCE(job_run.retry_of,ci_build.run_id) AND g.event='pull_request')
                           AND status='SUCCEEDED' AND sha256=? AND artifact_expired_at IS NULL
                         ON CONFLICT DO NOTHING RETURNING id
                         """,

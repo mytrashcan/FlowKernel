@@ -290,6 +290,7 @@ flowchart LR
 
 - **Branches** — Exact names and trailing `/*` prefixes are supported. Omitted lists match nothing. Pushes use `push`. Pull requests must match both `pullRequestBases` and `trustedHeads`. Drafts and forks are ignored. Only trust branches whose writers can run code on this build infrastructure. A prefix alone does not enforce review.
 - **Isolation** — PR builds use the head commit, never receive project secrets and cannot be promoted. Only the registered branch can resolve project secrets. Restrict push rules separately. The built-in project only resolves local main.
+- **Remote pools** — Add `"platform": "linux/arm64"` to a hook entry to route matching pushes and PRs to an authorized [worker pool](docs/remote-workers.md). Omit it to keep local execution. Add `"retryLostLease": true` only for workflows safe to repeat. The controller rejects missing pool grants and retry without a platform at startup. Delivery status follows the replacement.
 - **Cancellation** — Enable `cancelPrevious` to cancel queued or running webhook builds for older SHAs on that project and branch. Manual runs and other branches stay independent. Running workers stop when renewal is rejected.
 - **Commit status** — Use a dedicated token with [Commit statuses write permission](https://docs.github.com/en/rest/commits/statuses#create-a-commit-status). Omit `statusToken` to disable reporting. The context is `FlowKernel/<source>`. GitHub Enterprise Server installations can set `api` to a trusted HTTPS REST API base such as `https://git.example.org/api/v3`. The clone token is separate.
 - **Limits** — Each request is limited to 2 MiB. A repeated delivery ID or identical body returns the original receipt. An ID reused with a different body returns 409. Check the [API reference](docs/requirements.md#github-events) for failure states.
@@ -436,7 +437,7 @@ Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the depl
 
 ## Roadmap
 
-The v0.25 checkout includes [build notifications](docs/notifications.md), a workflow graph, runtime and package manager detection, [workflow generation](docs/discovery.md) and [project-scoped dependency caching](docs/build-cache.md). Manual builds support named workers, automatic platform routing and one optional retry after a lost lease. GitHub events still run locally. The following targets are proposed and may change as testing progresses.
+The v0.25 checkout includes [build notifications](docs/notifications.md), a workflow graph, runtime and package manager detection, [workflow generation](docs/discovery.md) and [project-scoped dependency caching](docs/build-cache.md). Manual builds support named workers, automatic platform routing and one optional retry after a lost lease. GitHub events can opt into the same platform pools and lease recovery. The following targets are proposed and may change as testing progresses.
 
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |

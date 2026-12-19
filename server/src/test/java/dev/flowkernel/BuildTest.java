@@ -59,7 +59,7 @@ class BuildTest {
                   "secret":"%s","cancelPrevious":true}]
                 """
                         .formatted(UUID.randomUUID()));
-        var hooks = new GitHubHooks(db, builds, projects, config.toString());
+        var hooks = new GitHubHooks(db, builds, projects, new RemoteWorkers(""), config.toString());
         var worker = new GitHubDeliveryWorker(db, builds, hooks, transactions);
         String head = builds.head(), older = "1".repeat(40);
         var source = builds.sources().source("flowkernel");
@@ -94,6 +94,79 @@ class BuildTest {
         assertThat(builds.status(parallel)).isEqualTo("QUEUED");
         assertThat(builds.status(current)).isEqualTo("QUEUED");
         assertThat(builds.recent()).hasSize(5);
+    }
+
+    @Test
+    void webhookPoolsRequireAnAuthorizedSourceAndPreservePrIdentityOnRetry() throws Exception {
+        Path registry = temp.resolve("workers.json");
+        Files.writeString(
+                registry,
+                """
+                 [{"name":"edge","platform":"linux/arm64","sources":["flowkernel"],"tokenSha256":"%s"}]
+                """
+                        .formatted("a".repeat(64)));
+        var workers = new RemoteWorkers(registry.toString());
+        Path config = temp.resolve("hooks.json");
+        String hook =
+                """
+                [{"source":"flowkernel","repository":"team/system","push":["main"],
+                  "secret":"%s","platform":"linux/arm64","retryLostLease":true}]
+                """
+                        .formatted(UUID.randomUUID());
+        Files.writeString(config, hook);
+        assertThatThrownBy(
+                        () ->
+                                new GitHubHooks(
+                                        db,
+                                        builds,
+                                        projects,
+                                        new RemoteWorkers(""),
+                                        config.toString()))
+                .isInstanceOf(IllegalArgumentException.class);
+        var hooks = new GitHubHooks(db, builds, projects, workers, config.toString());
+        String head = builds.head();
+        db.update(
+                """
+                INSERT INTO github_delivery(source_id,delivery,payload_hash,repository,event,branch,revision)
+                VALUES ('flowkernel',?,?,'team/system','push','main',?)
+                """,
+                UUID.randomUUID(),
+                UUID.randomUUID().toString(),
+                head);
+        new GitHubDeliveryWorker(db, builds, hooks, transactions).drain();
+        assertThat(queue.claimFor("local", UUID.randomUUID())).isEmpty();
+        assertThat(
+                        queue.claimFor(
+                                "wrong", UUID.randomUUID(), "linux/arm64", new String[] {"other"}))
+                .isEmpty();
+        assertThat(
+                        queue.claimFor(
+                                "wrong",
+                                UUID.randomUUID(),
+                                "linux/amd64",
+                                new String[] {"flowkernel"}))
+                .isEmpty();
+        var node =
+                dev.flowkernel.rpc.Node.newBuilder()
+                        .setName("edge")
+                        .setPlatform("linux/arm64")
+                        .build();
+        var job = pool.poll(node, workers.target("edge", "flowkernel"));
+        assertThat(job.getRemote()).isTrue();
+        long id = job.getLease().getId();
+        db.update("UPDATE github_delivery SET event='pull_request',pr_number=4 WHERE run_id=?", id);
+        db.update("UPDATE job_run SET lease_until=now()-interval '1 second' WHERE id=?", id);
+        queue.recover();
+        var replacement = builds.recent().getFirst();
+        assertThat(replacement)
+                .containsEntry("github_event", "pull_request")
+                .containsEntry("retry_of", id)
+                .containsEntry("revision", head)
+                .containsEntry("target_platform", "linux/arm64")
+                .containsEntry("attempt", 2);
+        Files.writeString(config, hook.replace("linux/arm64", "bogus"));
+        assertThatThrownBy(() -> new GitHubHooks(db, builds, projects, workers, config.toString()))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

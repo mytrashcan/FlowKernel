@@ -431,7 +431,14 @@ try {
       },
     ]),
   )
-  github = await githubFixture(temp, () => base, json)
+  github = await githubFixture(
+    temp,
+    () => base,
+    json,
+    platform,
+    stopSatellite,
+    () => startSatellite(workerToken),
+  )
   env.FLOWKERNEL_GITHUB_HOOKS = github.config
   env.FLOWKERNEL_REMOTE_WORKERS = join(temp, 'workers.json')
   await writeFile(
@@ -441,7 +448,7 @@ try {
         name: 'satellite',
         platform,
         tokenSha256: createHash('sha256').update(workerToken).digest('hex'),
-        sources: ['reports', 'dag'],
+        sources: ['reports', 'dag', 'private'],
       },
     ]),
   )
@@ -711,6 +718,7 @@ try {
         await readFile(join(temp, 'builds', String(next.run_id), 'flowkernel-worker-linux-arm64')),
       )
       await start(env)
+      startSatellite(workerToken)
       assert.equal((await json('deployments?source=reports')).items[0].status, 'ROLLED_BACK')
       assert.deepEqual(await readFile(stage), installed)
       console.log(
@@ -720,6 +728,7 @@ try {
     github,
   )
   assert.deepEqual(await json('builds?source=flowkernel'), [])
+  await stopSatellite()
   // A pool build must stay queued while the worker is offline, then run on reconnect.
   const revision = (await json('builds/source?source=reports')).revision
   const pooled = await json('builds', 202, {

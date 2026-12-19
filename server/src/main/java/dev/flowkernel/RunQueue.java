@@ -116,7 +116,14 @@ class RunQueue {
                 id);
     }
 
-    void recover() {
+    // Serialize replacement creation with supersession so cancellation cannot miss a new attempt.
+    static void lockRecovery(JdbcTemplate db) {
+        db.execute("SELECT pg_advisory_xact_lock(171831, 1)");
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    public void recover() {
+        lockRecovery(db);
         db.update(
                 """
                 WITH lost AS (

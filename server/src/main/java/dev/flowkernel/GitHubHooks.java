@@ -33,7 +33,14 @@ class GitHubHooks {
             String secret,
             String statusToken,
             String api,
-            boolean cancelPrevious) {
+            Boolean cancelPrevious,
+            String platform,
+            Boolean retryLostLease) {
+        Hook {
+            if (cancelPrevious == null) cancelPrevious = false;
+            if (retryLostLease == null) retryLostLease = false;
+        }
+
         @Override
         public String toString() {
             return "Hook[redacted]";
@@ -106,6 +113,7 @@ class GitHubHooks {
     }
 
     private final Map<String, Hook> hooks = new HashMap<>();
+    private final Map<String, RemoteWorkers.Target> targets = new HashMap<>();
     private final JdbcTemplate db;
     private final Builds builds;
     private final ProjectAccess access;
@@ -114,6 +122,7 @@ class GitHubHooks {
             JdbcTemplate db,
             Builds builds,
             ProjectAccess access,
+            RemoteWorkers workers,
             @Value("${FLOWKERNEL_GITHUB_HOOKS:}") String file) {
         this.db = db;
         this.builds = builds;
@@ -125,13 +134,29 @@ class GitHubHooks {
                     JsonMapper.shared()
                             .readValue(Files.readAllBytes(Path.of(file)), Hook[].class)) {
                 hook.validate();
+                if (hook.platform() != null) {
+                    targets.put(
+                            hook.source(),
+                            workers.select(
+                                    hook.source(),
+                                    Map.of(
+                                            "platform",
+                                            hook.platform(),
+                                            "retryOnDisconnect",
+                                            hook.retryLostLease().toString())));
+                } else if (hook.retryLostLease()) throw new IllegalArgumentException();
                 if (hooks.putIfAbsent(hook.source, hook) != null || !secrets.add(hook.secret))
                     throw new IllegalArgumentException();
             }
         } catch (IOException | RuntimeException e) {
             throw new IllegalArgumentException(
-                    "Check FLOWKERNEL_GITHUB_HOOKS and use unique sources and secrets");
+                    "Check FLOWKERNEL_GITHUB_HOOKS for unique sources, secrets and authorized"
+                            + " platform pools");
         }
+    }
+
+    RemoteWorkers.Target target(String source) {
+        return targets.get(source);
     }
 
     Hook get(String source) {
@@ -147,8 +172,10 @@ class GitHubHooks {
         access.scope(auth).require(source, false);
         return db.queryForList(
                 """
-                SELECT id,received_at,event,branch,revision,pr_number,state,run_id,reported,report_attempts
-                FROM github_delivery WHERE source_id=? ORDER BY id DESC LIMIT 30
+                SELECT d.id,received_at,event,branch,revision,pr_number,state,
+                       COALESCE(n.id,d.run_id) AS run_id,reported,report_attempts
+                FROM github_delivery d LEFT JOIN job_run n ON n.retry_of=d.run_id
+                WHERE source_id=? ORDER BY d.id DESC LIMIT 30
                 """,
                 source);
     }
