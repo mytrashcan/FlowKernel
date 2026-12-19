@@ -176,6 +176,8 @@ Add `cache: npm`, `go`, `maven`, `gradle` or `cargo` to a Docker workflow and se
 
 Open **Builds → Build history → Workflow steps**. The graph reads from left to right. Select a step to highlight its direct dependencies and the steps that depend on it. Each card shows the latest reported state and duration when available. Switch to **List** for full names, millisecond values and links to prerequisites. Both views use the same worker snapshots. The graph shows ordering constraints, not a timeline. A host build or a workflow without step snapshots shows only its build log.
 
+![Example of a failed check blocking a packaging step in the workflow graph](docs/workflow-graph.png)
+
 Set `version: 2` to use dependencies inside a repository workflow. In the [working example](examples/ci/dag), two checks can start as soon as the output directory exists. Packaging waits for both. To run it, register `examples/ci/dag` as the module and preload `python:3.13-slim`.
 
 ```mermaid
