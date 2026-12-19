@@ -292,6 +292,32 @@ class QueueTest {
         assertThat(queue.find(id).orElseThrow()).containsEntry("status", "INTERRUPTED");
     }
 
+    @Test
+    void oneUndeletableUploadDoesNotBlockOtherRuns(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path temp) throws Exception {
+        var files = new WorkerFiles(db, ".", temp.toString());
+        var markers = java.nio.file.Files.createDirectory(temp.resolve(".uploads"));
+        long one = pooledBuild(false), two = pooledBuild(false);
+        for (long id : java.util.List.of(one, two)) {
+            db.update("UPDATE job_run SET status='INTERRUPTED',finished_at=now() WHERE id=?", id);
+            java.nio.file.Files.createFile(markers.resolve(Long.toString(id)));
+            java.nio.file.Files.createDirectory(temp.resolve(Long.toString(id)));
+        }
+        var blocked = temp.resolve(Long.toString(one)).resolve("artifact.bin");
+        java.nio.file.Files.createDirectory(blocked);
+        var child = java.nio.file.Files.createFile(blocked.resolve("lock"));
+        var removable =
+                java.nio.file.Files.createFile(
+                        temp.resolve(Long.toString(two)).resolve("artifact.bin"));
+        files.cleanUploads();
+        assertThat(removable).doesNotExist();
+        assertThat(markers.resolve(Long.toString(two))).doesNotExist();
+        assertThat(markers.resolve(Long.toString(one))).exists();
+        java.nio.file.Files.delete(child);
+        files.cleanUploads();
+        assertThat(markers.resolve(Long.toString(one))).doesNotExist();
+    }
+
     private long pooledBuild(boolean retry) {
         return db.queryForObject(
                 """

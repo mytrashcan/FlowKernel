@@ -93,7 +93,7 @@ class Dispatcher extends ControlPlaneGrpc.ControlPlaneImplBase {
         server.shutdownNow();
     }
 
-    @Scheduled(fixedDelay = 60000)
+    @Scheduled(fixedDelay = 10000)
     void cleanUploads() {
         pool.files().cleanUploads();
     }

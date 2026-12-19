@@ -220,3 +220,7 @@ One active controller registers opaque identifiers for routes from a private fil
 ## Controller timezone
 
 Resolve a single IANA timezone at startup and expose its ID through the session endpoint. The scheduler evaluates wall times in that zone and stores absolute instants. On startup, reconcile active future occurrences against the configured zone under row locks. Leave paused, archived and overdue schedules untouched so coalesced recovery still works. The console uses the session zone for timestamps and labels.
+
+## Interrupted upload cleanup
+
+Treat each remote upload marker as an independent retry unit. Keep the marker until database state is terminal and any unaccepted file has been removed. An I/O failure for a single run must not abort the directory scan. The controller retries every ten seconds. A loopback relay in the Docker integration test cuts the worker connection during an upload, then verifies retry identity, partial file cleanup and subsequent downloads.

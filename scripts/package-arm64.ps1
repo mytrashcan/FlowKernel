@@ -8,7 +8,7 @@ try {
     $revision = git rev-parse HEAD
     & "$PSScriptRoot/dev.ps1"
     if ((git status --porcelain) -or (git rev-parse HEAD) -ne $revision) { throw 'Checkout changed during build' }
-    $name = 'flowkernel-0.25.0'
+    $name = 'flowkernel-0.26.0'
     $parent = "$tools/release-$([guid]::NewGuid().ToString('N'))"
     $stage = "$parent/$name"
     New-Item -ItemType Directory "$stage/image" | Out-Null
@@ -27,7 +27,7 @@ try {
         [IO.File]::WriteAllText($file.FullName,$content)
     }
     [IO.File]::WriteAllText("$stage/REVISION","$revision`n")
-    Copy-Item server/target/server-0.25.0.jar "$stage/image/server.jar"
+    Copy-Item server/target/server-0.26.0.jar "$stage/image/server.jar"
     git bundle create "$stage/image/source.bundle" refs/heads/main
     if ($LASTEXITCODE) { throw 'Bundle creation failed' }
     git bundle verify "$stage/image/source.bundle"
@@ -55,7 +55,7 @@ try {
         (Get-FileHash $file.FullName).Hash.ToLowerInvariant() + '  ' + $path
     }
     [IO.File]::WriteAllText("$stage/SHA256SUMS",($lines -join "`n")+"`n")
-    $archive = 'FlowKernel-0.25.0-linux-arm64.tar.gz'
+    $archive = 'FlowKernel-0.26.0-linux-arm64.tar.gz'
     tar.exe -czf "$dest/$archive" -C $parent $name
     if ($LASTEXITCODE) { throw 'Archive failed' }
     $hash = (Get-FileHash "$dest/$archive").Hash.ToLowerInvariant()

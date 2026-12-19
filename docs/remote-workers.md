@@ -18,7 +18,7 @@ sequenceDiagram
 
 ## 1. Prepare a worker
 
-Use matching v0.25.0 controller and worker binaries. Run the worker under a dedicated OS account. On a Linux worker with Go installed, build from the repository root.
+Use matching v0.26.0 controller and worker binaries. Run the worker under a dedicated OS account. On a Linux worker with Go installed, build from the repository root.
 
 ```sh
 (cd worker && go build -o ../flowkernel-worker .)
@@ -103,3 +103,9 @@ On 13 December 2026, a Windows AMD64 controller sent the Go `reports` fixture to
 The controller received a 1,867,561-byte ARM64 executable. Its SHA-256 matched the worker report and the local fixture build. During a second run the relay was disconnected after assignment. The controller marked the run `INTERRUPTED` and returned HTTP 404 for the artifact.
 
 To repeat the failure check with the tunnel above, start a long-running trusted build, close the SSH session after the run enters `RUNNING`, wait for lease recovery and check the run history and artifact endpoint. Reconnect the worker and submit a fresh build. This drill checks interruption handling. It does not test automatic failover.
+
+## Interrupted uploads
+
+The controller rechecks upload markers every ten seconds. A failed cleanup retains its marker for another pass without delaying other runs. Only terminal attempts without an accepted digest lose their partial artifact. Logs remain available under the normal retention policy.
+
+The Docker builds workflow launches a separate worker process behind a loopback TCP relay. It drops the connection during a 16 MiB artifact transfer, checks that the first run is interrupted and its artifact inaccessible, and waits for a single replacement. The worker reconnects with seven more builds queued. The drill checks all eight downloads against an independently computed digest and confirms that the original partial file and marker disappear. This exercises the real gRPC and storage paths on a single runner. It does not establish behavior across two physical hosts or prolonged production load.

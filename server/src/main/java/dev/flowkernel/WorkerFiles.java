@@ -112,28 +112,39 @@ class WorkerFiles {
         if (!Files.isDirectory(markers, LinkOption.NOFOLLOW_LINKS)) return;
         try (var paths = Files.newDirectoryStream(markers)) {
             for (var marker : paths) {
-                String id = marker.getFileName().toString();
-                if (!id.matches("[1-9][0-9]{0,17}")) continue;
-                var rows =
-                        db.queryForList(
-                                """
-                                SELECT image,sha256 FROM ci_build JOIN job_run ON id=run_id
-                                WHERE id=? AND target_platform IS NOT NULL AND finished_at IS NOT NULL
-                                """,
-                                Long.parseLong(id));
-                if (rows.isEmpty()) continue;
-                var row = rows.getFirst();
-                var dir = storage.resolve(id);
-                if (row.get("sha256") == null && Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS))
-                    Files.deleteIfExists(
-                            dir.resolve(
-                                    "".equals(row.get("image")) ? Builds.FILE : "artifact.bin"));
-                Files.deleteIfExists(marker);
+                try {
+                    cleanUpload(marker);
+                } catch (IOException e) {
+                    // Leave the marker for retry without blocking other terminal uploads.
+                    System.getLogger("worker")
+                            .log(
+                                    System.Logger.Level.WARNING,
+                                    "Upload cleanup deferred for run " + marker.getFileName());
+                }
             }
         } catch (IOException e) {
             System.getLogger("worker")
                     .log(System.Logger.Level.WARNING, "Could not clean unfinished uploads", e);
         }
+    }
+
+    private void cleanUpload(Path marker) throws IOException {
+        String id = marker.getFileName().toString();
+        if (!id.matches("[1-9][0-9]{0,17}")) return;
+        var rows =
+                db.queryForList(
+                        """
+                        SELECT image,sha256 FROM ci_build JOIN job_run ON id=run_id
+                        WHERE id=? AND target_platform IS NOT NULL AND finished_at IS NOT NULL
+                        """,
+                        Long.parseLong(id));
+        if (rows.isEmpty()) return;
+        var row = rows.getFirst();
+        var dir = storage.resolve(id);
+        if (row.get("sha256") == null && Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS))
+            Files.deleteIfExists(
+                    dir.resolve("".equals(row.get("image")) ? Builds.FILE : "artifact.bin"));
+        Files.deleteIfExists(marker);
     }
 
     @Transactional

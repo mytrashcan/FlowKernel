@@ -212,8 +212,8 @@ async function build(source) {
 }
 
 let satellite, remoteEnv, grpcPort
-function startSatellite(token) {
-  const env = { ...remoteEnv, FLOWKERNEL_GRPC: '127.0.0.1:' + grpcPort, FLOWKERNEL_TOKEN: token }
+function startSatellite(token, port = grpcPort) {
+  const env = { ...remoteEnv, FLOWKERNEL_GRPC: '127.0.0.1:' + port, FLOWKERNEL_TOKEN: token }
   for (const key of Object.keys(env))
     if (
       (key.startsWith('FLOWKERNEL_') && !['FLOWKERNEL_GRPC', 'FLOWKERNEL_TOKEN'].includes(key)) ||
@@ -255,7 +255,7 @@ async function start(env) {
     windows ? join(tools, 'jdk/bin/java.exe') : 'java',
     [
       '-jar',
-      join(root, 'server/target/server-0.25.0.jar'),
+      join(root, 'server/target/server-0.26.0.jar'),
       '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/' + db,
       '--server.address=127.0.0.1',
       '--server.port=0',
@@ -752,6 +752,20 @@ try {
   const data = await (await request('builds/' + pooled.id + '/artifact')).arrayBuffer()
   assert.equal(createHash('sha256').update(Buffer.from(data)).digest('hex'), completed.sha256)
   console.log('Verified platform routing, reconnect and pooled artifact delivery.')
+  if (docker) {
+    const { verifyTransfers } = await import('./verify-transfers.mjs')
+    await verifyTransfers({
+      source: workflows.find((s) => s.id === 'dag'),
+      git,
+      json,
+      request,
+      platform,
+      port: grpcPort,
+      storage: env.FLOWKERNEL_BUILDS,
+      start: (port) => startSatellite(workerToken, port),
+      stop: stopSatellite,
+    })
+  }
   if (process.env.FLOWKERNEL_TEST_RECOVERY === '1') {
     await stop()
     execFileSync(process.execPath, [join(root, 'scripts/recovery.mjs'), 'verify'], {
