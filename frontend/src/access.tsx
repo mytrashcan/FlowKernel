@@ -1,3 +1,4 @@
+import { timestamp, timezone } from './format'
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Layers, LogIn, RefreshCw, UserPlus } from 'lucide-react'
 import './access.css'
@@ -470,7 +471,7 @@ export function Admin({ username }: { username: string }) {
             <thead>
               <tr>
                 <th>Name</th>
-                <th>Updated · KST</th>
+                <th>Updated · {timezone}</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -480,9 +481,7 @@ export function Admin({ username }: { username: string }) {
                   <td>
                     <code>{s.name}</code>
                   </td>
-                  <td>
-                    {new Date(s.updated_at).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' })}
-                  </td>
+                  <td>{timestamp(s.updated_at)}</td>
                   <td>
                     <button disabled={busy} onClick={() => saveSecret(s.name)}>
                       Delete
@@ -523,7 +522,7 @@ export function Admin({ username }: { username: string }) {
         <table>
           <thead>
             <tr>
-              <th>Time · KST</th>
+              <th>Time · {timezone}</th>
               <th>User</th>
               <th>Request</th>
               <th>Target</th>
@@ -533,9 +532,7 @@ export function Admin({ username }: { username: string }) {
           <tbody>
             {events.map((e) => (
               <tr key={e.id}>
-                <td>
-                  {new Date(e.created_at).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' })}
-                </td>
+                <td>{timestamp(e.created_at)}</td>
                 <td>{e.actor}</td>
                 <td>
                   <code>{e.action}</code>

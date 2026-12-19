@@ -66,6 +66,8 @@ class AccessTest {
             var response = call("session", null);
             assertThat(response.statusCode()).isEqualTo(200);
             var session = JsonMapper.shared().readTree(response.body());
+            assertThat(session.get("timezone").asString())
+                    .isEqualTo(System.getenv().getOrDefault("FLOWKERNEL_TIMEZONE", "Asia/Seoul"));
             token = session.get("csrf").asString();
             return session.get("username").asString();
         }

@@ -366,6 +366,7 @@ try {
     SPRING_DATASOURCE_PASSWORD: password,
     FLOWKERNEL_REPO: root,
     FLOWKERNEL_BUILDS: join(temp, 'builds'),
+    FLOWKERNEL_TIMEZONE: 'UTC',
     FLOWKERNEL_CACHE_DIR: join(temp, 'cache'),
     FLOWKERNEL_SOURCES: config,
     FLOWKERNEL_ADMIN_PASSWORD: admin,

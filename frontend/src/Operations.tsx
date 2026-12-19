@@ -1,3 +1,4 @@
+import { timezone, clock } from './format'
 import { useEffect, useState } from 'react'
 import { apiFetch } from './api'
 import './operations.css'
@@ -26,7 +27,6 @@ interface Snapshot {
   }
   buckets: Bucket[]
 }
-const clock = (iso: string) => new Date(iso).toLocaleTimeString('sv-SE', { timeZone: 'Asia/Seoul' })
 function duration(value: number | null) {
   if (value == null) return '—'
   return value >= 1000 ? (value / 1000).toFixed(2) + ' s' : Math.round(value) + ' ms'
@@ -78,7 +78,9 @@ export function Operations() {
     <div className="ops">
       <div className="line">
         <h2>Operations</h2>
-        <small>KST {clock(sample.recordedAt)} · Refreshes every 5 seconds</small>
+        <small>
+          {timezone} {clock(sample.recordedAt)} · Refreshes every 5 seconds
+        </small>
       </div>
       {failed && <p role="alert">Refresh failed. Showing the last sample.</p>}
       {workers.online === 0 && <p role="alert">No workers online. Queued jobs cannot start.</p>}

@@ -1,3 +1,4 @@
+import { timestamp } from './format'
 import { useEffect, useState } from 'react'
 import { apiFetch } from './api'
 import { GitPullRequest, GitCommitHorizontal } from 'lucide-react'
@@ -72,12 +73,7 @@ export function GitHubEvents({
             {item.pr_number ? 'PR #' + item.pr_number : 'Push'} · {item.branch}
           </strong>
           <code title={item.revision}>{item.revision.slice(0, 10)}</code>
-          <small>
-            {new Date(item.received_at).toLocaleString('en-GB', {
-              timeZone: 'Asia/Seoul',
-              timeZoneName: 'short',
-            })}
-          </small>
+          <small>{timestamp(item.received_at, 'en-GB', true)}</small>
           <span>
             {state[item.state]}
             {item.reported && ' · ' + item.reported}

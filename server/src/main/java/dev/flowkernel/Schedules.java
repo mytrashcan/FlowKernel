@@ -1,5 +1,8 @@
 package dev.flowkernel;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.support.CronExpression;
@@ -13,10 +16,15 @@ import java.util.Map;
 
 @Service
 class Schedules {
-    private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
+    private final ZoneId zone;
     private final JdbcTemplate db;
 
-    Schedules(JdbcTemplate db) {
+    Schedules(JdbcTemplate db, @Value("${FLOWKERNEL_TIMEZONE:Asia/Seoul}") String timezone) {
+        if (!ZoneId.getAvailableZoneIds().contains(timezone)) {
+            throw new IllegalArgumentException(
+                    "FLOWKERNEL_TIMEZONE must be a valid IANA timezone ID");
+        }
+        this.zone = ZoneId.of(timezone);
         this.db = db;
     }
 
@@ -25,10 +33,35 @@ class Schedules {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
     }
 
-    static OffsetDateTime next(String cron, Instant after) {
+    String timezone() {
+        return zone.getId();
+    }
+
+    // Reconcile future wall times after an operator changes zones. Keep missed runs due.
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public void alignFutureSchedules() {
+        var now = Instant.now();
+        var future =
+                db.query(
+                        "SELECT id,cron FROM job_schedule WHERE NOT archived AND next_at > ? FOR"
+                                + " UPDATE",
+                        (rs, i) -> new Due(rs.getLong(1), rs.getString(2)),
+                        now.atOffset(ZoneOffset.UTC));
+        for (var row : future) {
+            var at = next(row.cron(), now);
+            db.update(
+                    "UPDATE job_schedule SET next_at=? WHERE id=? AND next_at<>?",
+                    at,
+                    row.id(),
+                    at);
+        }
+    }
+
+    OffsetDateTime next(String cron, Instant after) {
         try {
             if (cron.length() > 100) throw new IllegalArgumentException();
-            var time = CronExpression.parse(cron).next(after.atZone(ZONE));
+            var time = CronExpression.parse(cron).next(after.atZone(zone));
             if (time != null) return time.toOffsetDateTime();
         } catch (IllegalArgumentException | DateTimeException ignored) {
             // Invalid or non-recurring expression.

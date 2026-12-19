@@ -1,3 +1,4 @@
+import { timestamp } from './format'
 import { RefreshCw } from 'lucide-react'
 import type { Run } from './useDashboard'
 export const jobs: Record<string, string> = {
@@ -19,8 +20,7 @@ export const labels: Record<string, string> = {
   INTERRUPTED: 'Interrupted',
 }
 export const priorities = ['Low', 'Normal', 'High']
-export const date = (value: string | null) =>
-  value ? new Date(value).toLocaleString('sv-SE', { timeZone: 'Asia/Seoul' }) : '—'
+export const date = (value: string | null) => timestamp(value)
 export const duration = (r: Run) => (r.elapsed_ms == null ? '—' : r.elapsed_ms + ' ms')
 export const badge = (r: Run) => <span className={'badge ' + r.status}>{labels[r.status]}</span>
 

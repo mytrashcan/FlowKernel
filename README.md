@@ -103,7 +103,7 @@ cd FlowKernel
 
 The first run downloads and verifies the JDK, Maven, Go and PostgreSQL, builds the React console, runs the tests, then starts the server and two workers.
 
-The console is in English. Schedule times use Korea Standard Time (UTC+9). The default demo builds FlowKernel’s own Go worker locally. For a containerized project, [add a repository](#add-a-repository).
+The console is in English. Cron and console timestamps use `Asia/Seoul` by default. Set `FLOWKERNEL_TIMEZONE` to an IANA ID such as `UTC` or `Europe/Paris` and restart the controller to change both. Invalid IDs stop startup. Future schedule times are recalculated, and overdue schedules remain due. The default demo builds FlowKernel’s own Go worker locally. For a containerized project, [add a repository](#add-a-repository).
 
 1. Open [localhost:8787](http://127.0.0.1:8787/) and sign in as `admin`. The initial password is in `.data/admin-password.txt`.
 2. Open **Builds** and select **Test & build**. The console shows the current local `main` commit.
@@ -377,7 +377,7 @@ flowchart TB
 | What keeps workers from claiming the same queued job? | [RunQueue](server/src/main/java/dev/flowkernel/RunQueue.java) claims an eligible row with `FOR UPDATE SKIP LOCKED`, ordered by priority and ID. |
 | What if a worker disappears? | Workers renew time-limited leases. The [local supervisor](server/src/main/java/dev/flowkernel/LocalWorkers.java) restarts exited processes so future jobs can run. |
 | What if the branch changes during a build? | The [controller](server/src/main/java/dev/flowkernel/Builds.java) records the revision at submission. The [worker](worker/build.go) extracts the configured directory from that commit with `git archive`. |
-| How do scheduled jobs work? | [Cron schedules](server/src/main/java/dev/flowkernel/Schedules.java) use Asia/Seoul time. Operators can pause, resume and configure retries with exponential backoff. |
+| How do scheduled jobs work? | [Cron schedules](server/src/main/java/dev/flowkernel/Schedules.java) use the controller timezone. Operators can pause, resume and configure retries with exponential backoff. |
 
 ## Benchmark
 

@@ -212,3 +212,7 @@ The build detail panel polls the existing authorized step endpoint while a run i
 ## Project notifications
 
 One active controller registers opaque identifiers for routes from a private file. A PostgreSQL trigger on terminal worker builds inserts a delivery record per matching route. Its composite key prevents duplicate scheduling for a run and route. This covers worker loss and cancellation without placing HTTP or SMTP in the transition path. The dispatcher claims a due row with a two-minute lease, performs I/O outside the transaction and updates only its own attempt. The receiver may observe duplicates across a crash. Removed destinations are disabled on startup. See [notification operations](notifications.md).
+
+## Controller timezone
+
+Resolve a single IANA timezone at startup and expose its ID through the session endpoint. The scheduler evaluates wall times in that zone and stores absolute instants. On startup, reconcile active future occurrences against the configured zone under row locks. Leave paused, archived and overdue schedules untouched so coalesced recovery still works. The console uses the session zone for timestamps and labels.

@@ -1,3 +1,4 @@
+import { timestamp } from './format'
 import { WorkflowSteps } from './WorkflowSteps'
 import { useBuildLog } from './useBuildLog'
 import { getBuildData, isPlatform, submitBuild } from './buildApi'
@@ -329,9 +330,7 @@ function BuildPanel({
                         ? 'Retry of #' + b.retry_of
                         : 'Manual'}
                 </small>
-                <small>
-                  {new Date(b.created_at).toLocaleString('en-GB', { timeZone: 'Asia/Seoul' })}
-                </small>
+                <small>{timestamp(b.created_at, 'en-GB')}</small>
               </button>
             ))}
           </aside>

@@ -12,6 +12,7 @@ export async function verifyDiscovery(url, password, host) {
     await page.fill('[name=username]', 'admin')
     await page.fill('[name=password]', password)
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await page.getByText('Last 100 runs · UTC').waitFor({ timeout: 5000 })
     await checkDiscovery(page, 'https://' + host + '/public.git')
     await checkGraph(page)
   } finally {

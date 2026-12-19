@@ -1,3 +1,4 @@
+import { timezone } from './format'
 import { useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -123,7 +124,7 @@ function App({ identity, logout }: { identity: Identity; logout: () => void }) {
             <div className="line hero">
               <div>
                 <h1>Job dashboard</h1>
-                <small>Last 100 runs · Korea Standard Time</small>
+                <small>Last 100 runs · {timezone}</small>
               </div>
               <div className="line">
                 {identity.role === 'ADMIN' && (
@@ -400,7 +401,7 @@ function App({ identity, logout }: { identity: Identity; logout: () => void }) {
             </label>
             {recurring && (
               <label>
-                Cron expression · Asia/Seoul
+                Cron expression · {timezone}
                 <input name="cron" required defaultValue="0 0 9 * * *" maxLength={100} />
                 <small>Second, minute, hour, day, month, weekday · Default 9 AM daily</small>
               </label>

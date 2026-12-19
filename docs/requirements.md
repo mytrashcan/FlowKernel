@@ -8,7 +8,7 @@ Paths are relative to the local server at `http://127.0.0.1:8787`. The synchrono
 
 ## Sessions
 
-1. Call `GET /api/session` and retain the cookie. The response includes `username`, `role` and `csrf`.
+1. Call `GET /api/session` and retain the cookie. The response includes `username`, `role`, `csrf` and the controller IANA `timezone`.
 2. Post form fields `username` and `password` to `/api/login` with the CSRF value in `X-CSRF-TOKEN`.
 3. Fetch the session again after login and use the refreshed token for writes. End the session with `POST /api/logout`. The GitHub webhook authenticates separately with HMAC.
 
@@ -119,7 +119,7 @@ Immediate and scheduled jobs accept `priority` (0 low, 1 normal, 2 high) and `re
 | `POST /api/schedules/{id}/resume` | Compute the next future occurrence and return 204. |
 | `POST /api/schedules/{id}/remove` | Archive and return 204. Preserve queued runs and history. |
 
-Cron uses seconds, minutes, hours, day, month and weekday in Asia/Seoul. URL-encode expressions such as `0 0 9 * * *` for daily 09:00. Attempts begin at 1. `retry_of` points to the previous attempt and `available_at` is the earliest claim time. `schedule_id` identifies the schedule and the initial run’s `scheduled_at` records the due time.
+Cron uses seconds, minutes, hours, day, month and weekday in `FLOWKERNEL_TIMEZONE` (default `Asia/Seoul`). The controller validates the IANA ID at startup. Both anonymous and authenticated sessions report the effective zone for console formatting. URL-encode expressions such as `0 0 9 * * *` for daily 09:00. Attempts begin at 1. `retry_of` points to the previous attempt and `available_at` is the earliest claim time. `schedule_id` identifies the schedule and the initial run’s `scheduled_at` records the due time.
 
 ## Workers
 

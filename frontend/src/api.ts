@@ -1,6 +1,8 @@
+import { setTimezone } from './format'
 export const roles = { ADMIN: 'Admin', OPERATOR: 'Operator', VIEWER: 'Viewer' }
 export type Role = keyof typeof roles
 export interface Identity {
+  timezone: string
   environment: string
   username: string
   role: Role
@@ -11,6 +13,7 @@ export async function session(): Promise<Identity> {
   const res = await fetch('/api/session', { cache: 'no-store' })
   if (!res.ok) throw Error('Could not verify session.')
   const identity = await res.json()
+  setTimezone(identity.timezone)
   csrf = identity.csrf
   return identity
 }

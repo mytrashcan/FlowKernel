@@ -1,3 +1,4 @@
+import { timestamp } from './format'
 import { useEffect, useState } from 'react'
 import { apiFetch } from './api'
 import { RefreshCw } from 'lucide-react'
@@ -177,11 +178,7 @@ export function Deployments({
               <span className={'badge ' + row.status}>{names[row.status]}</span>
             </div>
             <small>
-              {new Date(row.requested_at).toLocaleString('en-GB', {
-                timeZone: 'Asia/Seoul',
-                timeZoneName: 'short',
-              })}{' '}
-              · Requested by {row.requested_by}{' '}
+              {timestamp(row.requested_at, 'en-GB', true)} · Requested by {row.requested_by}{' '}
               {row.decided_by && ' · Reviewed by ' + row.decided_by}
             </small>
             {row.detail && (

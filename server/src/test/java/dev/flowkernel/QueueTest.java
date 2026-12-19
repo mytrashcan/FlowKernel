@@ -147,7 +147,7 @@ class QueueTest {
     @Test
     void cronUsesSeoulAndRejectsInvalidInput() {
         var now = java.time.Instant.parse("2026-01-01T00:00:00Z");
-        assertThat(Schedules.next("0 30 9 * * *", now).toInstant())
+        assertThat(new Schedules(db, "Asia/Seoul").next("0 30 9 * * *", now).toInstant())
                 .isEqualTo(now.plusSeconds(1800));
         Assertions.assertThrows(
                 org.springframework.web.server.ResponseStatusException.class,
@@ -155,6 +155,36 @@ class QueueTest {
         Assertions.assertThrows(
                 org.springframework.web.server.ResponseStatusException.class,
                 () -> queue.submit("success", 3, 0));
+    }
+
+    @Test
+    void configuredZoneControlsCronAndRejectsUnknownIds() {
+        var utc = new Schedules(db, "UTC");
+        var now = java.time.Instant.parse("2026-01-01T00:00:00Z");
+        assertThat(utc.next("0 30 9 * * *", now).toInstant()).isEqualTo(now.plusSeconds(34200));
+        assertThat(
+                        Assertions.assertThrows(
+                                IllegalArgumentException.class,
+                                () -> new Schedules(db, "Bad/Zone")))
+                .hasMessageContaining("FLOWKERNEL_TIMEZONE");
+        long id = utc.create("inventory", "0 30 9 * * *", 1, 0);
+        db.update("UPDATE job_schedule SET next_at=now()+interval '2 days' WHERE id=?", id);
+        utc.alignFutureSchedules();
+        assertThat(
+                        db.queryForObject(
+                                "SELECT (next_at AT TIME ZONE 'UTC')::time::text FROM job_schedule"
+                                        + " WHERE id=?",
+                                String.class,
+                                id))
+                .isEqualTo("09:30:00");
+        utc.change(id, "pause");
+        utc.alignFutureSchedules();
+        assertThat(
+                        db.queryForObject(
+                                "SELECT next_at IS NULL FROM job_schedule WHERE id=?",
+                                Boolean.class,
+                                id))
+                .isTrue();
     }
 
     @Test

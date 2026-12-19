@@ -11,6 +11,7 @@ import java.util.*;
 @RestController
 @RequestMapping("/api")
 class AccessController {
+    private final Schedules schedules;
     private final Accounts accounts;
     private final JdbcTemplate db;
 
@@ -18,7 +19,12 @@ class AccessController {
     private final ProjectSecrets secrets;
 
     AccessController(
-            Accounts accounts, JdbcTemplate db, ProjectAccess projects, ProjectSecrets secrets) {
+            Accounts accounts,
+            JdbcTemplate db,
+            ProjectAccess projects,
+            ProjectSecrets secrets,
+            Schedules schedules) {
+        this.schedules = schedules;
         this.secrets = secrets;
         this.accounts = accounts;
         this.db = db;
@@ -80,6 +86,8 @@ class AccessController {
                 role,
                 "csrf",
                 csrf.getToken(),
+                "timezone",
+                schedules.timezone(),
                 "environment",
                 System.getenv().getOrDefault("FLOWKERNEL_ENVIRONMENT", "LOCAL"));
     }
