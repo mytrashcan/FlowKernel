@@ -32,6 +32,8 @@ type step struct {
 
 type workflow struct {
 	values   secretValues
+	cache    *buildCache
+	Cache    string `yaml:"cache"`
 	Version  int    `yaml:"version"`
 	Image    string `yaml:"image"`
 	Steps    []step `yaml:"steps"`
@@ -63,8 +65,17 @@ func loadWorkflow(work, allowed string) (workflow, error) {
 	if len(w.Steps) < 1 || len(w.Steps) > 24 {
 		return w, errors.New("expected 1 to 24 steps")
 	}
-	if _, err := w.requested(); err != nil {
+	names, err := w.requested()
+	if err != nil {
 		return w, err
+	}
+	if w.Cache != "" {
+		if _, ok := profiles[w.Cache]; !ok {
+			return w, errors.New("expected cache: npm, go, maven, gradle or cargo")
+		}
+		if len(names) > 0 {
+			return w, errors.New("cache cannot be combined with step secrets")
+		}
 	}
 	if err := validateGraph(&w); err != nil {
 		return w, err
@@ -112,12 +123,16 @@ if [ -n "$artifact" ]; then
 fi`
 
 func (w workflow) limits(name string) []string {
-	return []string{"run", "--rm", "--pull=never", "--name", name,
+	args := []string{"run", "--rm", "--pull=never", "--name", name,
 		"--label=dev.flowkernel.build=true", "--network=none", "--read-only", "--user=10001:10001",
 		"--cap-drop=ALL", "--security-opt=no-new-privileges", "--pids-limit=128",
 		"--cpus=1", "--memory=1536m", "--memory-swap=1536m", "--log-driver=none",
 		"--tmpfs=/tmp:rw,exec,nosuid,nodev,size=1024m,mode=1777", "--workdir=/tmp",
 		"--env=HOME=/tmp/home", "--entrypoint=/bin/sh"}
+	for _, v := range profiles[w.Cache].env {
+		args = append(args, "--env="+v)
+	}
+	return args
 }
 
 func (w workflow) args(name string) []string {
@@ -184,7 +199,15 @@ func executeDocker(ctx context.Context, work, dest, dir string, w workflow, log 
 	}
 	name := "flowkernel-" + hex.EncodeToString(nonce[:])
 	fmt.Fprintln(log, "[docker]", w.Image, name)
-	if w.Version == 2 {
+	if w.Version == 1 && w.Cache != "" {
+		for i := range w.Steps {
+			w.Steps[i].ID = fmt.Sprintf("step%d", i+1)
+			if i > 0 {
+				w.Steps[i].Needs = []string{w.Steps[i-1].ID}
+			}
+		}
+	}
+	if w.Version == 2 || w.Cache != "" {
 		return executeGraph(ctx, w, name, input, out, dir, log)
 	}
 	cmd := dockerCLI(ctx, w.args(name)...)

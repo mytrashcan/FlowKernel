@@ -225,7 +225,11 @@ func (l *stepLog) flush() error {
 func executeGraph(ctx context.Context, w workflow, name string, input io.Reader, out io.Writer, dir string, log io.Writer) (err error) {
 	// One container and one resource budget per build. The watchdog also covers
 	// a worker crash while the engine is still alive.
-	args := append(w.limits(name), "--detach", w.Image, "-ec", "exec sleep 175")
+	image := w.Image
+	if w.cache != nil {
+		image = w.cache.image
+	}
+	args := append(w.limits(name), "--detach", image, "-ec", "exec sleep 175")
 	start := dockerCLI(ctx, args...)
 	start.Stderr = log
 	if err = start.Start(); err != nil {
@@ -247,8 +251,36 @@ func executeGraph(ctx context.Context, w workflow, name string, input io.Reader,
 	if err = unpack.Run(); err != nil {
 		return fmt.Errorf("unpack source: %w", err)
 	}
+	if w.cache != nil {
+		if err = w.cache.restore(ctx, name, log); err != nil {
+			return err
+		}
+	} else if w.Cache != "" {
+		if err = dockerCLI(ctx, "exec", name, "mkdir", "/tmp/fk-cache").Run(); err != nil {
+			return err
+		}
+	}
+	if err = runSteps(ctx, w, name, dir, log); err != nil {
+		return err
+	}
+	if w.Artifact != "" {
+		if err = collectArtifact(ctx, w, name, out, log); err != nil {
+			return err
+		}
+	}
+	if w.cache != nil && w.cache.result == "miss" {
+		if w.cache.save(ctx, name) != nil {
+			fmt.Fprintln(log, "[cache] skipped save")
+		} else {
+			fmt.Fprintln(log, "[cache] saved")
+		}
+	}
+	return ctx.Err()
+}
+
+func runSteps(ctx context.Context, w workflow, name, dir string, log io.Writer) error {
 	var lock sync.Mutex
-	err = scheduleGraph(ctx, w.Steps, filepath.Join(dir, "steps.json"), func(ctx context.Context, s step) error {
+	return scheduleGraph(ctx, w.Steps, filepath.Join(dir, "steps.json"), func(ctx context.Context, s step) error {
 		stream := &stepLog{lock: &lock, dst: log, id: s.ID, values: w.values}
 		if _, err := fmt.Fprintln(stream, "[step]", s.Name); err != nil {
 			return err
@@ -261,9 +293,9 @@ func executeGraph(ctx context.Context, w workflow, name string, input io.Reader,
 		}
 		return runErr
 	})
-	if err != nil || w.Artifact == "" {
-		return err
-	}
+}
+
+func collectArtifact(ctx context.Context, w workflow, name string, out, log io.Writer) error {
 	if len(w.values) > 0 {
 		out = &checkedOutput{dst: out, values: w.values}
 	}
@@ -271,7 +303,7 @@ func executeGraph(ctx context.Context, w workflow, name string, input io.Reader,
 	collect := dockerCLI(ctx, "exec", "--workdir=/tmp/work", name, "/bin/sh", "-ec",
 		`test -f "$1" && test ! -L "$1" && cat "$1"`, "flowkernel", w.Artifact)
 	collect.Stdout, collect.Stderr = output, log
-	if err = collect.Run(); err != nil {
+	if err := collect.Run(); err != nil {
 		return fmt.Errorf("collect artifact: %w", err)
 	}
 	if output.written == 0 {

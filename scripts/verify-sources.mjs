@@ -255,7 +255,7 @@ async function start(env) {
     windows ? join(tools, 'jdk/bin/java.exe') : 'java',
     [
       '-jar',
-      join(root, 'server/target/server-0.21.0.jar'),
+      join(root, 'server/target/server-0.22.0.jar'),
       '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/' + db,
       '--server.address=127.0.0.1',
       '--server.port=0',
@@ -366,6 +366,7 @@ try {
     SPRING_DATASOURCE_PASSWORD: password,
     FLOWKERNEL_REPO: root,
     FLOWKERNEL_BUILDS: join(temp, 'builds'),
+    FLOWKERNEL_CACHE_DIR: join(temp, 'cache'),
     FLOWKERNEL_SOURCES: config,
     FLOWKERNEL_ADMIN_PASSWORD: admin,
     FLOWKERNEL_MASTER_KEY: randomBytes(32).toString('hex'),

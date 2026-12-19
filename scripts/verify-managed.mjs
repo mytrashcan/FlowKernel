@@ -218,7 +218,10 @@ export async function fixture(root, temp, git) {
       for (const value of [token, next, basic(token), basic(next)])
         assert(!output.includes(value), 'credential exposed')
       if (docker) {
-        await writeFile(join(work.origin, 'web', '.flowkernel.yml'), draft.yaml)
+        await writeFile(
+          join(work.origin, 'web', '.flowkernel.yml'),
+          draft.yaml.trimEnd() + '\ncache: npm\n',
+        )
         git(work, 'add', 'web/.flowkernel.yml')
         git(work, 'commit', '-qm', 'Review generated workflow')
         git(work, 'push', '-q', join(temp, 'project.git'), 'HEAD:refs/heads/generated')
@@ -231,10 +234,14 @@ export async function fixture(root, temp, git) {
           image: draft.image,
         }
         const added = await json(api, 201, { source: project })
-        const run = await json('builds', 202, { source: project.id, revision: added.revision })
-        const results = await (await request('builds/' + run.id + '/events')).text()
-        assert.match(results, /^data: ?SUCCEEDED$/m)
-        console.log('Verified generated Node.js workflow on a Docker worker.')
+        for (const outcome of ['miss', 'hit']) {
+          const run = await json('builds', 202, { source: project.id, revision: added.revision })
+          const results = await (await request('builds/' + run.id + '/events')).text()
+          assert.match(results, /^data: ?SUCCEEDED$/m)
+          const [row] = await json('builds?source=generated')
+          assert.equal(row.output, 'Docker workflow passed · cache ' + outcome)
+          console.log('Generated Node.js workflow', outcome, row.elapsed_ms, 'ms')
+        }
       }
       await github.pr(work, git, docker, request)
       await request(action + 'forget', 200, { generation: 4 })

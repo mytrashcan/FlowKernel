@@ -185,10 +185,16 @@ func buildIn(ctx context.Context, client rpc.ControlPlaneClient, a *rpc.Assignme
 		if err = w.resolve(ctx, client, a.Lease); err != nil {
 			return err
 		}
+		if err = w.prepareCache(ctx, work, a, log); err != nil {
+			return err
+		}
 		if err = executeDocker(ctx, work, dest, dir, w, log); err != nil {
 			return err
 		}
 		report.Output = "Docker workflow passed"
+		if w.cache != nil {
+			report.Output += " · cache " + w.cache.result
+		}
 		if w.Artifact == "" {
 			return nil
 		}

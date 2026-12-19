@@ -304,3 +304,24 @@
 .githubEvents .line button {
   padding: 6px 9px;
 }
+
+.cacheSummary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  background: #f2f8fc;
+  border-left: 3px solid #197969;
+  color: #355875;
+  font-size: 14px;
+}
+.cacheSummary div {
+  display: grid;
+  gap: 4px;
+  color: #116454;
+}
+.cacheSummary meter {
+  width: 100%;
+}

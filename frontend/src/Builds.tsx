@@ -45,6 +45,35 @@ interface Build {
   github_status: string | null
 }
 
+function CacheSummary({ items }: { items: Build[] }) {
+  const runs = items.filter(
+    (b) => b.status === 'SUCCEEDED' && /^Docker workflow passed · cache (hit|miss)$/.test(b.output),
+  )
+  if (!runs.length) return null
+  const hits = runs.filter((b) => b.output.endsWith(' hit'))
+  const mean = (group: Build[]) => {
+    const times = group.flatMap((b) => (b.elapsed_ms == null ? [] : [b.elapsed_ms]))
+    return times.length
+      ? (times.reduce((sum, t) => sum + t, 0) / times.length / 1000).toFixed(2) + ' s'
+      : '—'
+  }
+  return (
+    <section className="cacheSummary" aria-label="Dependency cache">
+      <div>
+        <strong>Cache hit rate · {Math.round((100 * hits.length) / runs.length)}%</strong>
+        <meter min={0} max={runs.length} value={hits.length} aria-label="Cache hits" />
+      </div>
+      <span>
+        {hits.length} hits in {runs.length} successful cache builds
+      </span>
+      <span>
+        Mean duration · Cold {mean(runs.filter((b) => b.output.endsWith(' miss')))} · Warm{' '}
+        {mean(hits)}
+      </span>
+    </section>
+  )
+}
+
 interface Step {
   id: string
   name: string
@@ -346,6 +375,7 @@ function BuildPanel({
         </button>
       </div>
       {error && <p role="alert">{error}</p>}
+      <CacheSummary items={items} />
       {!active ? (
         <div className="empty">Start a build to see test logs and artifacts here.</div>
       ) : (
