@@ -62,7 +62,7 @@ final class RuntimeHints {
             if (inherited)
                 note +=
                         "Parent workspace detected. Only the selected directory is checked out."
-                            + " Review workspace dependencies. ";
+                                + " Review workspace dependencies. ";
             if (!inherited && locks.equals(Set.of("npm")) && manager.equals("npm"))
                 commands.add("npm ci --offline --no-audit --no-fund");
             if (!inherited && locks.equals(Set.of("pnpm")) && manager.equals("pnpm"))
