@@ -188,3 +188,9 @@ Native Linux AMD64 and ARM64 runners build and exercise the images independently
 ## Starter projects
 
 The web build imports an explicit list of files from `examples/ci`. The browser reads the selected workflow for its preview and creates the ZIP locally. The controller adds no archive endpoint and needs no new filesystem access. The same sources feed the Docker integration tests. Browser tests unpack every download and compare all file names and bytes, including the hidden workflow, against the checkout. Update the import list when adding files to a starter.
+
+## Workflow discovery
+
+Use the same administrator boundary, allowlist and transient Git authentication as managed repositories. Fetch a single branch into a temporary bare repository and inspect one commit using Git tree records. A bounded reader drains Git output while the process runs. Skip symlinks and submodules, and suppress drafts in directories containing a workflow. Remove the bare repository in a finally block, including Windows read-only object files.
+
+Recognition is deterministic. Only fixed commands enter generated YAML. Node.js script names select templates without copying script bodies. No project code runs during inspection. The browser packages one reviewed draft with its repository-relative path to preserve the leading dot across platforms. The user commits it through their own Git workflow. Registration and build submission remain separate operations, with the existing commit check at submission.

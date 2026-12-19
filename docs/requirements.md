@@ -47,6 +47,7 @@ GitHub ingestion defaults to off. Set `FLOWKERNEL_GITHUB_REPO` to `owner/reposit
 All `/api/admin/` endpoints require an admin session. Include the CSRF token on writes.
 
 - `GET /api/admin/sources` returns console registrations in `items`, allowed `hosts` and `canEncrypt`. Each item reports `source`, `enabled`, `allowed`, `generation` and `authenticated`. The last field indicates stored credentials. Use `check` to test connectivity.
+- `POST /api/admin/sources/analyze` accepts `origin`, `branch`, `module` (use `.` for root) and optional `username` and `token`. Returns `revision`, `existing` directory names and `drafts` containing `module`, `stack`, `marker`, `image`, `yaml` and `note`. Empty results are valid. No registration, push or build occurs. Invalid input returns 400, blocked hosts 403, oversized metadata 413, busy slots 429 and Git or credential failures 503. See [limits](discovery.md#boundaries).
 - `POST /api/admin/sources` accepts a `source` object containing `id`, `origin`, `branch`, `module` and `image`. For private repositories add top-level `username` and `token` fields. The controller probes the branch and returns 201 with `source` and `revision`.
 - `POST /api/admin/sources/{id}/{action}` requires the current `generation`. Refresh it after changes. A blocked host returns 403, conflicting ID or generation 409, and ordinary revision queries or new builds on a paused project 423.
 

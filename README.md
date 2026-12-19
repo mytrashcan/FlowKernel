@@ -24,7 +24,7 @@
   <a href="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml"><img alt="Docker integration tests on main" src="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml/badge.svg?branch=main"></a>
 </p>
 
-**[Latest release](https://github.com/mytrashcan/FlowKernel/releases/latest)** · [First build guide](docs/quickstart.md) · [Compare CI tools](docs/compare.md) · [Resource measurements](docs/demo-resources.md)
+**[Latest release](https://github.com/mytrashcan/FlowKernel/releases/latest)** · [First build guide](docs/quickstart.md) · [Generate a workflow](docs/discovery.md) · [Compare CI tools](docs/compare.md) · [Resource measurements](docs/demo-resources.md)
 
 ![Review a pinned commit, run the Go tests and verify the ARM64 worker in the browser](docs/first-run.gif)
 
@@ -57,7 +57,7 @@ Run `sh quickstart.sh stop` to stop the demo and keep your data. See [installati
 
 ## Starter projects
 
-In the v0.20 series, open **Quick start → Browse examples**. Preview the workflow and download a ZIP with source files ready to commit. [Try the Node.js walkthrough](docs/quickstart.md#starter-projects) or pick a stack below.
+Open **Quick start → Browse examples**. Preview the workflow and download a ZIP with source files ready to commit. [Try the Node.js walkthrough](docs/quickstart.md#starter-projects) or pick a stack below.
 
 The demo runs the bundled Go build. To execute a starter, use a trusted Docker worker with its image preloaded.
 
@@ -120,6 +120,14 @@ Prefer a scripted check? With the server running, open a second terminal in the 
 > Only build trusted code. The built-in Go demo runs on the host. Docker workflows run without host mounts or network access, but the worker itself needs access to a Docker daemon. Keep the console on loopback and protect `.data/`, which contains plaintext local credentials, database files and build output.
 
 ## Add a repository
+
+### Generate a workflow
+
+Open **Administration → Repository management → Add repository**, enter the HTTPS URL and branch and choose **Analyze repository**. Select a directory and toolchain, review the commands and download the ZIP. The console fills the module and image. You decide what to commit and when to build.
+
+![Discovery preview for a Node.js subproject with an existing root workflow](docs/discovery.png)
+
+[Detection rules and example](docs/discovery.md) · Maven, Gradle, Node.js, Go, Python, Rust, CMake, C and C++. Existing workflows are preserved. Prepare dependencies for offline execution on a trusted Docker worker.
 
 ### Connect a public or private repository from the console
 
@@ -416,7 +424,7 @@ Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the depl
 
 ## Roadmap
 
-The v0.20 checkout adds downloadable starter projects and [measured demo resource use](docs/demo-resources.md). Manual builds support named workers, automatic platform routing and one optional retry after a lost lease. GitHub events still run locally. The following targets are proposed and may change as testing progresses.
+The v0.21 checkout adds [project discovery and workflow generation](docs/discovery.md). Manual builds support named workers, automatic platform routing and one optional retry after a lost lease. GitHub events still run locally. The following targets are proposed and may change as testing progresses.
 
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |

@@ -37,9 +37,13 @@ Download standalone worker binaries only for [remote workers](remote-workers.md)
 
 The guide never starts a build on its own. Admins can reopen it from the dashboard using **Quick start**. If the page reloads during a build, open **Builds** to check it before submitting another.
 
+## Analyze your own project
+
+Open **Administration → Repository management → Add repository** and select **Analyze repository** after entering an allowed HTTPS URL and branch. [Generate and review a workflow](discovery.md) without granting write access. The demo can generate files. Executing these projects requires a Docker-capable worker.
+
 ## Starter projects
 
-In the v0.20 series, sign in as an admin. Select **Quick start → Browse examples** before the first build or after verification. Choose C17, C++20, Java, Node.js, Python or Parallel checks. Compare the workflow, file list and expected result, then select **Download ZIP**. You can return to the guide without losing the verified run.
+Sign in as an admin. Select **Quick start → Browse examples** before the first build or after verification. Choose C17, C++20, Java, Node.js, Python or Parallel checks. Compare the workflow, file list and expected result, then select **Download ZIP**. You can return to the guide without losing the verified run.
 
 ![Node.js starter with the workflow, project files and download](starter-projects.png)
 
