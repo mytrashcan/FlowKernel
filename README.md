@@ -1,12 +1,12 @@
 ![FlowKernel — A self-hosted CI/CD server. From a pinned commit through a worker to a build artifact.](docs/build-flow.svg)
 
 <p align="center">
-  <strong>Self-hosted CI/CD for trusted teams, from Git commit to verified deployment.</strong><br>
-  Connect a private repository, run tests in Docker and follow each step from a single console.
+  <strong>Self-hosted CI/CD that turns a Git repository into a working build.</strong><br>
+  Review a generated workflow, run it on your own workers and verify the artifact before deployment.
 </p>
 
 <p align="center">
-  <a href="#inside-a-build">Workflow</a> &nbsp; · &nbsp;
+  <a href="#whats-new-in-v0270">What’s new</a> &nbsp; · &nbsp;
   <a href="#quick-start"><strong>Quick start</strong></a> &nbsp; · &nbsp;
   <a href="#add-a-repository">Add a repository</a> &nbsp; · &nbsp;
   <a href="#github-automation">GitHub</a> &nbsp; · &nbsp;
@@ -32,7 +32,11 @@
 
 ## Quick start
 
-Use Docker Compose v2 and Git on Linux AMD64 or ARM64, or in WSL with Docker integration.
+Use Linux AMD64 or ARM64 with Docker Compose v2, or WSL with Docker integration. The demo starts PostgreSQL, the console and two local workers.
+
+**[Install v0.27.0](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.27.0)** · Download `FlowKernel-v0.27.0.tar.gz` and `SHA256SUMS`, then [verify and start the release](docs/quickstart.md#start-from-a-published-release). The installer includes the Git history for the demo.
+
+To build from the current source instead, run the following in a terminal with Git installed.
 
 ```sh
 git clone https://github.com/mytrashcan/FlowKernel.git
@@ -54,6 +58,20 @@ Run `sh quickstart.sh stop` to stop the demo and keep your data. See [installati
 | Try CI locally without Docker | [Build the Go worker](#run-locally) from the current commit. |
 | Test a project in your own toolchain | [Choose an example](#inside-a-build) and run sequential or [parallel steps](#parallel-builds) in a preloaded Linux image. |
 | Operate a shared instance | [Grant project access](#operations), [manage secrets](#project-secrets) and [preview file cleanup](#build-retention). |
+
+## What's new in v0.27.0
+
+Since [v0.21.0](https://github.com/mytrashcan/FlowKernel/compare/v0.21.0...v0.27.0), you can follow a project from its first workflow to a verified download in **Builds**.
+
+| Task | Where to look |
+| --- | --- |
+| Start from a repository | [Analyze the Git tree](#generate-a-workflow) for runtime versions, lockfiles and workspace boundaries. Review the suggested commands before committing. |
+| Diagnose a failure | [Open the step graph](#parallel-builds) to see which check failed and which dependent steps were skipped. |
+| Reduce repeated work | [Enable dependency caching](#dependency-cache) and compare cold and warm runs for the project. |
+| Check worker availability | Choose **Auto** in **Worker** to see eligible workers and recent assignments. [GitHub hooks](#github-automation) can use the same pool and retry once after a lost lease. |
+| Follow results | [Send build notifications](#build-notifications) to Slack, Discord or email. Choose all results or failures only. |
+
+[Release notes and upgrade checklist](docs/releases/v0.27.0.md) · [ARM64 recovery drill](docs/recovery.md#arm64-migration) · [Internal pilot runbook](docs/internal-pilot.md)
 
 ## Starter projects
 
@@ -437,7 +455,7 @@ Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the depl
 
 ## Roadmap
 
-The v0.27 checkout includes [build notifications](docs/notifications.md), a workflow graph, runtime and package manager detection, [workflow generation](docs/discovery.md) and [project-scoped dependency caching](docs/build-cache.md). Manual builds support named workers, automatic platform routing and one optional retry after a lost lease. GitHub events can opt into the same platform pools and lease recovery. Select **Auto** in the Worker menu to see which authorized workers are online and how recent builds were distributed. The following targets are proposed and may change as testing progresses.
+The next milestone is reliable operation across separate hosts. The current tests cover concurrent workers on one Linux runner and a [backup transfer between two ARM64 runners](docs/recovery.md#arm64-migration). The following checks remain open.
 
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |
