@@ -255,7 +255,7 @@ async function start(env) {
     windows ? join(tools, 'jdk/bin/java.exe') : 'java',
     [
       '-jar',
-      join(root, 'server/target/server-0.24.0.jar'),
+      join(root, 'server/target/server-0.25.0.jar'),
       '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/' + db,
       '--server.address=127.0.0.1',
       '--server.port=0',
@@ -380,8 +380,15 @@ try {
   const production = join(temp, 'reports-production')
   let unhealthy = '',
     offline = false
+  const notifications = []
   health = createServer(async (req, res) => {
     try {
+      if (req.url === '/notify') {
+        let data = ''
+        for await (const chunk of req) data += chunk
+        notifications.push(JSON.parse(data))
+        return res.writeHead(204).end()
+      }
       const bytes = await readFile(req.url === '/production' ? production : stage)
       const digest = createHash('sha256').update(bytes).digest('hex')
       res
@@ -393,6 +400,11 @@ try {
   })
   await new Promise((resolve) => health.listen(0, '127.0.0.1', resolve))
   const check = 'http://127.0.0.1:' + health.address().port
+  env.FLOWKERNEL_NOTIFICATIONS = join(temp, 'notifications.json')
+  await writeFile(
+    env.FLOWKERNEL_NOTIFICATIONS,
+    JSON.stringify([{ source: 'reports', channel: 'slack', url: check + '/notify' }]),
+  )
   env.FLOWKERNEL_DEPLOY_TARGETS = join(temp, 'targets.json')
   await writeFile(
     env.FLOWKERNEL_DEPLOY_TARGETS,
@@ -467,6 +479,17 @@ try {
   assert.notEqual(results[0], results[1])
   const [allowed] = await json('builds?source=reports')
   const [restricted] = await json('builds?source=ledger')
+  for (let n = 0; n < 60 && !notifications.length; n++) await delay(100)
+  assert.deepEqual(notifications, [
+    {
+      text:
+        'FlowKernel | reports #' +
+        allowed.run_id +
+        ' | SUCCEEDED | ' +
+        allowed.revision.slice(0, 12),
+    },
+  ])
+  console.log('Verified project-scoped build notification through a loopback receiver.')
   const passwordForReader = randomBytes(24).toString('hex')
   await request('admin/users', 201, {
     username: 'reviewer',

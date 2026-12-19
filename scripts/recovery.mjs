@@ -60,6 +60,8 @@ function fingerprint(db) {
     names.push('deployment')
   if (sql(db, "SELECT to_regclass('flowkernel.github_delivery') IS NOT NULL") === 't')
     names.push('github_delivery')
+  if (sql(db, "SELECT to_regclass('flowkernel.build_notification') IS NOT NULL") === 't')
+    names.push('build_notification', 'notification_target')
   return Object.fromEntries(
     names.map((name) => {
       // Worker heartbeats continue while taking an online backup.
@@ -155,7 +157,7 @@ async function smoke(db, temp, restored, binary) {
     join(root, '.tools/jdk/bin/java.exe'),
     [
       '-jar',
-      join(root, 'server/target/server-0.24.0.jar'),
+      join(root, 'server/target/server-0.25.0.jar'),
       '--server.port=0',
       '--server.address=127.0.0.1',
       '--flowkernel.dispatch=false',

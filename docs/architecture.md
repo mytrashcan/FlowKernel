@@ -208,3 +208,7 @@ Index version files and lockfile names separately from build markers so metadata
 ## Workflow graph
 
 The build detail panel polls the existing authorized step endpoint while a run is queued or running. The graph and list share one snapshot. A bounded layout pass groups nodes by their longest dependency chain, including forward references. Missing dependencies and cycles stop layout and leave the list available. Paths spanning multiple columns pass above the cards. Selection highlights immediate predecessors and successors without changing execution. The server remains the source of status and elapsed time.
+
+## Project notifications
+
+One active controller registers opaque identifiers for routes from a private file. A PostgreSQL trigger on terminal worker builds inserts a delivery record per matching route. Its composite key prevents duplicate scheduling for a run and route. This covers worker loss and cancellation without placing HTTP or SMTP in the transition path. The dispatcher claims a due row with a two-minute lease, performs I/O outside the transaction and updates only its own attempt. The receiver may observe duplicates across a crash. Removed destinations are disabled on startup. See [notification operations](notifications.md).

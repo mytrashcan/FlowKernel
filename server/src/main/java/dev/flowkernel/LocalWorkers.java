@@ -41,6 +41,7 @@ class LocalWorkers {
             builder.environment().remove("FLOWKERNEL_SOURCES");
             builder.environment().remove("FLOWKERNEL_REMOTE_WORKERS");
             builder.environment().remove("FLOWKERNEL_GITHUB_HOOKS");
+            builder.environment().remove("FLOWKERNEL_NOTIFICATIONS");
             builder.environment().remove("FLOWKERNEL_DEPLOY_TARGETS");
             builder.environment().put("FLOWKERNEL_GRPC", "127.0.0.1:" + dispatcher.port());
             builder.environment().put("FLOWKERNEL_LOCAL", "true");
