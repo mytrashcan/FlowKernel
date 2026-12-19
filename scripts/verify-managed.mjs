@@ -49,11 +49,16 @@ export async function fixture(root, temp, git) {
   )
   await mkdir(join(work.origin, 'web'))
   await mkdir(join(work.origin, 'lib'))
-  await writeFile(join(work.origin, 'lib', 'go.mod'), 'module example.org/demo')
+  await writeFile(join(work.origin, 'lib', 'go.mod'), 'module example.org/demo\n\ngo 1.25.0\n')
   await writeFile(
     join(work.origin, 'web', 'package.json'),
     JSON.stringify({ scripts: { test: 'node -e "console.log(42)"' } }),
   )
+  await writeFile(
+    join(work.origin, 'web', 'package-lock.json'),
+    JSON.stringify({ name: 'demo', lockfileVersion: 3, packages: { '': { name: 'demo' } } }),
+  )
+  await writeFile(join(work.origin, 'web', '.nvmrc'), 'v22.15.0')
   git(work, 'init', '-q', '-b', 'main')
   git(work, 'add', '.')
   git(work, 'commit', '-qm', 'private build')
@@ -172,6 +177,8 @@ export async function fixture(root, temp, git) {
       const draft = report.drafts.find((d) => d.module === 'web')
       assert.equal(draft.image, 'node:22-bookworm-slim')
       assert(draft.yaml.includes('npm run test'))
+      assert(draft.yaml.includes('npm ci --offline'))
+      assert.equal(report.drafts.find((d) => d.module === 'lib').image, 'golang:1.25-bookworm')
       assert(!JSON.stringify(report).includes(token))
       const scoped = await json(inspect, 200, { ...scan, module: 'web' })
       assert.deepEqual(scoped.drafts, [draft])

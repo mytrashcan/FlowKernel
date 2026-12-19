@@ -428,11 +428,10 @@ Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the depl
 
 ## Roadmap
 
-The v0.22 checkout includes [workflow generation](docs/discovery.md) and [project-scoped dependency caching](docs/build-cache.md). Manual builds support named workers, automatic platform routing and one optional retry after a lost lease. GitHub events still run locally. The following targets are proposed and may change as testing progresses.
+The v0.23 checkout includes runtime and package manager detection, [workflow generation](docs/discovery.md) and [project-scoped dependency caching](docs/build-cache.md). Manual builds support named workers, automatic platform routing and one optional retry after a lost lease. GitHub events still run locally. The following targets are proposed and may change as testing progresses.
 
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |
-| **Next · Project detection** | Match runtime versions and package managers in monorepos. | Compare generated workflows with pinned project metadata and exercise offline installs. |
 | **Pipeline view and notifications** | Visualize step dependencies and send build results to configured channels. | Exercise parallel failures, skipped steps, retries and duplicate notifications. |
 | **Worker reliability** | Extend the [two-host drill](docs/remote-workers.md#two-host-validation) to sustained workloads. | Interrupt large uploads and verify cleanup and later builds under load. |
 | **Next · Disaster recovery** | Rehearse a full migration between two separate ARM64 hosts. | Restore to a clean host, reconnect a private project and compare downloaded artifacts with the original digests. |

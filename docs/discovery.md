@@ -16,12 +16,27 @@ Use **Administration → Repository management → Add repository** as an admini
 | --- | --- |
 | `pom.xml` | Maven offline verification on JDK 21 |
 | `build.gradle` or `build.gradle.kts` | Gradle offline build on JDK 21 |
-| `package.json` | Run declared npm test and build scripts, in that order. Fall back to `node --test` when neither is available. |
+| `package.json` | Choose npm, pnpm or Yarn. Run declared test and build scripts in that order, or use `node --test` if neither exists. |
 | `go.mod` | Test and build all packages with the local Go toolchain |
 | `pyproject.toml` or `requirements.txt` | Python unittest discovery |
 | `Cargo.toml` | Cargo offline test and release build |
 | `CMakeLists.txt` | Configure, build and run CTest. Supply an image with CMake, CTest and your compiler. |
 | `main.c` or `main.cpp` | Compile a single file with GCC or G++ when no CMake project is present |
+
+### Runtime and workspace hints
+
+The selected module and its parents within the scan scope provide version files. The nearest file wins. The preview shows a suggested image family. Check the tag and exact patch version against images available on the worker.
+
+| Runtime | Input | Suggested versions |
+| --- | --- | --- |
+| Java | `.java-version` | 11, 17 or 21 for Maven and Gradle |
+| Go | `go` and a higher supported `toolchain` in go.mod | 1.23 through 1.27, default 1.27.5 |
+| Python | `.python-version` | 3.10 through 3.14, default 3.13 |
+| Node.js | `.nvmrc`, then `.node-version`, then local `engines.node` | 20, 22, 24 or 26. A range such as `>=20` triggers a review note and the default image (22). |
+
+Node projects use a recognized `packageManager` declaration first, then the closest npm, pnpm or Yarn lockfile, then npm. Conflicting lockfiles or a declaration mismatch trigger a warning. A matching local npm or pnpm lockfile adds an offline frozen install. Preload the correct package manager and package store. Review Yarn installation manually because its CLI varies by generation.
+
+A parent lockfile suggests a shared workspace. Discovery flags the dependency on a parent and omits automatic installation. A module build checks out only its own directory. For a workspace that needs sibling packages, generate or write the workflow at the workspace root. Scan from the root to include ancestor hints.
 
 The generated version 1 workflows have no secrets, deployment actions or assumed artifact paths. Use an explicit `artifact` path to retain one file. Check that your tests actually run. A manifest alone does not specify the correct language version, package manager, workspace layout or test runner.
 
@@ -30,6 +45,6 @@ Docker steps run offline. Use vendored dependencies or an image with the require
 ## Boundaries
 
 - Discovery reads Git tree metadata and selected package manifests. It never executes repository commands, queues builds, registers a project or pushes files. Project scripts and build plugins can run during a subsequent build. Review them first.
-- The scan uses a temporary shallow fetch. Download size depends on the repository. Two analyses can run at a time. The tree listing is limited to 2 MiB, each inspected package manifest to 64 KiB and recognized directories to 24.
+- The scan uses a temporary shallow fetch. Download size depends on the repository. Two analyses can run at a time. The tree listing is limited to 2 MiB, each inspected metadata file to 64 KiB and recognized directories to 24.
 - Discovery follows the same module path rules as registration. It skips dependency and output directories such as `vendor`, `node_modules`, `target`, `dist` and `build`. It does not follow symlinks or submodules.
 - A draft records the inspected revision in the console. Registration checks the branch again. Review the actual build revision before execution. For unknown projects or an existing workflow, [configure the project manually](../README.md#add-a-repository).
