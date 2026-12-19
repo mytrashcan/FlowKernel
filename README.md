@@ -103,7 +103,7 @@ cd FlowKernel
 
 The first run downloads and verifies the JDK, Maven, Go and PostgreSQL, builds the React console, runs the tests, then starts the server and two workers.
 
-The console is in English. Cron and console timestamps use `Asia/Seoul` by default. Set `FLOWKERNEL_TIMEZONE` to an IANA ID such as `UTC` or `Europe/Paris` and restart the controller to change both. Invalid IDs stop startup. Future schedule times are recalculated, and overdue schedules remain due. The default demo builds FlowKernel’s own Go worker locally. For a containerized project, [add a repository](#add-a-repository).
+The English console opens **Builds** when you have access to a repository. Accounts without a project start in **Run history**. First-time demo administrators still see the guided build. Cron and console timestamps use `Asia/Seoul` by default. Set `FLOWKERNEL_TIMEZONE` to an IANA ID such as `UTC` or `Europe/Paris` and restart the controller to change both. Invalid IDs stop startup. Future schedule times are recalculated, and overdue schedules remain due. The default demo builds FlowKernel’s own Go worker locally. For a containerized project, [add a repository](#add-a-repository).
 
 1. Open [localhost:8787](http://127.0.0.1:8787/) and sign in as `admin`. The initial password is in `.data/admin-password.txt`.
 2. Open **Builds** and select **Test & build**. The console shows the current local `main` commit.

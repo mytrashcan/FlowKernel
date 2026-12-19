@@ -13,8 +13,18 @@ export async function verifyDiscovery(url, password, host) {
     await page.fill('[name=password]', password)
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     await page.getByText('Last 100 runs · UTC').waitFor({ timeout: 5000 })
+    await page.getByRole('button', { name: 'Builds', exact: true, pressed: true }).waitFor()
+    await page.getByLabel('Repository', { exact: true }).waitFor()
     await checkDiscovery(page, 'https://' + host + '/public.git')
     await checkGraph(page)
+    await page.route('**/api/builds/sources', (route) => route.fulfill({ json: [] }))
+    await page.reload()
+    await page
+      .getByRole('button', { name: 'Run history', exact: true, pressed: true })
+      .waitFor({ timeout: 6000 })
+    await page.getByRole('button', { name: 'Builds', exact: true }).click()
+    await page.getByText(/No repositories available/).waitFor()
+    console.log('Verified Builds landing, empty project fallback and manual navigation.')
   } finally {
     await browser.close()
   }

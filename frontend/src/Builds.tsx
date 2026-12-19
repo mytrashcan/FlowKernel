@@ -76,7 +76,7 @@ function CacheSummary({ items }: { items: Build[] }) {
   )
 }
 
-export function Builds(props: Props) {
+export function Builds({ fallback, ...props }: Props & { fallback?: (tab: 'runs') => void }) {
   const [sources, setSources] = useState<Source[]>()
   const [name, setName] = useState('flowkernel')
   const [failed, setFailed] = useState(false)
@@ -84,7 +84,9 @@ export function Builds(props: Props) {
     let closed = false
     getBuildData<Source[]>('/sources')
       .then((list) => {
-        if (!closed) setSources(list)
+        if (closed) return
+        if (!list.length && fallback) fallback('runs')
+        else setSources(list)
       })
       .catch(() => {
         if (!closed) setFailed(true)
@@ -92,7 +94,7 @@ export function Builds(props: Props) {
     return () => {
       closed = true
     }
-  }, [])
+  }, [fallback])
   if (sources?.length === 0)
     return (
       <p className="builds">No repositories available. Ask an administrator for project access.</p>

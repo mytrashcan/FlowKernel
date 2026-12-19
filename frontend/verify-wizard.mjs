@@ -35,7 +35,9 @@ try {
   await button('Open Builds').click()
   await page.locator('.download').waitFor()
   await page.reload()
-  await page.getByText('Job dashboard').waitFor()
+  await page.getByText('CI dashboard').waitFor()
+  await page.locator('.download').waitFor()
+  await button('Run history').click()
   await page.setViewportSize({ width: 1120, height: 700 })
   const runs = page.locator('tbody tr')
   await runs

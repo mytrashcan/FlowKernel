@@ -33,9 +33,10 @@ import { Pipelines } from './Pipelines'
 function App({ identity, logout }: { identity: Identity; logout: () => void }) {
   const writable = identity.role !== 'VIEWER'
   const { workers, runs, schedules, connected, setup, setSetup, refresh } = useDashboard(identity)
-  const [tab, setTab] = useState<
+  const [choice, setTab] = useState<
     'runs' | 'schedules' | 'pipelines' | 'builds' | 'admin' | 'operations'
-  >('runs')
+  >()
+  const tab = choice ?? 'builds'
   const [filter, setFilter] = useState('')
   const [error, fail] = useState('')
   const [busy, setBusy] = useState(false)
@@ -116,14 +117,14 @@ function App({ identity, logout }: { identity: Identity; logout: () => void }) {
             labels={labels}
             close={(builds) => {
               setSetup(false)
-              setTab(builds ? 'builds' : 'runs')
+              setTab(builds ? 'builds' : undefined)
             }}
           />
         ) : (
           <>
             <div className="line hero">
               <div>
-                <h1>Job dashboard</h1>
+                <h1>{tab === 'builds' ? 'CI dashboard' : 'Job dashboard'}</h1>
                 <small>Last 100 runs · {timezone}</small>
               </div>
               <div className="line">
@@ -167,6 +168,10 @@ function App({ identity, logout }: { identity: Identity; logout: () => void }) {
             {error && !dialog.current?.open && <p role="alert">{error}</p>}
             <section>
               <div className="line tabs">
+                <button aria-pressed={tab === 'builds'} onClick={() => setTab('builds')}>
+                  <Hammer />
+                  Builds
+                </button>
                 <button aria-pressed={tab === 'runs'} onClick={() => setTab('runs')}>
                   <Activity />
                   Run history
@@ -178,10 +183,6 @@ function App({ identity, logout }: { identity: Identity; logout: () => void }) {
                 <button aria-pressed={tab === 'pipelines'} onClick={() => setTab('pipelines')}>
                   <GitBranch />
                   Pipelines
-                </button>
-                <button aria-pressed={tab === 'builds'} onClick={() => setTab('builds')}>
-                  <Hammer />
-                  Builds
                 </button>
                 <button aria-pressed={tab === 'operations'} onClick={() => setTab('operations')}>
                   <ChartColumn />
@@ -213,7 +214,11 @@ function App({ identity, logout }: { identity: Identity; logout: () => void }) {
               ) : tab === 'admin' && identity.role === 'ADMIN' ? (
                 <Admin username={identity.username} />
               ) : tab === 'builds' ? (
-                <Builds labels={labels} writable={writable} />
+                <Builds
+                  labels={labels}
+                  writable={writable}
+                  fallback={choice === undefined ? setTab : undefined}
+                />
               ) : tab === 'pipelines' ? (
                 <Pipelines labels={labels} writable={writable} />
               ) : (
