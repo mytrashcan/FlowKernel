@@ -1,5 +1,6 @@
 // Windows dev tools or a Linux CI checkout with Java, Go, psql and .tools/worker.
 import { createServer } from 'node:http'
+import { transportFixture } from './verify-mtls.mjs'
 import { githubFixture } from './verify-github.mjs'
 import { fixture } from './verify-managed.mjs'
 import assert from 'node:assert/strict'
@@ -211,10 +212,10 @@ async function build(source) {
   return row.sha256
 }
 
-let satellite, remoteEnv, grpcPort
+let satellite, remoteEnv, grpcPort, transport
 const secondToken = randomBytes(32).toString('hex')
 let secondWorker
-function startSatellite(token, port = grpcPort) {
+function startSatellite(token, port = transport.port) {
   satellite = launchWorker('satellite', token, port)
 }
 function launchWorker(name, token, port) {
@@ -225,6 +226,10 @@ function launchWorker(name, token, port) {
       key.startsWith('SPRING_')
     )
       delete env[key]
+  if (name === 'satellite' && transport) {
+    env.FLOWKERNEL_GRPC = 'tls://' + env.FLOWKERNEL_GRPC
+    env.FLOWKERNEL_WORKER_TLS = transport.worker
+  }
   return spawn(remoteEnv.FLOWKERNEL_WORKER, ['serve', name], {
     cwd: temp,
     env,
@@ -265,7 +270,7 @@ async function start(env) {
     windows ? join(tools, 'jdk/bin/java.exe') : 'java',
     [
       '-jar',
-      join(root, 'server/target/server-0.27.0.jar'),
+      join(root, 'server/target/server-0.28.0.jar'),
       '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/' + db,
       '--server.address=127.0.0.1',
       '--server.port=0',
@@ -456,6 +461,7 @@ try {
     JSON.stringify([
       {
         name: 'satellite',
+        requireTls: true,
         platform,
         tokenSha256: createHash('sha256').update(workerToken).digest('hex'),
         sources: ['reports', 'dag', 'private'],
@@ -469,7 +475,9 @@ try {
     ]),
   )
   delete env.FLOWKERNEL_WEBHOOK_SECRET
+  transport = await transportFixture(temp, env, platform, workerToken, secondToken)
   await start(env)
+  await transport.verify(grpcPort)
   if (process.env.FLOWKERNEL_TEST_BROWSER === '1') {
     const { verifyDiscovery } = await import('../frontend/check-discovery.mjs')
     await verifyDiscovery(base.slice(0, -4), admin, managed.env.FLOWKERNEL_GIT_HOSTS)
@@ -776,7 +784,7 @@ try {
       json,
       request,
       platform,
-      port: grpcPort,
+      port: transport.port,
       storage: env.FLOWKERNEL_BUILDS,
       start: (port) => startSatellite(workerToken, port),
       startPool: () => {
@@ -786,6 +794,22 @@ try {
       stop: stopSatellite,
     })
   }
+  // Roll back the same identity to the original loopback endpoint after draining.
+  await stop()
+  const registry = JSON.parse(await readFile(env.FLOWKERNEL_REMOTE_WORKERS, 'utf8'))
+  delete registry.find((entry) => entry.name === 'satellite').requireTls
+  await writeFile(env.FLOWKERNEL_REMOTE_WORKERS, JSON.stringify(registry))
+  delete env.FLOWKERNEL_MTLS_DIR
+  transport = undefined
+  await start(env)
+  startSatellite(workerToken, grpcPort)
+  const rollback = await json('builds', 202, { source: 'reports', revision, worker: 'satellite' })
+  assert.match(
+    await (await request('builds/' + rollback.id + '/events')).text(),
+    /^data: ?SUCCEEDED$/m,
+  )
+  assert.equal((await json('builds?source=reports'))[0].worker_name, 'satellite')
+  console.log('Verified explicit rollback of the same worker to loopback after controller restart.')
   if (process.env.FLOWKERNEL_TEST_RECOVERY === '1') {
     await stop()
     execFileSync(process.execPath, [join(root, 'scripts/recovery.mjs'), 'verify'], {

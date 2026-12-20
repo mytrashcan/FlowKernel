@@ -186,7 +186,7 @@ async function smoke(db, temp, restored, binary) {
     windows ? join(root, '.tools/jdk/bin/java.exe') : 'java',
     [
       '-jar',
-      join(root, 'server/target/server-0.27.0.jar'),
+      join(root, 'server/target/server-0.28.0.jar'),
       '--server.port=0',
       '--server.address=127.0.0.1',
       '--flowkernel.dispatch=false',
@@ -202,6 +202,7 @@ async function smoke(db, temp, restored, binary) {
         FLOWKERNEL_GITHUB_HOOKS: '',
         FLOWKERNEL_NOTIFICATIONS: '',
         FLOWKERNEL_REMOTE_WORKERS: '',
+        FLOWKERNEL_MTLS_DIR: '',
         FLOWKERNEL_DEPLOY_TARGETS: '',
         FLOWKERNEL_SOURCES: '',
         SPRING_DATASOURCE_PASSWORD: env.PGPASSWORD,

@@ -32,16 +32,19 @@ assert api('login', login).status == 204
 session = read('session')
 assert session['role'] == 'ADMIN' and session['environment'] == 'DEMO'
 csrf = session['csrf']
+phase = os.getenv('MIGRATION_PHASE')
+expected_workers = {'alpha', 'beta'}
+if phase == 'restore':
+    expected_workers.add('edge')
 for _ in range(45):
     workers = [w for w in read('workers') if w['online']]
-    if len(workers) == 2:
+    if {w['name'] for w in workers} == expected_workers:
         break
     time.sleep(1)
-assert len(workers) == 2
+assert {w['name'] for w in workers} == expected_workers
 revision = read('builds/source')['revision']
 if os.getenv('GITHUB_SHA'):
     assert revision == os.environ['GITHUB_SHA']
-phase = os.getenv('MIGRATION_PHASE')
 if phase:
     from pathlib import Path
     receipt = Path('.data/receipt.json')
@@ -64,7 +67,10 @@ if phase:
     assert checked['revision'] == expected
     print('Verified authenticated Git connection', phase, expected)
 
-run = json.load(api('builds', {'source': 'flowkernel', 'revision': revision}))['id']
+submission = {'source': 'flowkernel', 'revision': revision}
+if phase == 'restore':
+    submission['worker'] = 'edge'
+run = json.load(api('builds', submission))['id']
 for _ in range(195):
     row = next(r for r in read('builds') if r['run_id'] == run)
     if row['status'] not in ('QUEUED', 'RUNNING'):
@@ -80,4 +86,6 @@ if phase == 'source':
                                    'size': len(data), 'private': expected}))
 elif phase == 'restore':
     assert run > prior['run']
+    assert row['worker_name'] == 'edge' and row['target_worker'] == 'edge'
+    print('Verified remote mTLS build through the isolated ARM64 worker', run)
 api('logout', b'')

@@ -40,6 +40,8 @@ class LocalWorkers {
             builder.environment().remove("FLOWKERNEL_METRICS_TOKEN");
             builder.environment().remove("FLOWKERNEL_SOURCES");
             builder.environment().remove("FLOWKERNEL_REMOTE_WORKERS");
+            builder.environment().remove("FLOWKERNEL_MTLS_DIR");
+            builder.environment().remove("FLOWKERNEL_WORKER_TLS");
             builder.environment().remove("FLOWKERNEL_GITHUB_HOOKS");
             builder.environment().remove("FLOWKERNEL_NOTIFICATIONS");
             builder.environment().remove("FLOWKERNEL_DEPLOY_TARGETS");

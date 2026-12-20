@@ -5,6 +5,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.file.*;
@@ -13,7 +14,16 @@ import java.util.*;
 
 @Component
 final class RemoteWorkers {
-    record Entry(String name, String platform, String tokenSha256, List<String> sources) {}
+    record Entry(
+            String name,
+            String platform,
+            String tokenSha256,
+            List<String> sources,
+            Boolean requireTls) {
+        Entry {
+            requireTls = Boolean.TRUE.equals(requireTls);
+        }
+    }
 
     private final Map<String, Entry> entries = new TreeMap<>();
 
@@ -21,10 +31,17 @@ final class RemoteWorkers {
         if (file.isBlank()) return;
         try {
             var hashes = new HashSet<String>();
-            for (var e :
+            var mapper =
                     JsonMapper.builder()
-                            .build()
-                            .readValue(Files.readAllBytes(Path.of(file)), Entry[].class)) {
+                            .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                            .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
+                            .build();
+            var array = mapper.readTree(Files.readAllBytes(Path.of(file)));
+            if (!array.isArray()) throw new IllegalArgumentException();
+            for (var row : array) {
+                if (row.has("requireTls") && !row.get("requireTls").isBoolean())
+                    throw new IllegalArgumentException();
+                var e = mapper.treeToValue(row, Entry.class);
                 if (!e.name().matches("[a-zA-Z0-9_-]{1,48}")
                         || Set.of("alpha", "beta").contains(e.name())
                         || !e.platform().matches("[a-z0-9]+/[a-z0-9]+")
@@ -76,6 +93,14 @@ final class RemoteWorkers {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         var entry = target(request.get("worker"), source);
         return new Target(entry.name(), entry.platform(), false);
+    }
+
+    boolean usesTls() {
+        return entries.values().stream().anyMatch(Entry::requireTls);
+    }
+
+    boolean requiresTls(String name) {
+        return configured(name) && entries.get(name).requireTls();
     }
 
     boolean enabled() {

@@ -31,6 +31,13 @@ func run(args []string) int {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "cert" {
+		if err := certificateCommand(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 3 && os.Args[1] == "serve" {
 		if err := agent(os.Args[2]); err != nil {
 			fmt.Fprintln(os.Stderr, err)

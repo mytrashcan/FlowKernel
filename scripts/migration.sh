@@ -37,7 +37,19 @@ if [[ $1 == restore ]]; then
     docker compose run --rm --no-deps -T --entrypoint sh app -ec 'cd /var/lib/flowkernel && test -z "$(ls -A builds)" && tar -xzf -' < .data/restore/builds.tar.gz
     docker compose exec -T db pg_restore --single-transaction --exit-on-error --no-owner --no-acl -U flowkernel -d flowkernel < .data/restore/database.dump
 fi
+if [[ $1 == restore ]]; then
+    export FLOWKERNEL_TOKEN=$(openssl rand -hex 32)
+    bash scripts/migration-transport.sh
+    export COMPOSE_FILE="$COMPOSE_FILE:$PWD/.data/transport.yaml"
+fi
 docker compose up -d --wait --wait-timeout 240 app
+if [[ $1 == restore ]]; then
+    docker run -d --name edge --network fk-migration_default --cpus 1 --memory 2g \
+        -v "$PWD/.data/tls/client:/identity:ro" -e FLOWKERNEL_TOKEN \
+        -e FLOWKERNEL_GRPC=tls://app:9798 -e FLOWKERNEL_WORKER_TLS=/identity \
+        --entrypoint /opt/flowkernel/worker "$FLOWKERNEL_IMAGE" serve edge
+    unset FLOWKERNEL_TOKEN
+fi
 docker run -d --name mock-origin --network "container:$(docker compose ps -q app)" \
     -v "$PWD/scripts:/fixture/scripts:ro" -v "$PWD/examples:/fixture/examples:ro" \
     -v "$PWD/.data/trust:/trust" node:22-bookworm node /fixture/scripts/migration-git.mjs
@@ -46,7 +58,14 @@ for i in {1..30}; do
     sleep 1
 done
 test -s .data/trust/ca.crt || { docker logs mock-origin; exit 1; }
-python3 scripts/verify-quickstart.py
+if ! python3 scripts/verify-quickstart.py; then
+    if [[ $1 == restore ]]; then docker logs --tail 10 edge; fi
+    exit 1
+fi
+if [[ $1 == restore ]]; then
+    docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' edge "$(docker compose ps -q app)"
+    docker stop edge
+fi
 docker stop mock-origin
 if [[ $1 == source ]]; then
     sh infra/arm64/backup.sh

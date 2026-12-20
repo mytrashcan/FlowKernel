@@ -330,7 +330,7 @@ class QueueTest {
     }
 
     private Assignment pollRemote(String name, String platform, String source) {
-        var entry = new RemoteWorkers.Entry(name, platform, "", java.util.List.of(source));
+        var entry = new RemoteWorkers.Entry(name, platform, "", java.util.List.of(source), false);
         return pool.poll(Node.newBuilder().setName(name).setPlatform(platform).build(), entry);
     }
 

@@ -28,10 +28,11 @@ class Dispatcher extends ControlPlaneGrpc.ControlPlaneImplBase {
     private final RunQueue queue;
     private final WorkerPool pool;
     private final Server server;
+    private final Server direct;
     private final ProjectSecrets secrets;
 
     Dispatcher(RunQueue queue, WorkerPool pool, ProjectSecrets secrets, int port, String token) {
-        this(queue, pool, secrets, port, token, false);
+        this(queue, pool, secrets, port, token, false, "");
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -41,7 +42,8 @@ class Dispatcher extends ControlPlaneGrpc.ControlPlaneImplBase {
             ProjectSecrets secrets,
             @Value("${flowkernel.grpc-port:9797}") int port,
             @Value("${FLOWKERNEL_TOKEN}") String token,
-            @Value("${FLOWKERNEL_CONTAINER_GRPC:false}") boolean containerGrpc) {
+            @Value("${FLOWKERNEL_CONTAINER_GRPC:false}") boolean containerGrpc,
+            @Value("${FLOWKERNEL_MTLS_DIR:}") String tlsDirectory) {
         this.secrets = secrets;
         this.queue = queue;
         this.pool = pool;
@@ -50,27 +52,45 @@ class Dispatcher extends ControlPlaneGrpc.ControlPlaneImplBase {
             throw new IllegalArgumentException("Worker tokens must be distinct");
         if (containerGrpc && !pool.remotes().enabled())
             throw new IllegalArgumentException("Container gRPC requires configured remote workers");
+        var tls = WorkerTls.load(tlsDirectory, pool.remotes());
+        direct =
+                tls == null
+                        ? null
+                        : tls.listener()
+                                .maxInboundMessageSize(264 * 1024)
+                                .addService(this)
+                                .intercept(new Auth(token, pool.remotes(), tls))
+                                .build();
         server =
                 NettyServerBuilder.forAddress(
                                 new InetSocketAddress(
                                         containerGrpc ? "0.0.0.0" : "127.0.0.1", port))
                         .maxInboundMessageSize(264 * 1024)
                         .addService(this)
-                        .intercept(new Auth(token, pool.remotes()))
+                        .intercept(new Auth(token, pool.remotes(), null))
                         .build();
     }
 
-    private record Auth(String token, RemoteWorkers workers) implements ServerInterceptor {
+    private record Auth(String token, RemoteWorkers workers, WorkerTls tls)
+            implements ServerInterceptor {
         public <A, B> ServerCall.Listener<A> interceptCall(
                 ServerCall<A, B> call, Metadata headers, ServerCallHandler<A, B> next) {
             String supplied =
                     headers.get(Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER));
-            if (supplied != null
+            if (tls == null
+                    && supplied != null
                     && MessageDigest.isEqual(("Bearer " + token).getBytes(), supplied.getBytes()))
                 return next.startCall(call, headers);
             if (supplied != null && supplied.startsWith("Bearer ")) {
                 var entry = workers.authenticate(supplied.substring(7));
-                if (entry != null)
+                if (entry != null
+                        && (tls == null
+                                ? !entry.requireTls()
+                                : entry.requireTls()
+                                        && tls.accepts(
+                                                entry.name(),
+                                                call.getAttributes()
+                                                        .get(Grpc.TRANSPORT_ATTR_SSL_SESSION))))
                     return Contexts.interceptCall(
                             Context.current().withValue(REMOTE, entry), call, headers, next);
             }
@@ -81,7 +101,13 @@ class Dispatcher extends ControlPlaneGrpc.ControlPlaneImplBase {
 
     @PostConstruct
     void start() throws IOException {
-        server.start();
+        try {
+            server.start();
+            if (direct != null) direct.start();
+        } catch (IOException | RuntimeException ex) {
+            stop();
+            throw ex;
+        }
     }
 
     int port() {
@@ -90,6 +116,7 @@ class Dispatcher extends ControlPlaneGrpc.ControlPlaneImplBase {
 
     @PreDestroy
     void stop() {
+        if (direct != null) direct.shutdownNow();
         server.shutdownNow();
     }
 
