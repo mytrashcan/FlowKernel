@@ -1,6 +1,8 @@
 import { timezone, clock } from './format'
 import { useEffect, useState } from 'react'
 import { apiFetch } from './api'
+import type { Worker } from './useDashboard'
+import { WorkerMaintenance } from './WorkerMaintenance'
 import './operations.css'
 
 interface Bucket {
@@ -32,7 +34,7 @@ function duration(value: number | null) {
   return value >= 1000 ? (value / 1000).toFixed(2) + ' s' : Math.round(value) + ' ms'
 }
 
-export function Operations() {
+export function Operations({ fleet, refresh }: { fleet?: Worker[]; refresh: () => Promise<void> }) {
   const [sample, setSample] = useState<Snapshot>()
   const [failed, setFailed] = useState(false)
   const [selected, select] = useState(11)
@@ -85,6 +87,7 @@ export function Operations() {
       {failed && <p role="alert">Refresh failed. Showing the last sample.</p>}
       {workers.online === 0 && <p role="alert">No workers online. Queued jobs cannot start.</p>}
       {queue.oldest_seconds > 60 && <p role="alert">A ready job has waited over a minute.</p>}
+      {fleet && <WorkerMaintenance workers={fleet} refresh={refresh} />}
       <div className="opsLayout">
         <div>
           <h3>Last 60 minutes</h3>

@@ -272,6 +272,11 @@ function BuildPanel({
             Retry once on disconnect
           </label>
         )}
+        {!automatic && worker && workers.some((w) => w.name === worker && w.draining) && (
+          <span role="status">
+            This worker is draining. Named builds will wait until it resumes.
+          </span>
+        )}
         {automatic && retry && <span>Only enable for builds safe to repeat.</span>}
         {pool && (
           <section className="poolSummary" aria-label="Worker pool">
@@ -282,11 +287,21 @@ function BuildPanel({
             <ul>
               {pool.members.map((m) => (
                 <li key={m.name}>
-                  <b>{m.name}</b> · {m.online ? (m.running ? 'Running' : 'Online') : 'Offline'} ·{' '}
-                  {m.completed} finished
+                  <b>{m.name}</b> ·{' '}
+                  {m.draining
+                    ? 'Draining'
+                    : m.online
+                      ? m.running
+                        ? 'Running'
+                        : 'Online'
+                      : 'Offline'}{' '}
+                  · {m.completed} finished
                 </li>
               ))}
             </ul>
+            {pool.online > 0 && !pool.accepting && (
+              <span role="status">All online workers are draining. Builds will wait.</span>
+            )}
             {!pool.online && (
               <span role="status">Builds will wait for an authorized worker to connect.</span>
             )}

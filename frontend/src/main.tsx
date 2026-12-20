@@ -160,7 +160,13 @@ function App({ identity, logout }: { identity: Identity; logout: () => void }) {
                   <b>{w.name}</b>
                   <small>{w.platform}</small>
                   <span>
-                    {!w.online ? 'Disconnected' : w.active_id ? 'Run #' + w.active_id : 'Idle'}
+                    {!w.online
+                      ? 'Disconnected'
+                      : w.draining
+                        ? 'Draining'
+                        : w.active_id
+                          ? 'Run #' + w.active_id
+                          : 'Online'}
                   </span>
                 </div>
               ))}
@@ -210,7 +216,10 @@ function App({ identity, logout }: { identity: Identity; logout: () => void }) {
                 )}
               </div>
               {tab === 'operations' ? (
-                <Operations />
+                <Operations
+                  fleet={identity.role === 'ADMIN' ? workers : undefined}
+                  refresh={refresh}
+                />
               ) : tab === 'admin' && identity.role === 'ADMIN' ? (
                 <Admin username={identity.username} />
               ) : tab === 'builds' ? (

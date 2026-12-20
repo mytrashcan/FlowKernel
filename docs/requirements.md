@@ -129,6 +129,12 @@ The [gRPC contract](../server/src/main/proto/worker.proto) defines `Poll`, `Hear
 
 A registry entry with `requireTls: true` uses the [dedicated mTLS listener](worker-mtls.md) exclusively. The controller requires a matching URI, serial and certificate fingerprint for each RPC. Certificate rotation does not alter project permissions or lease identity. An omitted flag retains the existing loopback path. The registry rejects duplicate and unknown fields.
 
+### Worker maintenance
+
+`GET /api/workers` includes the persistent `draining` flag. Admin sessions receive the latest reported `heap_bytes`, `go_max_procs` and `goroutines`. Missing samples and non-admin requests return null for these fields. Check `online` before displaying a live sample.
+
+Admins can send `POST /api/admin/workers/{name}/drain` or `POST /api/admin/workers/{name}/resume` with a session CSRF token. Both actions are idempotent and audited. A known worker returns 204, an unknown worker returns 404 and authenticated non-admins receive 403. Draining affects future assignments only.
+
 ## Pipelines
 
 | Request | Result |

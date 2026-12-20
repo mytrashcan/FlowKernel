@@ -270,7 +270,7 @@ async function start(env) {
     windows ? join(tools, 'jdk/bin/java.exe') : 'java',
     [
       '-jar',
-      join(root, 'server/target/server-0.28.0.jar'),
+      join(root, 'server/target/server-0.29.0.jar'),
       '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/' + db,
       '--server.address=127.0.0.1',
       '--server.port=0',
@@ -558,6 +558,12 @@ try {
       .digest('hex'),
     allowed.sha256,
   )
+  await request('admin/workers/satellite/drain', 403, {})
+  assert.ok(
+    (await json('workers')).every(
+      (w) => w.heap_bytes === null && w.goroutines === null && w.go_max_procs === null,
+    ),
+  )
   await request('builds', 403, { source: 'reports', revision: allowed.revision })
   for (const suffix of ['artifact', 'events', 'steps'])
     await request('builds/' + restricted.run_id + '/' + suffix, 404)
@@ -794,6 +800,15 @@ try {
       stop: stopSatellite,
     })
   }
+  await request('admin/workers/missing/drain', 404, {})
+  await request('admin/workers/satellite/drain', 204, {})
+  const drained = (await json('workers')).find((w) => w.name === 'satellite')
+  assert.ok(
+    drained.draining &&
+      drained.heap_bytes > 0 &&
+      drained.go_max_procs > 0 &&
+      drained.goroutines > 0,
+  )
   // Roll back the same identity to the original loopback endpoint after draining.
   await stop()
   const registry = JSON.parse(await readFile(env.FLOWKERNEL_REMOTE_WORKERS, 'utf8'))
@@ -804,6 +819,19 @@ try {
   await start(env)
   startSatellite(workerToken, grpcPort)
   const rollback = await json('builds', 202, { source: 'reports', revision, worker: 'satellite' })
+  await delay(1500)
+  const stillDrained = (await json('workers')).find((w) => w.name === 'satellite')
+  assert.ok(stillDrained.online && stillDrained.draining)
+  assert.equal((await json('builds?source=reports'))[0].status, 'QUEUED')
+  await request('admin/workers/satellite/resume', 204, {})
+  assert.ok(
+    (await json('admin/audit')).some(
+      (a) => a.action === 'POST /api/admin/workers/satellite/resume' && a.response_code === 204,
+    ),
+  )
+  console.log(
+    'Verified operator denial, admin-only stats, persistent drain, queued work and audited resume.',
+  )
   assert.match(
     await (await request('builds/' + rollback.id + '/events')).text(),
     /^data: ?SUCCEEDED$/m,

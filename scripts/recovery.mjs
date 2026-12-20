@@ -94,7 +94,10 @@ function fingerprint(db) {
   return Object.fromEntries(
     names.map((name) => {
       // Worker heartbeats continue while taking an online backup.
-      const col = name === 'worker_node' ? "to_jsonb(t)-'last_seen'" : 'to_jsonb(t)'
+      const col =
+        name === 'worker_node'
+          ? "to_jsonb(t)-'last_seen'-'go_max_procs'-'heap_bytes'-'goroutines'"
+          : 'to_jsonb(t)'
       const rows = sql(db, `SELECT md5((${col})::text) FROM flowkernel.${name} t ORDER BY 1`)
       return [
         name,
@@ -186,7 +189,7 @@ async function smoke(db, temp, restored, binary) {
     windows ? join(root, '.tools/jdk/bin/java.exe') : 'java',
     [
       '-jar',
-      join(root, 'server/target/server-0.28.0.jar'),
+      join(root, 'server/target/server-0.29.0.jar'),
       '--server.port=0',
       '--server.address=127.0.0.1',
       '--flowkernel.dispatch=false',

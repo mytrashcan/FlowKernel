@@ -9,12 +9,24 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"runtime/metrics"
 	"time"
 
 	"flowkernel/worker/rpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 )
+
+func workerStats() *rpc.WorkerStats {
+	samples := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+	metrics.Read(samples)
+	return &rpc.WorkerStats{GoMaxProcs: int32(runtime.GOMAXPROCS(0)), HeapBytes: int64(samples[0].Value.Uint64()), Goroutines: int32(runtime.NumGoroutine())}
+}
+
+// Never mutate the lease shared by concurrent snapshot and upload calls.
+func heartbeatLease(lease *rpc.Lease) *rpc.Lease {
+	return &rpc.Lease{Worker: lease.Worker, Id: lease.Id, Token: lease.Token, Stats: workerStats()}
+}
 
 func agent(name string) error {
 	token := os.Getenv("FLOWKERNEL_TOKEN")
@@ -33,6 +45,7 @@ func agent(name string) error {
 	node := &rpc.Node{Name: name, Platform: runtime.GOOS + "/" + runtime.GOARCH}
 	for {
 		req, cancel := context.WithTimeout(ctx, 2*time.Second)
+		node.Stats = workerStats()
 		a, err := client.Poll(req, node, grpc.WaitForReady(true))
 		cancel()
 		if err != nil {
@@ -110,7 +123,7 @@ func execute(ctx context.Context, client rpc.ControlPlaneClient, a *rpc.Assignme
 			return report
 		case <-ticker.C:
 			req, cancel := context.WithTimeout(ctx, 700*time.Millisecond)
-			ack, err := client.Heartbeat(req, a.Lease)
+			ack, err := client.Heartbeat(req, heartbeatLease(a.Lease))
 			cancel()
 			if err == nil && !ack.Accepted {
 				stop()

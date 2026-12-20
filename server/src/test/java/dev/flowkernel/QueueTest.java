@@ -40,6 +40,25 @@ class QueueTest {
     }
 
     @Test
+    void drainKeepsTheLeaseAndLetsAnotherWorkerTakeQueuedJobs() {
+        var first = Node.newBuilder().setName("first").setPlatform("linux/amd64").build();
+        var second = first.toBuilder().setName("second").build();
+        assertThat(pool.setDraining("unknown", true)).isFalse();
+        queue.submit("success");
+        var active = pool.poll(first).getLease();
+        assertThat(pool.setDraining("first", true)).isTrue();
+        assertThat(pool.heartbeat(active)).isTrue();
+        assertThat(pool.complete(Report.newBuilder().setLease(active).build())).isTrue();
+        long next = queue.submit("inventory").orElseThrow();
+        assertThat(pool.poll(first).hasLease()).isFalse();
+        assertThat(pool.poll(second).getLease().getId()).isEqualTo(next);
+        long last = queue.submit("success").orElseThrow();
+        assertThat(pool.poll(first).hasLease()).isFalse();
+        assertThat(pool.setDraining("first", false)).isTrue();
+        assertThat(pool.poll(first).getLease().getId()).isEqualTo(last);
+    }
+
+    @Test
     void fifoAndCancellation() {
         assertThat(queue.submit("invalid")).isEmpty();
         long first = queue.submit("inventory").orElseThrow();

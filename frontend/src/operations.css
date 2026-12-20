@@ -118,3 +118,43 @@
     margin-block: 6px;
   }
 }
+
+.maintenance {
+  margin: 20px 0 28px;
+}
+.maintenance p {
+  font-size: 14px;
+  color: #48556c;
+}
+.maintenance h3 {
+  margin-bottom: 6px;
+}
+.workerRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr) 96px;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid #e2e8f0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.workerRow strong,
+.workerRow small {
+  display: block;
+}
+.workerRow small {
+  margin-top: 3px;
+}
+.maintenance > small {
+  display: block;
+  margin-top: 8px;
+}
+@media (max-width: 700px) {
+  .workerRow {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .workerRow button {
+    justify-self: start;
+  }
+}

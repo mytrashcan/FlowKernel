@@ -1,6 +1,6 @@
 # Worker mTLS lab
 
-Available in the v0.28 development tree. Use a disposable controller and trusted worker on an isolated network. The default [SSH path](remote-workers.md#3-connect-over-ssh) remains available for workers without `requireTls`. The release installer for v0.27 does not contain these commands.
+Available from v0.28 onward in source builds. Use a disposable controller and trusted worker on an isolated network. The default [SSH path](remote-workers.md#3-connect-over-ssh) remains available for workers without `requireTls`. The release installer for v0.27 does not contain these commands.
 
 ## What changes
 
@@ -53,7 +53,7 @@ Check **Builds** for a recent heartbeat. Target the worker explicitly, submit a 
 
 ## Rotate, revoke or revert
 
-- **Renew** before day seven. Create a new key in a fresh directory and issue another certificate. Atomically replace `pins` with a file containing both old and new pins plus all other workers' pins. Drain the worker, restart with the new directory, verify a build and remove only the old pin. The worker reads its certificate at process startup.
+- **Renew** before day seven. Create a new key in a fresh directory and issue another certificate. Atomically replace `pins` with a file containing both old and new pins plus all other workers' pins. [Drain the worker](remote-workers.md#drain-a-worker), restart with the new directory and check its heartbeat. Resume assignments, verify a build and remove only the old pin. The worker reads its certificate at process startup.
 - **Revoke** by removing the compromised pin. The next RPC on an established channel is checked again. Already accepted calls may finish. If a lease expires, the existing single-retry policy applies. Rotate the token too if it could have leaked.
 - **Replace a CA** by overlapping the old and new trust bundles before issuing replacements. Restart each process whose trust bundle changes. Only the pins file is read on every call. Mount its parent directory so atomic replacements remain visible.
 - **Return to SSH** by draining the worker, removing its pins and omitting its `requireTls` field. Unset `FLOWKERNEL_MTLS_DIR` when no direct workers remain. Restart the controller, clear `FLOWKERNEL_WORKER_TLS` and follow the [SSH instructions](remote-workers.md#3-connect-over-ssh). The worker never switches transports automatically.

@@ -21,8 +21,13 @@ message UploadChunk {
   int64 offset = 3;
   bytes data = 4;
 }
-message Node { string name = 1; string platform = 2; }
-message Lease { string worker = 1; int64 id = 2; string token = 3; }
+message WorkerStats {
+  int32 go_max_procs = 1;
+  int64 heap_bytes = 2;
+  int32 goroutines = 3;
+}
+message Node { string name = 1; string platform = 2; WorkerStats stats = 3; }
+message Lease { string worker = 1; int64 id = 2; string token = 3; WorkerStats stats = 4; }
 message Assignment {
   Lease lease = 1;
   string job = 2;

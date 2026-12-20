@@ -318,7 +318,7 @@ func runBuild(ctx context.Context, client rpc.ControlPlaneClient, a *rpc.Assignm
 			return result
 		case <-ticker.C:
 			req, stop := context.WithTimeout(ctx, 700*time.Millisecond)
-			ack, err := client.Heartbeat(req, a.Lease)
+			ack, err := client.Heartbeat(req, heartbeatLease(a.Lease))
 			stop()
 			if err == nil && ack.Accepted {
 				last = time.Now()

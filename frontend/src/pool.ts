@@ -9,7 +9,7 @@ type Attempt = {
 export function poolSummary(
   platform: string,
   targets: Target[],
-  workers: (Target & { online: boolean })[],
+  workers: (Target & { online: boolean; draining?: boolean })[],
   attempts: Attempt[],
 ) {
   const eligible = targets.filter((t) => t.platform === platform)
@@ -18,9 +18,11 @@ export function poolSummary(
   )
   const members = eligible.map((t) => {
     const assigned = automatic.filter((b) => b.worker_name === t.name)
+    const worker = workers.find((w) => w.name === t.name && w.platform === platform)
     return {
       name: t.name,
-      online: workers.some((w) => w.name === t.name && w.platform === platform && w.online),
+      online: !!worker?.online,
+      draining: !!worker?.draining,
       running: assigned.some((b) => b.status === 'RUNNING'),
       completed: assigned.filter((b) => !['QUEUED', 'RUNNING'].includes(b.status)).length,
     }
@@ -28,6 +30,7 @@ export function poolSummary(
   return {
     members,
     online: members.filter((m) => m.online).length,
+    accepting: members.filter((m) => m.online && !m.draining).length,
     queued: automatic.filter((b) => b.status === 'QUEUED').length,
   }
 }

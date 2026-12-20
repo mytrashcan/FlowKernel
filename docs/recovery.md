@@ -20,7 +20,7 @@ If the password changed, supply the admin password at backup time through `FLOWK
 
 ## What the drill verifies
 
-1. Capture the PostgreSQL `flowkernel` schema, available build logs, step snapshots and successful artifacts. Active work or changed table fingerprints abort the backup. The comparison excludes worker `last_seen`.
+1. Capture the PostgreSQL `flowkernel` schema, available build logs, step snapshots and successful artifacts. Active work or changed table fingerprints abort the backup. The comparison excludes worker `last_seen` and live Go process samples. Worker drain flags are preserved.
 2. Check file checksums against the manifest and artifact sizes and hashes against the database. Checksums detect corruption. Restore only trusted backups.
 3. Restore into a randomly named database and temporary file tree. Compare row counts and contents for 17 tables in the current schema, including both notification tables. Older schemas include fewer tables. Leave the original database untouched.
 4. Start a separate loopback server with worker dispatch, scheduling and automatic cleanup disabled. Verify authentication, history, accounts, managed source count and the latest available successful download. Test ID allocation and clean up the temporary database and files.

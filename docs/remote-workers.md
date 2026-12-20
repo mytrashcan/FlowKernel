@@ -18,7 +18,7 @@ sequenceDiagram
 
 ## 1. Prepare a worker
 
-Use matching v0.28.0 controller and worker binaries. Run the worker under a dedicated OS account. On a Linux worker with Go installed, build from the repository root.
+Use matching v0.29.0 controller and worker binaries. Run the worker under a dedicated OS account. On a Linux worker with Go installed, build from the repository root.
 
 ```sh
 (cd worker && go build -o ../flowkernel-worker .)
@@ -117,3 +117,11 @@ The Docker builds workflow launches a separate worker process behind a loopback 
 In **Builds**, choose the project and an automatic platform in **Worker**. The panel lists eligible workers, including disconnected ones. Online means a recent heartbeat. A worker can still be busy with another project. When all eligible workers are offline, queued builds wait for a matching connection.
 
 Queued, running and finished counts cover automatic assignments for this platform within the latest 50 project builds. A failed or interrupted attempt counts as finished. Named assignments and other projects are excluded. Use build history to inspect individual outcomes.
+
+## Drain a worker
+
+An admin can open **Operations → Worker maintenance** and select **Drain**. The controller stops assigning new work to that worker. An existing run keeps its lease and can upload its artifact. Other eligible workers can still claim automatic assignments. Named builds wait for their target. Draining all eligible workers leaves matching builds queued.
+
+Wait until the worker is online and idle before stopping its process. An offline worker may still have an outstanding lease. Check the run history before retrying anything. Replace the certificate, token or host as needed, reconnect the same registered worker and select **Resume** after checking its platform and heartbeat. Draining persists across reconnects and controller restarts. A restored database also preserves this setting.
+
+The panel shows the latest self-reported Go heap, goroutine count and GOMAXPROCS (the maximum number of CPUs executing Go code concurrently). These describe the agent process. They cannot measure container memory, host CPU utilization or the resource needs of a pending job. Older workers and offline workers show no live sample. Resource fields are visible to administrators only.

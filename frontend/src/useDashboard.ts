@@ -4,6 +4,10 @@ export interface Worker {
   name: string
   platform: string
   online: boolean
+  draining: boolean
+  go_max_procs: number | null
+  heap_bytes: number | null
+  goroutines: number | null
   last_seen: string
   active_id: number | null
 }

@@ -45,7 +45,10 @@ class WorkerPool {
     List<Map<String, Object>> nodes(ProjectAccess.Scope scope) {
         return db.queryForList(
                 """
-                SELECT w.name,w.platform,w.last_seen,
+                SELECT w.name,w.platform,w.last_seen,w.draining,
+                       CASE WHEN ? THEN w.go_max_procs END AS go_max_procs,
+                       CASE WHEN ? THEN w.heap_bytes END AS heap_bytes,
+                       CASE WHEN ? THEN w.goroutines END AS goroutines,
                        CASE WHEN r.job<>'worker-ci' OR ? OR b.source_id=ANY(?::text[]) THEN r.id END AS active_id,
                        w.last_seen > now()-interval '6 seconds' AS online
                 FROM worker_node w LEFT JOIN job_run r ON w.name=r.worker_name AND r.status='RUNNING'
@@ -53,7 +56,15 @@ class WorkerPool {
                 ORDER BY w.name
                 """,
                 scope.admin(),
+                scope.admin(),
+                scope.admin(),
+                scope.admin(),
                 scope.sources());
+    }
+
+    @Transactional
+    public boolean setDraining(String name, boolean draining) {
+        return db.update("UPDATE worker_node SET draining=? WHERE name=?", draining, name) == 1;
     }
 
     @Transactional
@@ -71,13 +82,26 @@ class WorkerPool {
         String name = node.getName();
         if (!name.matches("[a-zA-Z0-9_-]{1,48}") || node.getPlatform().length() > 80)
             throw new IllegalArgumentException();
-        db.update(
-                """
-                INSERT INTO worker_node(name,platform) VALUES (?,?)
-                ON CONFLICT(name) DO UPDATE SET last_seen=now(),platform=excluded.platform
-                """,
-                name,
-                node.getPlatform());
+        // The row lock serializes admission with a concurrent drain until the claim commits.
+        WorkerStats stats = node.getStats();
+        boolean validStats = validSample(stats);
+        boolean draining =
+                Boolean.TRUE.equals(
+                        db.queryForObject(
+                                """
+                                INSERT INTO worker_node(name,platform,go_max_procs,heap_bytes,goroutines) VALUES (?,?,?,?,?)
+                                ON CONFLICT(name) DO UPDATE SET last_seen=now(),platform=excluded.platform,
+                                    go_max_procs=excluded.go_max_procs, heap_bytes=excluded.heap_bytes,
+                                    goroutines=excluded.goroutines
+                                RETURNING draining
+                                """,
+                                Boolean.class,
+                                name,
+                                node.getPlatform(),
+                                validStats ? stats.getGoMaxProcs() : null,
+                                validStats ? stats.getHeapBytes() : null,
+                                validStats ? stats.getGoroutines() : null));
+        if (draining) return Assignment.getDefaultInstance();
         if (Boolean.TRUE.equals(
                 db.queryForObject(
                         """
@@ -122,6 +146,10 @@ class WorkerPool {
                 .orElse(Assignment.getDefaultInstance());
     }
 
+    private boolean validSample(WorkerStats stats) {
+        return stats.getGoMaxProcs() > 0 && stats.getGoroutines() > 0 && stats.getHeapBytes() >= 0;
+    }
+
     @Transactional
     public boolean heartbeat(Lease lease) {
         boolean valid =
@@ -134,8 +162,20 @@ class WorkerPool {
                                 lease.getWorker(),
                                 UUID.fromString(lease.getToken()))
                         == 1;
-        if (valid)
-            db.update("UPDATE worker_node SET last_seen=now() WHERE name=?", lease.getWorker());
+        if (valid) {
+            var stats = lease.getStats();
+            if (validSample(stats))
+                db.update(
+                        "UPDATE worker_node SET"
+                                + " last_seen=now(),go_max_procs=?,heap_bytes=?,goroutines=? WHERE"
+                                + " name=?",
+                        stats.getGoMaxProcs(),
+                        stats.getHeapBytes(),
+                        stats.getGoroutines(),
+                        lease.getWorker());
+            else
+                db.update("UPDATE worker_node SET last_seen=now() WHERE name=?", lease.getWorker());
+        }
         return valid;
     }
 

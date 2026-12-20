@@ -242,3 +242,9 @@ Intersect the project's authorized targets with worker heartbeats by name and pl
 **Rotation and failure** — Overlap old and new trust bundles during renewal. Maintain a per-worker serial and certificate fingerprint allowlist to retire a compromised credential independently of other workers. On revocation, stop accepting calls for that identity, let outstanding leases expire and retain the existing single-retry policy. Record identity, serial and outcome only. Rollback drains the direct listener and reconnects the same registered worker over SSH. No checkout metadata or artifact format changes are needed.
 
 **Acceptance** — Use isolated controller and worker hosts. Check a valid build and reconnect during a large transfer. Reject missing, expired, untrusted and revoked client certificates, mismatched names, a local token on the direct endpoint and unauthorized sources. Exercise both renewal and rollback while unrelated workers continue building. Measure memory and CPU on the target ARM64 host before enabling this option in a deployment guide.
+
+## ADR 024 · Drain workers at admission
+
+Store the drain flag on the worker row. Each poll updates that row and returns the current flag in the same transaction that claims a job. A drain request and a claim serialize on the row. An assignment committed first keeps its lease. When a drain commits first the worker continues to check in without receiving work. No flow changes the target of a queued named build.
+
+Use optional protobuf fields on Poll and Heartbeat to report process samples. The server stores only the latest values per worker and hides them from non-admin sessions. The scheduler ignores self-reported resource values. Recovery fingerprints omit changing sample columns but retain the drain flag.

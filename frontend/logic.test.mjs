@@ -65,8 +65,17 @@ test('pool activity excludes named runs, other platforms and unauthorized worker
     ],
   )
   assert.deepEqual(result, {
-    members: [{ name: 'edge', online: true, running: false, completed: 1 }],
+    members: [{ name: 'edge', online: true, draining: false, running: false, completed: 1 }],
+    accepting: 1,
     online: 1,
     queued: 1,
   })
+})
+
+test('draining workers remain online but do not accept more jobs', () => {
+  const edge = { name: 'edge', platform: 'linux/arm64', online: true, draining: true }
+  const pool = poolSummary(edge.platform, [edge], [edge], [])
+  assert.equal(pool.online, 1)
+  assert.equal(pool.accepting, 0)
+  assert.ok(pool.members[0].draining)
 })
