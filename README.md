@@ -455,7 +455,7 @@ Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the depl
 
 ## Roadmap
 
-**v0.29 in development** · [Drain workers and check agent memory](docs/remote-workers.md#drain-a-worker) from **Operations**. Test [direct worker connections with mutual TLS](docs/worker-mtls.md). Each enrolled worker needs its own token, certificate and active pin. SSH remains the default for existing remote workers.
+**v0.29 in development** · [Prepare worker registrations](docs/remote-workers.md#prepare-a-registry-change) with the CLI. [Drain workers and check agent memory](docs/remote-workers.md#drain-a-worker) from **Operations**. Test [direct worker connections with mutual TLS](docs/worker-mtls.md). Each enrolled worker needs its own token, certificate and active pin. SSH remains the default for existing remote workers.
 
 The next milestone is reliable operation across separate hosts. The current tests cover concurrent workers on one Linux runner and a [backup transfer between two ARM64 runners](docs/recovery.md#arm64-migration). The following checks remain open.
 

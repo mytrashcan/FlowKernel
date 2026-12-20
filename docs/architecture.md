@@ -245,6 +245,8 @@ Intersect the project's authorized targets with worker heartbeats by name and pl
 
 ## ADR 024 · Drain workers at admission
 
+Keep the worker registry under operator control on disk. The offline CLI prepares new registry files and shares validation with the certificate issuer. Only the controller's startup configuration grants worker access. Removing a registration preserves historical run references.
+
 Store the drain flag on the worker row. Each poll updates that row and returns the current flag in the same transaction that claims a job. A drain request and a claim serialize on the row. An assignment committed first keeps its lease. When a drain commits first the worker continues to check in without receiving work. No flow changes the target of a queued named build.
 
 Use optional protobuf fields on Poll and Heartbeat to report process samples. The server stores only the latest values per worker and hides them from non-admin sessions. The scheduler ignores self-reported resource values. Recovery fingerprints omit changing sample columns but retain the drain flag.

@@ -58,6 +58,25 @@ Names must be unique and use 1–48 letters, digits, underscores or hyphens. The
 
 For a separate listener and direct certificate-authenticated connections, see the [v0.28 mTLS lab](worker-mtls.md). Keep the SSH setup below for the default transport.
 
+### Prepare a registry change
+
+The v0.29 worker binary can validate, list and edit a registry offline. Use the controller's administrative host. Copy only the token **digest** to that host. Keep the token on the worker. In this example `EDGE_SHA256` and `SECOND_SHA256` contain distinct 64-character lowercase digests.
+
+```sh
+umask 077
+./flowkernel-worker registry add - initial.json arm-builder linux/arm64 "$EDGE_SHA256" ssh flowkernel
+./flowkernel-worker registry add initial.json expanded.json second linux/arm64 "$SECOND_SHA256" mtls reports qa
+./flowkernel-worker registry list expanded.json
+./flowkernel-worker registry remove expanded.json reduced.json second
+```
+
+Use `-` only for the first registration. For subsequent changes, start with a copy of the active registry. Each add or remove writes a new file and refuses to overwrite an existing path. Listing shows worker names, platforms, transport modes and grants without token digests. A command does not modify a running controller.
+
+1. Check the candidate file and compare it with the live registry. Keep a private rollback copy. For a new mTLS worker, [issue the certificate and prepare the pin](worker-mtls.md) against the candidate before activation.
+2. Before retiring a worker, [drain it](#drain-a-worker), wait for the active lease to finish and resolve queued named jobs. Review hooks and automatic pools that could lose their last eligible worker. Stop the retired worker and remove its pins. Do not reuse a name for an unrelated host.
+3. Drain active work before restarting the controller. Install the approved file with permissions readable by the controller. Remove the TLS listener configuration if no TLS workers remain. Disable the container gRPC overlay before installing an empty registry.
+4. Reconnect the expected workers, resume any intentionally retained drained workers and run a trusted build. The historical database rows remain available. A registry removal takes effect on restart. For immediate certificate revocation, remove its active pin.
+
 ## 3. Connect over SSH
 
 A directly hosted controller listens on loopback by default. For a containerized controller, first enable the [ARM64 Compose overlay](../infra/arm64/DEPLOY.md#remote-worker-overlay). On the worker, open an authenticated SSH connection to the controller host. Keep the tunnel open.
