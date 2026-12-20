@@ -7,19 +7,17 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"time"
 )
 
 func certificateCommand(args []string) error {
-	if len(args) < 2 || !regexp.MustCompile("^[A-Za-z0-9_-]{1,48}$").MatchString(args[1]) || args[1] == "alpha" || args[1] == "beta" {
+	if len(args) < 2 || !workerName.MatchString(args[1]) || args[1] == "alpha" || args[1] == "beta" {
 		return errors.New("expected a registered remote worker name")
 	}
 	if args[0] == "request" && len(args) == 3 {
@@ -68,42 +66,6 @@ func workerRequest(name, dir string) error {
 		return err
 	}
 	return newPEM(filepath.Join(dir, "worker.csr"), "CERTIFICATE REQUEST", csr)
-}
-
-func enrolled(name, registry string) error {
-	raw, err := os.ReadFile(registry)
-	if err != nil {
-		return err
-	}
-	var entries []struct {
-		Name        string
-		Platform    string
-		TokenSha256 string
-		Sources     []string
-		RequireTLS  bool
-	}
-	if err = json.Unmarshal(raw, &entries); err != nil {
-		return err
-	}
-	matches := 0
-	for _, e := range entries {
-		if e.Name != name {
-			continue
-		}
-		matches++
-		if !e.RequireTLS || len(e.Sources) == 0 || !regexp.MustCompile("^[a-z0-9]+/[a-z0-9]+$").MatchString(e.Platform) || !regexp.MustCompile("^[a-f0-9]{64}$").MatchString(e.TokenSha256) {
-			return errors.New("invalid TLS registry entry")
-		}
-		for _, source := range e.Sources {
-			if !regexp.MustCompile("^[a-z][a-z0-9_-]{0,39}$").MatchString(source) {
-				return errors.New("invalid project grant")
-			}
-		}
-	}
-	if matches != 1 {
-		return errors.New("expected exactly one registered TLS worker")
-	}
-	return nil
 }
 
 // Issue offline. Only the public key is copied from the verified request.

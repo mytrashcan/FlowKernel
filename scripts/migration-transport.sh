@@ -6,9 +6,9 @@ umask 077
 mkdir .data/tls
 cd .data/tls
 mkdir issuer controller
-worker() {
+run_worker_tool() {
     docker run --rm --network none --user "$(id -u):$(id -g)" \
-        -v "$PWD:/provision" -w /provision --entrypoint /opt/flowkernel/worker "$FLOWKERNEL_IMAGE" cert "$@"
+        -v "$PWD:/provision" -w /provision --entrypoint /opt/flowkernel/worker "$FLOWKERNEL_IMAGE" "$@"
 }
 openssl req -new -x509 -nodes -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
     -days 30 -subj /CN=drill -addext basicConstraints=critical,CA:TRUE \
@@ -19,10 +19,10 @@ printf 'subjectAltName=DNS:app\nextendedKeyUsage=serverAuth\n' > ext
 openssl x509 -req -in server.csr -CA issuer/ca.pem -CAkey issuer/ca.key \
     -CAcreateserial -days 7 -extfile ext -out controller/server.pem
 digest=$(printf '%s' "$FLOWKERNEL_TOKEN" | sha256sum | cut -d' ' -f1)
-printf '[{"name":"edge","platform":"linux/arm64","sources":["flowkernel"],"requireTls":true,"tokenSha256":"%s"}]\n' \
-    "$digest" > controller/workers.json
-worker request edge client
-worker issue edge controller/workers.json client/worker.csr issuer client/worker.pem > controller/pins
+run_worker_tool registry add - controller/workers.json edge linux/arm64 "$digest" mtls flowkernel
+run_worker_tool registry list controller/workers.json
+run_worker_tool cert request edge client
+run_worker_tool cert issue edge controller/workers.json client/worker.csr issuer client/worker.pem > controller/pins
 cp issuer/ca.pem controller/clients.pem
 cp issuer/ca.pem client/controllers.pem
 # The application and the worker run as 10001 in separate containers.

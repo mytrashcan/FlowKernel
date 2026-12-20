@@ -31,8 +31,12 @@ func run(args []string) int {
 }
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "cert" {
-		if err := certificateCommand(os.Args[2:]); err != nil {
+	if len(os.Args) > 1 && (os.Args[1] == "cert" || os.Args[1] == "registry") {
+		command := certificateCommand
+		if os.Args[1] == "registry" {
+			command = registryCommand
+		}
+		if err := command(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
