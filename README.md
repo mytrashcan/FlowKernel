@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <a href="#whats-new-in-v0270">What’s new</a> &nbsp; · &nbsp;
+  <a href="#whats-new-in-v0290">What’s new</a> &nbsp; · &nbsp;
   <a href="#quick-start"><strong>Quick start</strong></a> &nbsp; · &nbsp;
   <a href="#add-a-repository">Add a repository</a> &nbsp; · &nbsp;
   <a href="#github-automation">GitHub</a> &nbsp; · &nbsp;
@@ -21,6 +21,7 @@
 <p align="center">
   <a href="https://github.com/mytrashcan/FlowKernel/actions/workflows/release.yml"><img alt="Native AMD64 and ARM64 quick-start checks" src="https://github.com/mytrashcan/FlowKernel/actions/workflows/release.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/mytrashcan/FlowKernel/actions/workflows/quality.yml"><img alt="Code quality checks" src="https://github.com/mytrashcan/FlowKernel/actions/workflows/quality.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/mytrashcan/FlowKernel/actions/workflows/migration.yml"><img alt="ARM64 migration on main" src="https://github.com/mytrashcan/FlowKernel/actions/workflows/migration.yml/badge.svg?branch=main"></a>
   <a href="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml"><img alt="Docker integration tests on main" src="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml/badge.svg?branch=main"></a>
 </p>
 
@@ -34,7 +35,7 @@
 
 Use Linux AMD64 or ARM64 with Docker Compose v2, or WSL with Docker integration. The demo starts PostgreSQL, the console and two local workers.
 
-**[Install v0.27.0](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.27.0)** · Download `FlowKernel-v0.27.0.tar.gz` and `SHA256SUMS`, then [verify and start the release](docs/quickstart.md#start-from-a-published-release). The installer includes the Git history for the demo.
+**[Install v0.29.0](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.29.0)** · Download `FlowKernel-v0.29.0.tar.gz` and `SHA256SUMS`, then [verify and start the release](docs/quickstart.md#start-from-a-published-release). The installer includes the Git history for the demo.
 
 To build from the current source instead, run the following in a terminal with Git installed.
 
@@ -59,19 +60,18 @@ Run `sh quickstart.sh stop` to stop the demo and keep your data. See [installati
 | Test a project in your own toolchain | [Choose an example](#inside-a-build) and run sequential or [parallel steps](#parallel-builds) in a preloaded Linux image. |
 | Operate a shared instance | [Grant project access](#operations), [manage secrets](#project-secrets) and [preview file cleanup](#build-retention). |
 
-## What's new in v0.27.0
+## What's new in v0.29.0
 
-Since [v0.21.0](https://github.com/mytrashcan/FlowKernel/compare/v0.21.0...v0.27.0), you can follow a project from its first workflow to a verified download in **Builds**.
+**Take a worker out of rotation without interrupting its current build.** In **Operations → Worker maintenance**, select **Drain**, wait for the active run to finish, then service the worker. Select **Resume** after it reconnects. Other eligible workers keep taking jobs from the pool.
 
-| Task | Where to look |
+| Task | What changed since [v0.27.0](https://github.com/mytrashcan/FlowKernel/compare/v0.27.0...v0.29.0) |
 | --- | --- |
-| Start from a repository | [Analyze the Git tree](#generate-a-workflow) for runtime versions, lockfiles and workspace boundaries. Review the suggested commands before committing. |
-| Diagnose a failure | [Open the step graph](#parallel-builds) to see which check failed and which dependent steps were skipped. |
-| Reduce repeated work | [Enable dependency caching](#dependency-cache) and compare cold and warm runs for the project. |
-| Check worker availability | Choose **Auto** in **Worker** to see eligible workers and recent assignments. [GitHub hooks](#github-automation) can use the same pool and retry once after a lost lease. |
-| Follow results | [Send build notifications](#build-notifications) to Slack, Discord or email. Choose all results or failures only. |
+| [Inspect a worker](docs/remote-workers.md#drain-a-worker) | Admins can see the Go agent’s heap usage, goroutine count and concurrency setting. Drained workers stay visible across restarts. |
+| [Manage registrations](docs/remote-workers.md#prepare-a-registry-change) | The worker CLI validates the registry and writes changes to a new file for review. Install it and restart the controller to apply changes. |
+| [Connect directly](docs/worker-mtls.md) | Opt into mutual TLS on a separate listener. Each worker needs its registered token, a matching certificate and an active pin. SSH remains the default. |
+| [Recover a build](docs/remote-workers.md#4-run-and-recover) | When a lease expires with retry enabled, another eligible idle worker gets up to one second to claim the replacement before the original worker can reclaim it. |
 
-[Release notes and upgrade checklist](docs/releases/v0.27.0.md) · [ARM64 recovery drill](docs/recovery.md#arm64-migration) · [Internal pilot runbook](docs/internal-pilot.md)
+[Release notes and upgrade checklist](docs/releases/v0.29.0.md) · [ARM64 recovery drill](docs/recovery.md#arm64-migration) · [Internal pilot runbook](docs/internal-pilot.md)
 
 ## Starter projects
 
@@ -455,9 +455,7 @@ Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the depl
 
 ## Roadmap
 
-**v0.29 in development** · [Prepare worker registrations](docs/remote-workers.md#prepare-a-registry-change) with the CLI. [Drain workers and check agent memory](docs/remote-workers.md#drain-a-worker) from **Operations**. Automatic retries briefly favor another eligible worker after a lost lease. Test [direct worker connections with mutual TLS](docs/worker-mtls.md). Each enrolled worker needs its own token, certificate and active pin. SSH remains the default for existing remote workers.
-
-The next milestone is reliable operation across separate hosts. The current tests cover concurrent workers on one Linux runner and a [backup transfer between two ARM64 runners](docs/recovery.md#arm64-migration). The following checks remain open.
+The next milestone is sustained operation across separate hosts. In CI, two concurrent workers on one Linux runner recover from an interrupted upload. A separate [ARM64 migration drill](docs/recovery.md#arm64-migration) transfers a backup between runners, checks the original download and runs a new build on an isolated mTLS worker container.
 
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |

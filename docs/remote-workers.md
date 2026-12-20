@@ -56,7 +56,7 @@ $env:FLOWKERNEL_REMOTE_WORKERS = 'C:\FlowKernel\workers.json'
 
 Names must be unique and use 1–48 letters, digits, underscores or hyphens. The local names `alpha` and `beta` are reserved. The controller reads this file on startup. Drain work before changing names, tokens or source grants and restart the controller. Never reuse the local pool token. An unset path disables all remote targets.
 
-For a separate listener and direct certificate-authenticated connections, see the [v0.28 mTLS lab](worker-mtls.md). Keep the SSH setup below for the default transport.
+For a separate listener and direct certificate-authenticated connections, see the [worker mTLS lab](worker-mtls.md). Keep the SSH setup below for the default transport.
 
 ### Prepare a registry change
 
