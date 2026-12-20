@@ -67,7 +67,7 @@ Run **Actions → ARM64 migration → Run workflow** on a trusted revision. The 
 
 1. The source registers a private HTTPS Git fixture, checks its revision, runs the bundled Go build and downloads the result. It records the run ID, revision, size and SHA-256 before calling the ARM64 package's `backup.sh`.
 2. The workflow transfers only the synthetic database dump, builds archive, checksums and test receipt. The destination compares the transfer against a separate digest from the source job, checks both backup files and requires an empty schema and build directory.
-3. The destination restores into fresh volumes with new database credentials. It signs in with the original test account, downloads the original artifact, compares its length and digest, checks the private Git revision using the restored credential and completes another build with a higher run ID.
+3. The destination restores into fresh volumes with new database credentials. It signs in with the original test account, downloads the original artifact, compares its length and digest, checks the private Git revision using the restored credential and completes another build with a higher run ID on a separately enrolled mTLS worker container. The new worker credentials are generated on the destination and excluded from the backup.
 
 The fixture recreates the same Git content behind a fresh test CA on each runner. Only the controller and the fixture share the loopback interface. The test key and login are reproducible from the workflow run ID, and the disposable Git token is public. Treat the one-day workflow artifact as public test data. Never supply real projects, secrets or backups to this exercise.
 

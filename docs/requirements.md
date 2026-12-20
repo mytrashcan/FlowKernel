@@ -125,7 +125,9 @@ Cron uses seconds, minutes, hours, day, month and weekday in `FLOWKERNEL_TIMEZON
 
 `GET /api/workers` returns `name`, `platform`, `last_seen`, `online` and `active_id`. Six seconds of silence marks a worker offline. HTTP responses omit lease tokens.
 
-The [gRPC contract](../server/src/main/proto/worker.proto) defines `Poll`, `Heartbeat`, `ResolveSecrets` and `Complete`. Workers authenticate with a shared token. Keep unencrypted gRPC on loopback, port 9797 in development.
+The [gRPC contract](../server/src/main/proto/worker.proto) defines `Poll`, `Heartbeat`, `ResolveSecrets` and `Complete`. Local workers authenticate with the controller token. Each remote worker uses its own token and registered source grants. Keep unencrypted gRPC on loopback, port 9797 in development.
+
+A registry entry with `requireTls: true` uses the [dedicated mTLS listener](worker-mtls.md) exclusively. The controller requires a matching URI, serial and certificate fingerprint for each RPC. Certificate rotation does not alter project permissions or lease identity. An omitted flag retains the existing loopback path. The registry rejects duplicate and unknown fields.
 
 ## Pipelines
 

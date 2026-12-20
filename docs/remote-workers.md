@@ -56,6 +56,8 @@ $env:FLOWKERNEL_REMOTE_WORKERS = 'C:\FlowKernel\workers.json'
 
 Names must be unique and use 1–48 letters, digits, underscores or hyphens. The local names `alpha` and `beta` are reserved. The controller reads this file on startup. Drain work before changing names, tokens or source grants and restart the controller. Never reuse the local pool token. An unset path disables all remote targets.
 
+For a separate listener and direct certificate-authenticated connections, see the [v0.28 mTLS lab](worker-mtls.md). Keep the SSH setup below for the default transport.
+
 ## 3. Connect over SSH
 
 A directly hosted controller listens on loopback by default. For a containerized controller, first enable the [ARM64 Compose overlay](../infra/arm64/DEPLOY.md#remote-worker-overlay). On the worker, open an authenticated SSH connection to the controller host. Keep the tunnel open.
@@ -94,7 +96,7 @@ Auto uses one concurrent slot per identity. Faster workers can claim more work a
 
 ## Reproduce the integration test
 
-After building, run `node scripts/verify-sources.mjs` with the [local prerequisites](../README.md#add-a-repository). The fixture launches a separate worker process on loopback without controller paths, checks a rejected token, then verifies an authorized build and download. The test then submits a platform build while the worker is offline, reconnects it and checks the artifact digest. Linux CI also routes a Docker DAG through the pool. This automated test uses one host.
+After building, run `node scripts/verify-sources.mjs` with the [local prerequisites](../README.md#add-a-repository). The fixture launches a separate worker process using mTLS over loopback without controller paths. It checks unauthorized peers, rotates and revokes pins on a live channel, verifies a build and download and later reverts to the original loopback transport. The test then submits a platform build while the worker is offline, reconnects it and checks the artifact digest. Linux CI also routes a Docker DAG through the pool. This automated test uses one host.
 
 ## Two-host validation
 

@@ -376,7 +376,7 @@ flowchart TB
     UI["React + TypeScript console"] <-->|HTTP / live logs via SSE| API["Spring Boot controller · Java 25"]
     API <-->|Queue, leases and history| DB[(PostgreSQL 17)]
     API <-->|gRPC / Protobuf| W["Go workers · alpha and beta"]
-    API -->|Pinned snapshot over SSH tunnel| Remote["Remote Go worker"]
+    API -->|Pinned snapshot via SSH or mTLS| Remote["Remote Go worker"]
     Remote -->|Logs, step results and artifact chunks| API
     API -->|Fetch selected branch| R["Trusted Git repositories"]
     API -->|Pin commit| G["Git cache"]
@@ -454,6 +454,8 @@ Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the depl
 </details>
 
 ## Roadmap
+
+**v0.28 in development** · Test [direct worker connections with mutual TLS](docs/worker-mtls.md). Each enrolled worker needs its own token, certificate and active pin. SSH remains the default for existing remote workers.
 
 The next milestone is reliable operation across separate hosts. The current tests cover concurrent workers on one Linux runner and a [backup transfer between two ARM64 runners](docs/recovery.md#arm64-migration). The following checks remain open.
 
