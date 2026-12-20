@@ -250,3 +250,7 @@ Keep the worker registry under operator control on disk. The offline CLI prepare
 Store the drain flag on the worker row. Each poll updates that row and returns the current flag in the same transaction that claims a job. A drain request and a claim serialize on the row. An assignment committed first keeps its lease. When a drain commits first the worker continues to check in without receiving work. No flow changes the target of a queued named build.
 
 Use optional protobuf fields on Poll and Heartbeat to report process samples. The server stores only the latest values per worker and hides them from non-admin sessions. The scheduler ignores self-reported resource values. Recovery fingerprints omit changing sample columns but retain the drain flag.
+
+### Prefer a different worker after lease loss
+
+Within the atomic claim query, exclude a fresh replacement from the previous worker's candidates for up to one second while a recently connected, idle peer can take it. Use the startup registry for platform and source grants and the database for activity and drain state. An idle peer is a preference, never a reservation. If it becomes busy or stops polling, the original worker can claim the job on a later poll. All candidates still pass the standard authorization checks. No extra retry or lease is created.

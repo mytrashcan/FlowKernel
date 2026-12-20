@@ -133,6 +133,10 @@ A registry entry with `requireTls: true` uses the [dedicated mTLS listener](work
 
 The [worker registry command](remote-workers.md#prepare-a-registry-change) reads and validates the controller JSON format. It requires unique remote names and token digests, explicit project grants and an explicit transport when adding a worker. It writes only to a new path. The operator chooses when to install a registry and restart the controller. The web API never receives the registry or token digests.
 
+### Replacement routing
+
+When an automatic build loses its lease and the workflow opted into one retry, prefer an idle peer for the first second of the replacement. The peer must have polled within two seconds, match the platform, hold the source grant and be accepting work. This restriction applies only to the original worker and ends immediately when no peer meets those conditions. The queue keeps its existing priority and submission order among eligible runs.
+
 ### Worker maintenance
 
 `GET /api/workers` includes the persistent `draining` flag. Admin sessions receive the latest reported `heap_bytes`, `go_max_procs` and `goroutines`. Missing samples and non-admin requests return null for these fields. Check `online` before displaying a live sample.

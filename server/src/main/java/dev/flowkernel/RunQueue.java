@@ -76,6 +76,16 @@ class RunQueue {
 
     Optional<Claim> claimFor(
             String worker, java.util.UUID token, String platform, String[] sources) {
+        return claimFor(worker, token, platform, sources, null);
+    }
+
+    // Let a healthy peer take a replacement before retrying on the host that lost its lease.
+    Optional<Claim> claimFor(
+            String worker,
+            java.util.UUID token,
+            String platform,
+            String[] sources,
+            String[] grants) {
         return db
                 .query(
                         """
@@ -85,7 +95,18 @@ class RunQueue {
                                   WHERE status='QUEUED' AND ((?::text IS NULL AND b.target_platform IS NULL)
                                     OR ((b.target_worker IS NULL OR b.target_worker=?)
                                         AND b.target_platform=? AND b.source_id=ANY(?::text[])))
-                                  AND available_at<=now() ORDER BY priority DESC,r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED)
+                                  AND available_at<=now()
+                                  AND CASE WHEN b.target_platform IS NOT NULL AND b.target_worker IS NULL
+                                            AND r.retry_of IS NOT NULL AND r.created_at>now()-interval '1 second'
+                                      THEN NOT EXISTS (
+                                          SELECT 1 FROM job_run prior JOIN worker_node peer ON peer.platform=b.target_platform
+                                          WHERE prior.id=r.retry_of AND prior.worker_name=? AND peer.name<>prior.worker_name
+                                            AND (peer.name||':'||b.source_id)=ANY(?::text[])
+                                            AND NOT peer.draining AND peer.last_seen>now()-interval '2 seconds'
+                                            AND NOT EXISTS (SELECT 1 FROM job_run busy
+                                                WHERE busy.worker_name=peer.name AND busy.status='RUNNING'))
+                                      ELSE true END
+                                  ORDER BY priority DESC,r.id LIMIT 1 FOR UPDATE OF r SKIP LOCKED)
                         RETURNING id, job
                         """,
                         (rs, i) -> new Claim(rs.getLong(1), rs.getString(2)),
@@ -94,7 +115,9 @@ class RunQueue {
                         platform,
                         worker,
                         platform,
-                        sources)
+                        sources,
+                        worker,
+                        grants)
                 .stream()
                 .findFirst();
     }

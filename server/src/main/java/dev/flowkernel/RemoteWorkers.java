@@ -95,6 +95,16 @@ final class RemoteWorkers {
         return new Target(entry.name(), entry.platform(), false);
     }
 
+    // Both identifiers exclude colons. Use only current grants for the requested platform.
+    String[] poolGrants(String platform) {
+        return entries.values().stream()
+                .filter(entry -> entry.platform().equals(platform))
+                .flatMap(
+                        entry ->
+                                entry.sources().stream().map(source -> entry.name() + ":" + source))
+                .toArray(String[]::new);
+    }
+
     boolean usesTls() {
         return entries.values().stream().anyMatch(Entry::requireTls);
     }

@@ -370,6 +370,54 @@ class QueueTest {
         assertThat(queue.find(first).orElseThrow()).containsEntry("status", "FAILED");
     }
 
+    private long losePoolLease() {
+        long id = pooledBuild(true);
+        assertThat(pollRemote("original", "linux/arm64", "reports").getLease().getId())
+                .isEqualTo(id);
+        db.update("UPDATE job_run SET lease_until=now()-interval '1 second' WHERE id=?", id);
+        queue.recover();
+        return db.queryForObject("SELECT id FROM job_run WHERE retry_of=?", Long.class, id);
+    }
+
+    private java.util.Optional<RunQueue.Claim> reclaim(String... grants) {
+        return queue.claimFor(
+                "original",
+                java.util.UUID.randomUUID(),
+                "linux/arm64",
+                new String[] {"reports"},
+                grants);
+    }
+
+    @Test
+    void prefersAnIdlePeerWithoutBlockingOtherWork() {
+        pollRemote("peer", "linux/arm64", "reports");
+        long replacement = losePoolLease();
+        long ordinary = pooledBuild(false);
+        assertThat(reclaim("peer:reports").orElseThrow().id()).isEqualTo(ordinary);
+        assertThat(pollRemote("peer", "linux/arm64", "reports").getLease().getId())
+                .isEqualTo(replacement);
+    }
+
+    @Test
+    void replacementCanFallBackAfterOneSecond() {
+        pollRemote("peer", "linux/arm64", "reports");
+        long replacement = losePoolLease();
+        assertThat(reclaim("peer:reports")).isEmpty();
+        db.update(
+                "UPDATE job_run SET created_at=now()-interval '2 seconds' WHERE id=?", replacement);
+        assertThat(reclaim("peer:reports").orElseThrow().id()).isEqualTo(replacement);
+    }
+
+    @Test
+    void drainingOrUnrelatedPeerDoesNotDelayReplacement() {
+        pollRemote("other", "linux/arm64", "ledger");
+        pollRemote("peer", "linux/arm64", "reports");
+        pool.setDraining("peer", true);
+        long replacement = losePoolLease();
+        assertThat(reclaim("peer:reports", "other:ledger").orElseThrow().id())
+                .isEqualTo(replacement);
+    }
+
     @Test
     void expiredPoolLeaseCreatesOnlyOneFreshAttempt() throws Exception {
         long first = pooledBuild(true);

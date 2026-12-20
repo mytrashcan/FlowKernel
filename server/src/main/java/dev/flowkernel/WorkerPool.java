@@ -114,7 +114,8 @@ class WorkerPool {
                         name,
                         token,
                         remote == null ? null : remote.platform(),
-                        remote == null ? null : remote.sources().toArray(String[]::new))
+                        remote == null ? null : remote.sources().toArray(String[]::new),
+                        remote == null ? null : remotes.poolGrants(remote.platform()))
                 .map(
                         run -> {
                             boolean build = run.job().equals("worker-ci");
