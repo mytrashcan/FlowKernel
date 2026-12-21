@@ -1,0 +1,22 @@
+name: Idle CI comparison
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/community-showcase]
+    paths: [scripts/compare-idle.py, .github/workflows/compare-idle.yml]
+permissions:
+  contents: read
+jobs:
+  profile:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Sample three isolated deployments on the same host
+        run: python3 -Bu scripts/compare-idle.py
