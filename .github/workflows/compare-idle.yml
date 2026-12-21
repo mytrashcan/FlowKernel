@@ -1,9 +1,6 @@
 name: Idle CI comparison
 on:
   workflow_dispatch:
-  push:
-    branches: [feature/community-showcase]
-    paths: [scripts/compare-idle.py, .github/workflows/compare-idle.yml]
 permissions:
   contents: read
 jobs:

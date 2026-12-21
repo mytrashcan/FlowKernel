@@ -1,0 +1,182 @@
+[
+  {
+    "arch": "amd64",
+    "job": 156802926768,
+    "product": "FlowKernel",
+    "window": 1,
+    "seconds": 10.04,
+    "samples": 101,
+    "mean_cores": 0.052,
+    "peak_mib": 389.5
+  },
+  {
+    "arch": "amd64",
+    "job": 156802926768,
+    "product": "FlowKernel",
+    "window": 2,
+    "seconds": 10.04,
+    "samples": 101,
+    "mean_cores": 0.066,
+    "peak_mib": 400.3
+  },
+  {
+    "arch": "amd64",
+    "job": 156802926768,
+    "product": "FlowKernel",
+    "window": 3,
+    "seconds": 10.04,
+    "samples": 101,
+    "mean_cores": 0.051,
+    "peak_mib": 400.2
+  },
+  {
+    "arch": "amd64",
+    "job": 156802926768,
+    "product": "Jenkins",
+    "window": 1,
+    "seconds": 10.03,
+    "samples": 101,
+    "mean_cores": 0.002,
+    "peak_mib": 371.0
+  },
+  {
+    "arch": "amd64",
+    "job": 156802926768,
+    "product": "Jenkins",
+    "window": 2,
+    "seconds": 10.03,
+    "samples": 101,
+    "mean_cores": 0.002,
+    "peak_mib": 371.1
+  },
+  {
+    "arch": "amd64",
+    "job": 156802926768,
+    "product": "Jenkins",
+    "window": 3,
+    "seconds": 10.03,
+    "samples": 101,
+    "mean_cores": 0.002,
+    "peak_mib": 371.1
+  },
+  {
+    "arch": "amd64",
+    "job": 156802926768,
+    "product": "Woodpecker",
+    "window": 1,
+    "seconds": 10.04,
+    "samples": 101,
+    "mean_cores": 0.01,
+    "peak_mib": 31.9
+  },
+  {
+    "arch": "amd64",
+    "job": 156802926768,
+    "product": "Woodpecker",
+    "window": 2,
+    "seconds": 10.04,
+    "samples": 101,
+    "mean_cores": 0.002,
+    "peak_mib": 26.8
+  },
+  {
+    "arch": "amd64",
+    "job": 156802926768,
+    "product": "Woodpecker",
+    "window": 3,
+    "seconds": 10.04,
+    "samples": 101,
+    "mean_cores": 0.002,
+    "peak_mib": 27.0
+  },
+  {
+    "arch": "arm64",
+    "job": 156802927417,
+    "product": "FlowKernel",
+    "window": 1,
+    "seconds": 10.04,
+    "samples": 101,
+    "mean_cores": 0.052,
+    "peak_mib": 377.3
+  },
+  {
+    "arch": "arm64",
+    "job": 156802927417,
+    "product": "FlowKernel",
+    "window": 2,
+    "seconds": 10.04,
+    "samples": 101,
+    "mean_cores": 0.05,
+    "peak_mib": 380.7
+  },
+  {
+    "arch": "arm64",
+    "job": 156802927417,
+    "product": "FlowKernel",
+    "window": 3,
+    "seconds": 10.05,
+    "samples": 101,
+    "mean_cores": 0.05,
+    "peak_mib": 381.3
+  },
+  {
+    "arch": "arm64",
+    "job": 156802927417,
+    "product": "Jenkins",
+    "window": 1,
+    "seconds": 10.03,
+    "samples": 101,
+    "mean_cores": 0.001,
+    "peak_mib": 367.4
+  },
+  {
+    "arch": "arm64",
+    "job": 156802927417,
+    "product": "Jenkins",
+    "window": 2,
+    "seconds": 10.04,
+    "samples": 101,
+    "mean_cores": 0.001,
+    "peak_mib": 367.4
+  },
+  {
+    "arch": "arm64",
+    "job": 156802927417,
+    "product": "Jenkins",
+    "window": 3,
+    "seconds": 10.04,
+    "samples": 101,
+    "mean_cores": 0.001,
+    "peak_mib": 367.6
+  },
+  {
+    "arch": "arm64",
+    "job": 156802927417,
+    "product": "Woodpecker",
+    "window": 1,
+    "seconds": 10.05,
+    "samples": 101,
+    "mean_cores": 0.008,
+    "peak_mib": 29.3
+  },
+  {
+    "arch": "arm64",
+    "job": 156802927417,
+    "product": "Woodpecker",
+    "window": 2,
+    "seconds": 10.05,
+    "samples": 101,
+    "mean_cores": 0.002,
+    "peak_mib": 26.2
+  },
+  {
+    "arch": "arm64",
+    "job": 156802927417,
+    "product": "Woodpecker",
+    "window": 3,
+    "seconds": 10.03,
+    "samples": 101,
+    "mean_cores": 0.002,
+    "peak_mib": 27.0
+  }
+]

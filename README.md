@@ -1,11 +1,12 @@
 ![FlowKernel — A self-hosted CI/CD server. From a pinned commit through a worker to a build artifact.](docs/build-flow.svg)
 
 <p align="center">
-  <strong>Self-hosted CI/CD that turns a Git repository into a working build.</strong><br>
-  Review a generated workflow, run it on your own workers and verify the artifact before deployment.
+  <strong>Self-hosted CI/CD that drafts a workflow from your Git repository.</strong><br>
+  Choose a module, review the YAML and build on your own workers.
 </p>
 
 <p align="center">
+  <a href="#why-flowkernel">Why FlowKernel?</a> &nbsp; · &nbsp;
   <a href="#whats-new-in-v0290">What’s new</a> &nbsp; · &nbsp;
   <a href="#quick-start"><strong>Quick start</strong></a> &nbsp; · &nbsp;
   <a href="#add-a-repository">Add a repository</a> &nbsp; · &nbsp;
@@ -25,11 +26,21 @@
   <a href="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml"><img alt="Docker integration tests on main" src="https://github.com/mytrashcan/FlowKernel/actions/workflows/docker.yml/badge.svg?branch=main"></a>
 </p>
 
-**[Latest release](https://github.com/mytrashcan/FlowKernel/releases/latest)** · [First build guide](docs/quickstart.md) · [Generate a workflow](docs/discovery.md) · [Compare CI tools](docs/compare.md) · [Resource measurements](docs/demo-resources.md)
+**[Latest release](https://github.com/mytrashcan/FlowKernel/releases/latest)** · [First build guide](docs/quickstart.md) · [Compare CI tools](docs/compare.md) · [Benchmark results](docs/demo-resources.md)
 
-![Review a pinned commit, run the Go tests and verify the ARM64 worker in the browser](docs/first-run.gif)
+## Why FlowKernel?
 
-*Ten-second walkthrough of a real local run. Pauses are shortened. Build time depends on the host and cache.*
+**Which part of this repository should I build, and what will run?** Give FlowKernel an HTTPS Git URL and a branch. It finds supported projects, shows the commit it inspected and drafts a workflow for each module that needs one.
+
+![FlowKernel finds Go and Node.js modules, preserves the root workflow and exports web/.flowkernel.yml](docs/discovery.gif)
+
+*One repository, two drafts. Select the Node.js app, review the commands and download a ZIP with the file in the right directory. Recorded locally with pauses adjusted and highlights added.* [Step-by-step guide and still image](docs/discovery.md)
+
+- **Review before you run.** Analysis leaves existing workflows alone. It runs no project commands and needs no Git write access. You decide what to commit.
+- **Keep scheduling on your own network.** Start manually or route [GitHub events](#github-automation) to an authorized worker pool, including Linux ARM64.
+- **Check the result.** Follow the pinned revision through the build, verify the artifact digest and [deploy the reviewed output](#deploy-an-artifact).
+
+Start with trusted repositories. The demo builds the Go worker. Container workflows need a separate Docker-capable worker with the image and dependencies ready offline. [Compare the setup with Jenkins, GitHub Actions and Woodpecker](docs/compare.md).
 
 ## Quick start
 
@@ -46,7 +57,7 @@ sh quickstart.sh
 sh quickstart.sh password
 ```
 
-Open [127.0.0.1:8787](http://127.0.0.1:8787/) as **admin** using the printed password. Choose **Review source → Run demo build → Verify artifact**. The first run downloads dependencies. The demo builds FlowKernel’s Go worker without a separate Git account.
+Open [127.0.0.1:8787](http://127.0.0.1:8787/) as **admin** using the printed password. Choose **Review source → Run demo build → Verify artifact**. The first run downloads dependencies. The demo builds FlowKernel’s Go worker without a separate Git account. [Watch the demo build](docs/first-run.gif).
 
 Run `sh quickstart.sh stop` to stop the demo and keep your data. See [installation and recovery notes](docs/quickstart.md#manage-the-demo) for port conflicts, credentials and restart instructions.
 
@@ -399,6 +410,20 @@ flowchart TB
 | How do scheduled jobs work? | [Cron schedules](server/src/main/java/dev/flowkernel/Schedules.java) use the controller timezone. Operators can pause, resume and configure retries with exponential backoff. |
 
 ## Benchmark
+
+### How much does a running installation use?
+
+| Fresh installation · two local slots | AMD64 | ARM64 |
+| --- | ---: | ---: |
+| FlowKernel v0.29.0 with PostgreSQL | 400.2 MiB | 380.7 MiB |
+| Jenkins 2.580.3 with built-in executors | 371.1 MiB | 367.4 MiB |
+| Woodpecker 3.21.0 with a local agent | 27.0 MiB | 27.0 MiB |
+
+Median of three 10-second idle memory peaks per installation, including file cache. Each architecture used one native Ubuntu runner. The installations differ in storage and services. [Configurations, CPU usage and raw measurements](docs/demo-resources.md#idle-deployments)
+
+In a separate [warm demo build](docs/demo-resources.md#warm-demo-build), FlowKernel tested, built and verified the same Linux ARM64 worker in **4.42 s on AMD64** and **3.31 s on ARM64**. Each host ran the timed job once. These timings cover FlowKernel only.
+
+### Worker polling latency
 
 **How much time do workers spend waiting to notice new jobs?** After a burst of work, reducing the initial idle poll interval from 500 ms to 25 ms cut median batch time by **45.4%** in a local test. The interval doubles on each empty poll up to 500 ms.
 
