@@ -1,0 +1,6 @@
+version: 1
+image: python:3.13-slim
+steps:
+  - name: Prepare fixture
+    run: sleep 1 && dd if=/dev/zero of=payload.bin bs=1048576 count=16
+artifact: payload.bin

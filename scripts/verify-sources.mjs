@@ -784,7 +784,7 @@ try {
   console.log('Verified platform routing, reconnect and pooled artifact delivery.')
   if (docker) {
     const { verifyTransfers } = await import('./verify-transfers.mjs')
-    await verifyTransfers({
+    const transferRevision = await verifyTransfers({
       source: workflows.find((s) => s.id === 'dag'),
       git,
       json,
@@ -799,6 +799,12 @@ try {
       },
       stop: stopSatellite,
     })
+    const { runTransfers } = await import('./run-transfers.mjs')
+    const report = await runTransfers({
+      port: Number(new URL(base).port), username: 'admin', password: admin,
+      source: 'dag', revision: transferRevision, platform, workers: ['satellite', 'wing'], rounds: 3,
+    })
+    console.log('TRANSFER_BASELINE', JSON.stringify(report))
   }
   await request('admin/workers/missing/drain', 404, {})
   await request('admin/workers/satellite/drain', 204, {})

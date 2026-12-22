@@ -1,6 +1,7 @@
 // Only forward loopback traffic between the fixture controller and its worker.
+import { verifyDownload } from './transfer-load.mjs'
 import { createServer, connect } from 'node:net'
-import { stat, writeFile } from 'node:fs/promises'
+import { stat, copyFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -39,18 +40,7 @@ export async function verifyTransfers({
 }) {
   const bytes = 16 * 1024 * 1024
   const digest = createHash('sha256').update(Buffer.alloc(bytes)).digest('hex')
-  await writeFile(
-    join(source.origin, '.flowkernel.yml'),
-    [
-      'version: 1',
-      'image: python:3.13-slim',
-      'steps:',
-      '  - name: Prepare fixture',
-      '    run: sleep 1 && dd if=/dev/zero of=payload.bin bs=1048576 count=16',
-      'artifact: payload.bin',
-      '',
-    ].join('\n'),
-  )
+  await copyFile(new URL('./fixtures/transfer.yml', import.meta.url), join(source.origin, '.flowkernel.yml'))
   git(source, 'commit', '-qam', 'Exercise interrupted transfer')
   const { revision } = await json('builds/source?source=dag')
   const submit = (retry) =>
@@ -133,9 +123,7 @@ export async function verifyTransfers({
     console.log('Verified concurrent authorized pool workers, completed builds per worker:', split)
     for (const next of ids) {
       const response = await request('builds/' + next + '/artifact')
-      const hash = createHash('sha256')
-      for await (const block of response.body) hash.update(block)
-      assert.equal(hash.digest('hex'), digest)
+      await verifyDownload(response)
     }
     await until(
       'partial artifact and upload marker cleanup',
@@ -148,6 +136,7 @@ export async function verifyTransfers({
       ids.length,
       'verified 16 MiB downloads.',
     )
+    return revision
   } finally {
     for (const close of connections) close()
     relay.close()

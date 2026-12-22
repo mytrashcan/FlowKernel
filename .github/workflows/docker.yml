@@ -3,7 +3,7 @@ on:
   push:
     tags: ['v*']
     branches: [main, 'feature/**']
-    paths: ['infra/arm64/**', 'scripts/test-backup.py', 'scripts/recovery.mjs', 'worker/**', 'server/**', 'frontend/**', 'scripts/verify-sources.mjs', 'scripts/verify-managed.mjs', 'scripts/verify-mtls.mjs', 'scripts/verify-github.mjs', 'scripts/verify-transfers.mjs', 'examples/ci/**', '.github/workflows/docker.yml']
+    paths: ['infra/arm64/**', 'scripts/test-backup.py', 'scripts/recovery.mjs', 'worker/**', 'server/**', 'frontend/**', 'scripts/verify-sources.mjs', 'scripts/verify-managed.mjs', 'scripts/verify-mtls.mjs', 'scripts/verify-github.mjs', 'scripts/*transfers*.mjs', 'scripts/transfer-load.mjs', 'scripts/fixtures/transfer.yml', 'examples/ci/**', '.github/workflows/docker.yml']
   workflow_dispatch:
 permissions:
   contents: read
