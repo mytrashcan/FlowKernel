@@ -264,3 +264,9 @@ An accepted artifact upload can advertise `Ack.artifact_chunk_bytes`. Workers st
 A retry always sends the original offset and bytes. It cannot split an ambiguous write after a timeout. A connection that slows abruptly can still exhaust the existing retry budget. The 64 MiB artifact limit, final digest verification and lease rules remain in force. Both gRPC listeners admit up to 1 MiB plus 8 KiB of envelope space per message. File-specific validation still limits logs to 256 KiB per request and step metadata to 64 KiB total. Larger requests cost more buffer memory per active stream.
 
 Legacy clients ignore the additional acknowledgement field. A legacy server omits it, keeping a new client on small requests. The [paired benchmark](transfer-drill.md#compare-worker-revisions) uses the same controller with both worker versions.
+
+## ADR 026 · Separate routine backups from cutover backups
+
+A routine ARM64 backup attempts to restart the source controller on exit. During a migration this creates a window in which the source could accept more work after the snapshot. Use `backup.sh --keep-stopped` for a planned transfer. Only the default mode installs the exit handler that restarts the app. Both modes check that Compose no longer reports a running controller before dumping the database.
+
+An operator must explicitly restart the source after a failed cutover. Stop the destination and reconcile its writes first. This flag controls one Compose project and cannot prevent an external supervisor or another administrator from starting a controller. Keep producers paused until the [recovery checks](recovery.md#arm64-migration) pass.

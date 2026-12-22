@@ -76,6 +76,26 @@ The restore job summary reports whole seconds. The source-to-destination interva
 
 These intervals measure a synthetic drill. Set recovery targets separately for the deployment. The drill interrupts a queued build, so it does not establish exactly-once behavior for a running job or measure data loss during a production incident.
 
+### Observed recovery times
+
+[Run 51030140182](https://github.com/mytrashcan/FlowKernel/actions/runs/51030140182) used two fresh Ubuntu 24.04 ARM64 runners at [ef23fd4](https://github.com/mytrashcan/FlowKernel/commit/ef23fd42a6065356d8e3cada67f728d89085cfdd). Both controllers used the quick-start limits of 1.6 CPUs and 5 GiB of memory. The destination worker had one CPU and 2 GiB of memory. To repeat the exercise, dispatch the ARM64 migration workflow on a trusted branch containing the drill.
+
+```sh
+gh workflow run migration.yml --ref "$(git branch --show-current)"
+gh run list --workflow migration.yml --event workflow_dispatch --limit 1
+```
+
+| Interval | Seconds |
+| --- | ---: |
+| Source cutover request through destination verification | 109 |
+| Destination archive verification, extraction and database restore | 1 |
+| Destination restore start through the first remote build and queue check | 25 |
+| Controller SIGKILL through completion of the queued job | 10 |
+
+The first three intervals overlap. This single run restored one original build. The original, the first destination build and the queued build each yielded an 18,129,829-byte Linux ARM64 worker with the same SHA-256. The authenticated Git check used a separate synthetic repository. The worker compiled the bundled Go project. Treat the values as observations for this fixture only.
+
+### Test data and deployment boundaries
+
 The fixture recreates the same Git content behind a fresh test CA on each runner. Only the controller and the fixture share the loopback interface. The test key and login are reproducible from the workflow run ID, and the disposable Git token is public. Treat the one-day workflow artifact as public test data. Never supply real projects, secrets or backups to this exercise.
 
 For an actual migration, follow the [empty-host procedure](../infra/arm64/DEPLOY.md#restore-to-an-empty-host). Verify the original master key, private CA, project configuration, external deployment files and monitoring separately. The hosted drill cannot measure OCI downtime or verify an operator's key escrow.
