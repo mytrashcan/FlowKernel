@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="#why-flowkernel">Why FlowKernel?</a> &nbsp; · &nbsp;
-  <a href="#whats-new-in-v0290">What’s new</a> &nbsp; · &nbsp;
+  <a href="#whats-new-in-v0300">What’s new</a> &nbsp; · &nbsp;
   <a href="#quick-start"><strong>Quick start</strong></a> &nbsp; · &nbsp;
   <a href="#add-a-repository">Add a repository</a> &nbsp; · &nbsp;
   <a href="#github-automation">GitHub</a> &nbsp; · &nbsp;
@@ -46,7 +46,7 @@ Start with trusted repositories. The demo builds the Go worker. Container workfl
 
 Use Linux AMD64 or ARM64 with Docker Compose v2, or WSL with Docker integration. The demo starts PostgreSQL, the console and two local workers.
 
-**[Install v0.29.0](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.29.0)** · Download `FlowKernel-v0.29.0.tar.gz` and `SHA256SUMS`, then [verify and start the release](docs/quickstart.md#start-from-a-published-release). The installer includes the Git history for the demo.
+**[Install v0.30.0](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.30.0)** · Download `FlowKernel-v0.30.0.tar.gz` and `SHA256SUMS`, then [verify and start the release](docs/quickstart.md#start-from-a-published-release). The installer includes the Git history for the demo.
 
 To build from the current source instead, run the following in a terminal with Git installed.
 
@@ -71,18 +71,13 @@ Run `sh quickstart.sh stop` to stop the demo and keep your data. See [installati
 | Test a project in your own toolchain | [Choose an example](#inside-a-build) and run sequential or [parallel steps](#parallel-builds) in a preloaded Linux image. |
 | Operate a shared instance | [Grant project access](#operations), [manage secrets](#project-secrets) and [preview file cleanup](#build-retention). |
 
-## What's new in v0.29.0
+## What's new in v0.30.0
 
-**Take a worker out of rotation without interrupting its current build.** In **Operations → Worker maintenance**, select **Drain**, wait for the active run to finish, then service the worker. Select **Resume** after it reconnects. Other eligible workers keep taking jobs from the pool.
+**Remote workers can send a 16 MiB artifact in 17 requests instead of 64.** Each upload starts at 256 KiB. When the controller supports larger requests and responds quickly, the worker increases the chunk size to 1 MiB. Slow acknowledgements bring it back down.
 
-| Task | What changed since [v0.27.0](https://github.com/mytrashcan/FlowKernel/compare/v0.27.0...v0.29.0) |
-| --- | --- |
-| [Inspect a worker](docs/remote-workers.md#drain-a-worker) | Admins can see the Go agent’s heap usage, goroutine count and concurrency setting. Drained workers stay visible across restarts. |
-| [Manage registrations](docs/remote-workers.md#prepare-a-registry-change) | The worker CLI validates the registry and writes changes to a new file for review. Install it and restart the controller to apply changes. |
-| [Connect directly](docs/worker-mtls.md) | Opt into mutual TLS on a separate listener. Each worker needs its registered token, a matching certificate and an active pin. SSH remains the default. |
-| [Recover a build](docs/remote-workers.md#4-run-and-recover) | When a lease expires with retry enabled, another eligible idle worker gets up to one second to claim the replacement before the original worker can reclaim it. |
+No settings need to change. Older peers keep using 256 KiB requests. Retries preserve the exact bytes and offset, and the controller checks the final SHA-256 digest.
 
-[Release notes and upgrade checklist](docs/releases/v0.29.0.md) · [ARM64 recovery drill](docs/recovery.md#arm64-migration) · [Internal pilot runbook](docs/internal-pilot.md)
+[Release notes and upgrade checklist](docs/releases/v0.30.0.md) · [Upload benchmarks](#remote-artifact-uploads) · [Worker compatibility](docs/remote-workers.md#artifact-upload-sizes) · [Previous release](docs/releases/v0.29.0.md)
 
 ## Starter projects
 
@@ -411,7 +406,20 @@ flowchart TB
 
 ## Benchmark
 
-### How much does a running installation use?
+### Remote artifact uploads
+
+Two Linux AMD64 workers built eight 16 MiB artifacts per batch. Each trial alternated the previous and current worker on one controller. Times are medians of four batches per worker version, including queueing, execution and upload.
+
+| Connection | Trial | Fixed 256 KiB | Adaptive up to 1 MiB | Time saved |
+| --- | --- | ---: | ---: | ---: |
+| Delayed relay | 1 | 26.35 s | 12.77 s | **51.6%** |
+| Delayed relay | 2 | 24.27 s | 11.75 s | **51.6%** |
+| Direct | 1 | 7.05 s | 6.64 s | 5.8% |
+| Direct | 2 | 5.72 s | 5.58 s | 2.4% |
+
+Both workers ran on the same host. The relay added 3 ms per stream chunk in each direction. The highest sampled RSS for one worker rose from 28.8 to 36.2 MiB. All 256 builds passed size and digest checks. [Method, limitations and raw results](docs/transfer-drill.md#paired-upload-results)
+
+### Idle resources and warm demo build (v0.29.0)
 
 | Fresh installation · two local slots | AMD64 | ARM64 |
 | --- | ---: | ---: |
@@ -421,7 +429,7 @@ flowchart TB
 
 Median of three 10-second idle memory peaks per installation, including file cache. Each architecture used one native Ubuntu runner. The installations differ in storage and services. [Configurations, CPU usage and raw measurements](docs/demo-resources.md#idle-deployments)
 
-In a separate [warm demo build](docs/demo-resources.md#warm-demo-build), FlowKernel tested, built and verified the same Linux ARM64 worker in **4.42 s on AMD64** and **3.31 s on ARM64**. Each host ran the timed job once. These timings cover FlowKernel only.
+In a separate v0.29.0 [warm demo build](docs/demo-resources.md#warm-demo-build), FlowKernel tested, built and verified the same Linux ARM64 worker in **4.42 s on AMD64** and **3.31 s on ARM64**. Each host ran the timed job once. These timings cover FlowKernel only.
 
 ### Worker polling latency
 
@@ -480,7 +488,7 @@ Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the depl
 
 ## Roadmap
 
-The next milestone is sustained operation across separate hosts. In CI, two concurrent workers on one Linux runner recover from an interrupted upload. A separate [ARM64 migration drill](docs/recovery.md#arm64-migration) transfers a backup between runners, checks the original download and runs a new build on an isolated mTLS worker container.
+The next milestone is sustained operation across separate hosts. Two workers on a single Linux runner now recover from an interrupted upload and complete [repeated direct and delayed transfers](docs/transfer-drill.md#github-linux-delay-test). A separate [ARM64 migration drill](docs/recovery.md#arm64-migration) transfers a backup between runners, checks the original download and runs a new build on an isolated mTLS worker container.
 
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |
