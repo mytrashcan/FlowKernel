@@ -5,6 +5,11 @@ on:
     branches: [main, 'feature/**']
     paths: ['infra/arm64/**', 'scripts/test-backup.py', 'scripts/recovery.mjs', 'worker/**', 'server/**', 'frontend/**', 'scripts/verify-sources.mjs', 'scripts/verify-managed.mjs', 'scripts/verify-mtls.mjs', 'scripts/verify-github.mjs', 'scripts/*transfers*.mjs', 'scripts/transfer-load.mjs', 'scripts/fixtures/transfer.yml', 'examples/ci/**', '.github/workflows/docker.yml']
   workflow_dispatch:
+    inputs:
+      compare_uploads:
+        description: Compare the previous and current worker on the same controller
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -74,4 +79,10 @@ jobs:
             mvn -B -q -U -f server/pom.xml verify
           fi
           grep -h 'Tests run:' server/target/surefire-reports/*.txt
+          if [ "${{ inputs.compare_uploads }}" = true ]; then
+            mkdir .tools/previous
+            git archive 78e5405106aefc5e0cfc0ed8a35900b3dce32ca6 worker | tar -x -C .tools/previous
+            (cd .tools/previous/worker && go build -o ../../previous-worker .)
+            export FLOWKERNEL_PREVIOUS_WORKER="$PWD/.tools/previous-worker"
+          fi
           node scripts/verify-sources.mjs

@@ -119,3 +119,49 @@ export async function verifyLatency({ options, directory, processes, ports, star
     }
   }
 }
+
+// Alternate worker revisions on one controller. Restart both workers for every phase.
+export async function benchmarkUploads({
+  options,
+  directory,
+  processes,
+  ports,
+  start,
+  stop,
+  previous,
+}) {
+  await stop()
+  const phases = { DIRECT: {}, DELAYED: {} }
+  for (const mode of Object.keys(phases)) {
+    const links = []
+    try {
+      if (mode === 'DELAYED') {
+        for (const port of ports) links.push(await relay(port))
+      }
+      const targets = links.length ? links.map((link) => link.port) : ports
+      for (const variant of ['OLD', 'NEW', 'NEW', 'OLD']) {
+        const sent = links.map((link) => link.sent())
+        try {
+          start(...targets, variant === 'OLD' ? previous : undefined)
+          const report = await measure(
+            mode + '_' + variant,
+            { ...options, rounds: 2 },
+            processes(),
+            directory,
+          )
+          links.forEach((link, i) => assert.ok(link.sent() - sent[i] >= report.bytes))
+          const combined = phases[mode][variant]
+          if (combined) {
+            compare(combined, report)
+            combined.batches.push(...report.batches)
+          } else phases[mode][variant] = report
+        } finally {
+          await stop()
+        }
+      }
+      console.log('UPLOAD_' + mode, JSON.stringify(compare(phases[mode].OLD, phases[mode].NEW)))
+    } finally {
+      await Promise.all(links.map((link) => link.close()))
+    }
+  }
+}

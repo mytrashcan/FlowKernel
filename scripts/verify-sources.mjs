@@ -218,7 +218,7 @@ let secondWorker
 function startSatellite(token, port = transport.port) {
   satellite = launchWorker('satellite', token, port)
 }
-function launchWorker(name, token, port) {
+function launchWorker(name, token, port, binary = remoteEnv.FLOWKERNEL_WORKER) {
   const env = { ...remoteEnv, FLOWKERNEL_GRPC: '127.0.0.1:' + port, FLOWKERNEL_TOKEN: token }
   for (const key of Object.keys(env))
     if (
@@ -230,7 +230,7 @@ function launchWorker(name, token, port) {
     env.FLOWKERNEL_GRPC = 'tls://' + env.FLOWKERNEL_GRPC
     env.FLOWKERNEL_WORKER_TLS = transport.worker
   }
-  return spawn(remoteEnv.FLOWKERNEL_WORKER, ['serve', name], {
+  return spawn(binary, ['serve', name], {
     cwd: temp,
     env,
     windowsHide: true,
@@ -810,15 +810,18 @@ try {
       rounds: process.env.FLOWKERNEL_EXTENDED_TRANSFERS === '1' ? 8 : 3,
     }
     if (process.platform === 'linux') {
-      const { verifyLatency } = await import('./delay-transfers.mjs')
-      await verifyLatency({
+      const { verifyLatency, benchmarkUploads } = await import('./delay-transfers.mjs')
+      const previous = process.env.FLOWKERNEL_PREVIOUS_WORKER
+      const verify = previous ? benchmarkUploads : verifyLatency
+      await verify({
+        previous,
         options,
         directory: env.FLOWKERNEL_BUILDS,
         processes: () => [child, satellite, secondWorker],
         ports: [transport.port, grpcPort],
-        start: (tlsPort, localPort) => {
-          startSatellite(workerToken, tlsPort)
-          secondWorker = launchWorker('wing', secondToken, localPort)
+        start: (tlsPort, localPort, binary) => {
+          satellite = launchWorker('satellite', workerToken, tlsPort, binary)
+          secondWorker = launchWorker('wing', secondToken, localPort, binary)
         },
         stop: stopSatellite,
       })
