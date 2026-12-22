@@ -799,8 +799,7 @@ try {
       },
       stop: stopSatellite,
     })
-    const { runTransfers } = await import('./run-transfers.mjs')
-    const report = await runTransfers({
+    const options = {
       port: Number(new URL(base).port),
       username: 'admin',
       password: admin,
@@ -808,9 +807,25 @@ try {
       revision: transferRevision,
       platform,
       workers: ['satellite', 'wing'],
-      rounds: 3,
-    })
-    console.log('TRANSFER_BASELINE', JSON.stringify(report))
+      rounds: process.env.FLOWKERNEL_EXTENDED_TRANSFERS === '1' ? 8 : 3,
+    }
+    if (process.platform === 'linux') {
+      const { verifyLatency } = await import('./delay-transfers.mjs')
+      await verifyLatency({
+        options,
+        directory: env.FLOWKERNEL_BUILDS,
+        processes: () => [child, satellite, secondWorker],
+        ports: [transport.port, grpcPort],
+        start: (tlsPort, localPort) => {
+          startSatellite(workerToken, tlsPort)
+          secondWorker = launchWorker('wing', secondToken, localPort)
+        },
+        stop: stopSatellite,
+      })
+    } else {
+      const { runTransfers } = await import('./run-transfers.mjs')
+      console.log('TRANSFER_BASELINE', JSON.stringify(await runTransfers(options)))
+    }
   }
   await request('admin/workers/missing/drain', 404, {})
   await request('admin/workers/satellite/drain', 204, {})

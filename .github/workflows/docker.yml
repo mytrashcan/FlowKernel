@@ -10,7 +10,7 @@ permissions:
 jobs:
   isolated-builds:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:17-bookworm
@@ -55,6 +55,7 @@ jobs:
         env:
           FLOWKERNEL_TEST_DOCKER: '1'
           FLOWKERNEL_TEST_BROWSER: '1'
+          FLOWKERNEL_EXTENDED_TRANSFERS: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
           FLOWKERNEL_TEST_RECOVERY: '1'
           FLOWKERNEL_PG_CONTAINER: ${{ job.services.postgres.id }}
           CI_DB_PASSWORD: local-ci-${{ github.run_id }}
