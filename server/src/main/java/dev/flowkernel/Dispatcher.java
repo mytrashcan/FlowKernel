@@ -57,7 +57,7 @@ class Dispatcher extends ControlPlaneGrpc.ControlPlaneImplBase {
                 tls == null
                         ? null
                         : tls.listener()
-                                .maxInboundMessageSize(264 * 1024)
+                                .maxInboundMessageSize(WorkerFiles.ARTIFACT_CHUNK_BYTES + 8 * 1024)
                                 .addService(this)
                                 .intercept(new Auth(token, pool.remotes(), tls))
                                 .build();
@@ -65,7 +65,7 @@ class Dispatcher extends ControlPlaneGrpc.ControlPlaneImplBase {
                 NettyServerBuilder.forAddress(
                                 new InetSocketAddress(
                                         containerGrpc ? "0.0.0.0" : "127.0.0.1", port))
-                        .maxInboundMessageSize(264 * 1024)
+                        .maxInboundMessageSize(WorkerFiles.ARTIFACT_CHUNK_BYTES + 8 * 1024)
                         .addService(this)
                         .intercept(new Auth(token, pool.remotes(), null))
                         .build();
@@ -175,7 +175,10 @@ class Dispatcher extends ControlPlaneGrpc.ControlPlaneImplBase {
                 out,
                 () -> {
                     pool.files().upload(chunk);
-                    return Ack.newBuilder().setAccepted(true).build();
+                    var ack = Ack.newBuilder().setAccepted(true);
+                    if (chunk.getKind() == UploadChunk.Kind.ARTIFACT)
+                        ack.setArtifactChunkBytes(WorkerFiles.ARTIFACT_CHUNK_BYTES);
+                    return ack.build();
                 });
     }
 

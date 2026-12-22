@@ -579,10 +579,12 @@ func (x *Report) GetArtifactName() string {
 }
 
 type Ack struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Accepted      bool                   `protobuf:"varint,1,opt,name=accepted,proto3" json:"accepted,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Accepted bool                   `protobuf:"varint,1,opt,name=accepted,proto3" json:"accepted,omitempty"`
+	// Only on artifact upload acknowledgements. Zero keeps the 256 KiB default.
+	ArtifactChunkBytes uint32 `protobuf:"varint,2,opt,name=artifact_chunk_bytes,json=artifactChunkBytes,proto3" json:"artifact_chunk_bytes,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *Ack) Reset() {
@@ -620,6 +622,13 @@ func (x *Ack) GetAccepted() bool {
 		return x.Accepted
 	}
 	return false
+}
+
+func (x *Ack) GetArtifactChunkBytes() uint32 {
+	if x != nil {
+		return x.ArtifactChunkBytes
+	}
+	return 0
 }
 
 type SecretRequest struct {
@@ -773,9 +782,10 @@ const file_worker_proto_rawDesc = "" +
 	"\ttimed_out\x18\x05 \x01(\bR\btimedOut\x12\x16\n" +
 	"\x06sha256\x18\x06 \x01(\tR\x06sha256\x12#\n" +
 	"\rartifact_size\x18\a \x01(\x03R\fartifactSize\x12#\n" +
-	"\rartifact_name\x18\b \x01(\tR\fartifactName\"!\n" +
+	"\rartifact_name\x18\b \x01(\tR\fartifactName\"S\n" +
 	"\x03Ack\x12\x1a\n" +
-	"\baccepted\x18\x01 \x01(\bR\baccepted\"Q\n" +
+	"\baccepted\x18\x01 \x01(\bR\baccepted\x120\n" +
+	"\x14artifact_chunk_bytes\x18\x02 \x01(\rR\x12artifactChunkBytes\"Q\n" +
 	"\rSecretRequest\x12*\n" +
 	"\x05lease\x18\x01 \x01(\v2\x14.flowkernel.v1.LeaseR\x05lease\x12\x14\n" +
 	"\x05names\x18\x02 \x03(\tR\x05names\"\x8a\x01\n" +

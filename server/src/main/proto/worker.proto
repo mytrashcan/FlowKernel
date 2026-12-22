@@ -49,7 +49,11 @@ message Report {
   int64 artifact_size = 7;
   string artifact_name = 8;
 }
-message Ack { bool accepted = 1; }
+message Ack {
+  bool accepted = 1;
+  // Only on artifact upload acknowledgements. Zero keeps the 256 KiB default.
+  uint32 artifact_chunk_bytes = 2;
+}
 
 message SecretRequest { Lease lease = 1; repeated string names = 2; }
 message SecretValues { map<string,string> values = 1; }

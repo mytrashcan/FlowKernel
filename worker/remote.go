@@ -79,6 +79,23 @@ func fetchSnapshot(ctx context.Context, client rpc.ControlPlaneClient, lease *rp
 	return snapshot(file, work)
 }
 
+const (
+	defaultChunk     = 256 << 10
+	maxArtifactChunk = 1 << 20
+)
+
+// Keep headroom under the five-second RPC deadline. A slow full-size
+// acknowledgement shrinks the next request without replaying any bytes.
+func nextArtifactChunk(current int, advertised uint32, elapsed time.Duration) int {
+	if advertised < maxArtifactChunk || elapsed >= 3*time.Second {
+		return defaultChunk
+	}
+	if elapsed < 750*time.Millisecond {
+		return maxArtifactChunk
+	}
+	return current
+}
+
 type transfer struct {
 	client    rpc.ControlPlaneClient
 	lease     *rpc.Lease
@@ -102,11 +119,14 @@ func (t *transfer) send(ctx context.Context, name string, kind rpc.UploadChunk_K
 			return err
 		}
 	}
-	buf := make([]byte, 256<<10)
+	buf := make([]byte, defaultChunk)
+	size := defaultChunk
 	for {
-		n, err := file.Read(buf)
+		n, err := file.Read(buf[:size])
 		if n > 0 {
 			chunk := &rpc.UploadChunk{Lease: t.lease, Kind: kind, Offset: offset, Data: buf[:n]}
+			started := time.Now()
+			var advertised uint32
 			sendErr := retryTransfer(ctx, func(ctx context.Context) error {
 				req, cancel := context.WithTimeout(ctx, 5*time.Second)
 				defer cancel()
@@ -117,10 +137,18 @@ func (t *transfer) send(ctx context.Context, name string, kind rpc.UploadChunk_K
 				if !ack.GetAccepted() {
 					return errors.New("controller rejected build file transfer")
 				}
+				advertised = ack.GetArtifactChunkBytes()
 				return nil
 			})
 			if sendErr != nil {
 				return sendErr
+			}
+			// Change size only after acceptance. A retry must replay identical bytes.
+			if kind == rpc.UploadChunk_ARTIFACT && n == size {
+				size = nextArtifactChunk(size, advertised, time.Since(started))
+				if len(buf) < size {
+					buf = make([]byte, size)
+				}
 			}
 			offset += int64(n)
 			if kind == rpc.UploadChunk_LOG {

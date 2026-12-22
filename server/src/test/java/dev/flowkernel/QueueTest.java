@@ -288,6 +288,16 @@ class QueueTest {
         assertThat(path).exists();
         files.upload(chunk);
         assertThat(path).hasSize(6);
+        int max = WorkerFiles.ARTIFACT_CHUNK_BYTES;
+        var payload = com.google.protobuf.ByteString.copyFrom(new byte[max + 1]);
+        var oversizedLog =
+                chunk.toBuilder()
+                        .setKind(UploadChunk.Kind.LOG)
+                        .setData(payload.substring(0, 256 * 1024 + 1))
+                        .build();
+        var oversized = chunk.toBuilder().setOffset(6).setData(payload).build();
+        Assertions.assertThrows(IllegalArgumentException.class, () -> files.upload(oversizedLog));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> files.upload(oversized));
         var conflict =
                 chunk.toBuilder()
                         .setData(com.google.protobuf.ByteString.copyFromUtf8("change"))
@@ -300,11 +310,13 @@ class QueueTest {
                         .setSha256("a".repeat(64))
                         .build();
         Assertions.assertThrows(IllegalArgumentException.class, () -> files.verify(bad, false));
+        var large = oversized.toBuilder().setData(payload.substring(0, max)).build();
+        files.upload(large);
+        files.upload(large);
+        assertThat(path).hasSize(6 + WorkerFiles.ARTIFACT_CHUNK_BYTES);
         db.update("UPDATE job_run SET lease_until=now()-interval '1 second' WHERE id=?", id);
         queue.recover();
-        Assertions.assertThrows(
-                IllegalArgumentException.class,
-                () -> files.upload(chunk.toBuilder().setOffset(6).build()));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> files.upload(large));
         assertThat(pool.complete(bad)).isFalse();
         files.cleanUploads();
         assertThat(path).doesNotExist();

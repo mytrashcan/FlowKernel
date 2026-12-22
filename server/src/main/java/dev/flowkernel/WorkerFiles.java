@@ -19,6 +19,7 @@ import java.util.concurrent.TimeUnit;
 
 @Service
 class WorkerFiles {
+    static final int ARTIFACT_CHUNK_BYTES = 1024 * 1024;
     private final JdbcTemplate db;
     private final Path repo, storage;
 
@@ -169,8 +170,10 @@ class WorkerFiles {
             default -> throw new IllegalArgumentException();
         }
         int length = chunk.getData().size();
+        int chunkLimit =
+                chunk.getKind() == UploadChunk.Kind.ARTIFACT ? ARTIFACT_CHUNK_BYTES : 256 * 1024;
         if (length == 0
-                || length > 256 * 1024
+                || length > chunkLimit
                 || chunk.getOffset() < 0
                 || chunk.getOffset() > limit - length) throw new IllegalArgumentException();
         try {
