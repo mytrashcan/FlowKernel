@@ -61,7 +61,11 @@ Select a project under **Administration → Project permissions** and preview **
 
 ## Backup and restart
 
-Drain work before running `sh backup.sh`. It briefly stops the app and restarts it on exit. Each `backups/<UTC timestamp>/` directory contains a database dump, build directory archive and checksums. A `.tmp` suffix means incomplete. Backups include password hashes, logs and cached source. Restrict access, encrypt copies and store them separately. Prometheus history and manual Grafana changes are excluded.
+Pause producers and drain work before running `sh backup.sh`. A routine backup stops the app and attempts to restart it on exit, including after a dump failure. Confirm the app is healthy before resuming work.
+
+For a planned cutover, run `sh backup.sh --keep-stopped`. Once the app stops, this mode leaves it stopped even on failure. Check `docker compose ps` and the command exit status. Never proceed with a failed backup or with the source controller still running. If abandoning the cutover, first stop the destination and reconcile any writes made there. Only then run `docker compose start app` on the original host and verify service health.
+
+Each `backups/<UTC timestamp>/` directory contains a database dump, build directory archive and checksums. A `.tmp` suffix means incomplete. Backups include password hashes, logs and cached source. Restrict access, encrypt copies and store them separately. Prometheus history and manual Grafana changes are excluded.
 
 Use `docker compose down` to stop and `sh start.sh` to restart. Adding `-v` removes persistent volumes. Before upgrading, back up data, securely transfer `.env`, `private/` and custom configuration, and retain the Compose project name and volumes. Editing `.env` cannot change an initialized database password.
 

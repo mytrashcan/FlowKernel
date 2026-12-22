@@ -488,7 +488,7 @@ Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the depl
 
 ## Roadmap
 
-The next milestone is sustained operation across separate hosts. Two workers on a single Linux runner now recover from an interrupted upload and complete [repeated direct and delayed transfers](docs/transfer-drill.md#github-linux-delay-test). A separate [ARM64 migration drill](docs/recovery.md#arm64-migration) transfers a backup between runners, checks the original download and runs a new build on an isolated mTLS worker container.
+The next milestone is sustained operation across separate hosts. Two workers on a single Linux runner now recover from an interrupted upload and complete [repeated direct and delayed transfers](docs/transfer-drill.md#github-linux-delay-test). The [ARM64 migration drill](docs/recovery.md#arm64-migration) keeps the source offline during cutover, restores on a second runner and checks that a queued build survives forced controller replacement.
 
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |

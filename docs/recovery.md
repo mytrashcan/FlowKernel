@@ -65,9 +65,16 @@ The Docker builds workflow sets `FLOWKERNEL_TEST_RECOVERY=1` for the source inte
 
 Run **Actions → ARM64 migration → Run workflow** on a trusted revision. The [workflow](../.github/workflows/migration.yml) uses two ephemeral Ubuntu ARM64 runners and the quick-start Compose stack. Each builds its own image from the same commit.
 
-1. The source registers a private HTTPS Git fixture, checks its revision, runs the bundled Go build and downloads the result. It records the run ID, revision, size and SHA-256 before calling the ARM64 package's `backup.sh`.
+1. The source registers a private HTTPS Git fixture, checks its revision, runs the bundled Go build and downloads the result. It records the run ID, revision, size and SHA-256 before requesting a cutover backup with `sh backup.sh --keep-stopped`. Only PostgreSQL may remain running. The source verifies the dump and retained file in an isolated database before transfer.
 2. The workflow transfers only the synthetic database dump, builds archive, checksums and test receipt. The destination compares the transfer against a separate digest from the source job, checks both backup files and requires an empty schema and build directory.
 3. The destination restores into fresh volumes with new database credentials. It signs in with the original test account, downloads the original artifact, compares its length and digest, checks the private Git revision using the restored credential and completes another build with a higher run ID on a separately enrolled mTLS worker container. The new worker credentials are generated on the destination and excluded from the backup.
+4. The destination drains the remote worker and queues a build pinned to it. The drill sends SIGKILL to the controller, replaces its container and reuses the database and build volumes. The same remote worker process must reconnect. The verifier checks both downloads, authenticated Git access, the drain flag and the queued ID before resuming the worker. That original ID must succeed on the same worker. The build list must contain exactly the three expected IDs.
+
+### Read the recovery timings
+
+The restore job summary reports whole seconds. The source-to-destination interval begins just before the backup command and includes runner scheduling, source verification, transfer and the destination image build. The destination-only timer starts with the outer archive check after PostgreSQL is ready. Its first checkpoint follows file extraction and database restore. The second includes controller startup, Git verification, a completed mTLS build and queueing the restart probe. The restart timer begins just before SIGKILL and ends after the recovered build and its artifact checks.
+
+These intervals measure a synthetic drill. Set recovery targets separately for the deployment. The drill interrupts a queued build, so it does not establish exactly-once behavior for a running job or measure data loss during a production incident.
 
 The fixture recreates the same Git content behind a fresh test CA on each runner. Only the controller and the fixture share the loopback interface. The test key and login are reproducible from the workflow run ID, and the disposable Git token is public. Treat the one-day workflow artifact as public test data. Never supply real projects, secrets or backups to this exercise.
 
