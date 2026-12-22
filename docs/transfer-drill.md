@@ -41,3 +41,27 @@ The last argument sets the batch count (1–20, default 3). Each batch queues ei
 - The comparison reports median batch times and candidate minus baseline in milliseconds. Positive deltas mean more time. Only compare matching revisions, platforms, payloads and batch counts. Record the raw reports alongside the environment notes.
 
 These are short, repeated end-to-end measurements with a compressible payload. They do not estimate network bandwidth or establish long-term availability. The [Docker workflow](../.github/workflows/docker.yml) logs a `TRANSFER_BASELINE` JSON record after the [interruption drill](remote-workers.md#interrupted-uploads). Its temporary repository has a run-specific revision. Use your own paired trials for physical-host comparisons.
+
+## GitHub Linux delay test
+
+The [Docker builds workflow](../.github/workflows/docker.yml) first cuts a connection during an upload and verifies recovery. It then exercises two worker processes on the same Ubuntu runner with the same Git revision in both phases. On pushes it runs three batches per phase. A manual run extends this to eight batches per phase, or 128 successful builds with 2 GiB of verified downloads across the pair, excluding the earlier interruption test. The backup and restore check follows both phases.
+
+```sh
+gh workflow run docker.yml --ref "$(git branch --show-current)"
+gh run list --workflow docker.yml --event workflow_dispatch --limit 1
+# After completion, replace RUN_ID with the selected run.
+gh run view RUN_ID --log | grep -E 'TRANSFER_(BASELINE|DELAYED|COMPARISON) '
+```
+
+The direct phase uses the two processes that completed the interruption drill. The second phase restarts those workers through separate loopback TCP relays. In each phase `satellite` connects using mTLS and `wing` uses the local listener. Each relay waits 3 ms before forwarding each stream chunk in each direction, serially per direction with backpressure. This adds both delay and a throughput constraint. It does not model a fixed 6 ms network round trip. The controller and download client communicate directly throughout.
+
+Each phase logs the following fields in addition to the batch results.
+
+| Field | What it measures |
+| --- | --- |
+| `usage.startKiB`, `peakKiB`, `endKiB` | Linux process RSS in KiB for the controller, satellite and wing in that order. The sampler reads `/proc/<pid>/status` at the boundaries and approximately once per second. Peaks are independent and can miss short spikes. |
+| `usage.storageGrowthBytes` | Change in apparent size of the controller build directory from GNU `du -sb`, including retained artifacts, logs and directory entries. |
+| `usage.elapsedMs` | Duration of the client session including login and verification. |
+| `upstreamBytes` | Bytes read from each worker by the delayed relays, including protocol traffic. |
+
+RSS excludes the database, relay process and build containers. The controller stays warm while the workers restart between phases. Direct always runs first. These samples can reveal regressions worth investigating, but cannot isolate the effect of latency, rule out memory leaks or establish behavior across physical hosts.
