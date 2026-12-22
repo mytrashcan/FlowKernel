@@ -254,3 +254,13 @@ Use optional protobuf fields on Poll and Heartbeat to report process samples. Th
 ### Prefer a different worker after lease loss
 
 Within the atomic claim query, exclude a fresh replacement from the previous worker's candidates for up to one second while a recently connected, idle peer can take it. Use the startup registry for platform and source grants and the database for activity and drain state. An idle peer is a preference, never a reservation. If it becomes busy or stops polling, the original worker can claim the job on a later poll. All candidates still pass the standard authorization checks. No extra retry or lease is created.
+
+## ADR 025 · Negotiate artifact upload size
+
+Each upload waits for the controller to validate the lease, lock the run, append bytes and acknowledge them. With fixed 256 KiB messages a 16 MiB file requires 64 successful calls. Preserve this ordered, one-in-flight protocol so a lost acknowledgement still requires checking only the last write.
+
+An accepted artifact upload can advertise `Ack.artifact_chunk_bytes`. Workers start every file at 256 KiB. After a full chunk completes in under 750 ms with at least 1 MiB advertised, the next request can carry 1 MiB. At three seconds or more, or without support, the next request uses 256 KiB. Between thresholds the size stays the same. Timing includes retries. The bounds leave margin under the five-second RPC deadline and prevent a size change on every small timing fluctuation.
+
+A retry always sends the original offset and bytes. It cannot split an ambiguous write after a timeout. A connection that slows abruptly can still exhaust the existing retry budget. The 64 MiB artifact limit, final digest verification and lease rules remain in force. Both gRPC listeners admit up to 1 MiB plus 8 KiB of envelope space per message. File-specific validation still limits logs to 256 KiB per request and step metadata to 64 KiB total. Larger requests cost more buffer memory per active stream.
+
+Legacy clients ignore the additional acknowledgement field. A legacy server omits it, keeping a new client on small requests. The [paired benchmark](transfer-drill.md#compare-worker-revisions) uses the same controller with both worker versions.

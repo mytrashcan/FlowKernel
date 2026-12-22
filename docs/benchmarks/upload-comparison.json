@@ -1,0 +1,1172 @@
+[
+  {
+    "id": 50962608544,
+    "phases": [
+      {
+        "label": "DIRECT_OLD",
+        "source": "dag",
+        "revision": "8cc9d524e49d98810d072274df6a1041c1421dd8",
+        "platform": "linux/amd64",
+        "bytes": 16777216,
+        "digest": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+        "batches": [
+          {
+            "ids": [
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 7063,
+            "downloadMs": 351
+          },
+          {
+            "ids": [
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 7069,
+            "downloadMs": 307
+          }
+        ],
+        "usage": {
+          "elapsedMs": 14953,
+          "storageGrowthBytes": 268441359,
+          "samples": 16,
+          "startKiB": [
+            418944,
+            16152,
+            15156
+          ],
+          "peakKiB": [
+            491084,
+            26228,
+            27300
+          ],
+          "endKiB": [
+            473312,
+            25900,
+            27300
+          ]
+        }
+      },
+      {
+        "label": "DIRECT_NEW",
+        "source": "dag",
+        "revision": "8cc9d524e49d98810d072274df6a1041c1421dd8",
+        "platform": "linux/amd64",
+        "bytes": 16777216,
+        "digest": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+        "batches": [
+          {
+            "ids": [
+              47,
+              48,
+              49,
+              50,
+              51,
+              52,
+              53,
+              54
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 6786,
+            "downloadMs": 327
+          },
+          {
+            "ids": [
+              55,
+              56,
+              57,
+              58,
+              59,
+              60,
+              61,
+              62
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 6504,
+            "downloadMs": 295
+          }
+        ],
+        "usage": {
+          "elapsedMs": 14056,
+          "storageGrowthBytes": 268441036,
+          "samples": 16,
+          "startKiB": [
+            473328,
+            16572,
+            15496
+          ],
+          "peakKiB": [
+            532668,
+            34576,
+            34788
+          ],
+          "endKiB": [
+            532668,
+            33256,
+            33224
+          ]
+        }
+      },
+      {
+        "label": "DIRECT_NEW",
+        "source": "dag",
+        "revision": "8cc9d524e49d98810d072274df6a1041c1421dd8",
+        "platform": "linux/amd64",
+        "bytes": 16777216,
+        "digest": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+        "batches": [
+          {
+            "ids": [
+              63,
+              64,
+              65,
+              66,
+              67,
+              68,
+              69,
+              70
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 6782,
+            "downloadMs": 321
+          },
+          {
+            "ids": [
+              71,
+              72,
+              73,
+              74,
+              75,
+              76,
+              77,
+              78
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 6489,
+            "downloadMs": 308
+          }
+        ],
+        "usage": {
+          "elapsedMs": 14044,
+          "storageGrowthBytes": 268441682,
+          "samples": 16,
+          "startKiB": [
+            532808,
+            16344,
+            15332
+          ],
+          "peakKiB": [
+            579656,
+            32652,
+            31136
+          ],
+          "endKiB": [
+            579656,
+            32652,
+            31136
+          ]
+        }
+      },
+      {
+        "label": "DIRECT_OLD",
+        "source": "dag",
+        "revision": "8cc9d524e49d98810d072274df6a1041c1421dd8",
+        "platform": "linux/amd64",
+        "bytes": 16777216,
+        "digest": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+        "batches": [
+          {
+            "ids": [
+              79,
+              80,
+              81,
+              82,
+              83,
+              84,
+              85,
+              86
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 6744,
+            "downloadMs": 303
+          },
+          {
+            "ids": [
+              87,
+              88,
+              89,
+              90,
+              91,
+              92,
+              93,
+              94
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 7035,
+            "downloadMs": 291
+          }
+        ],
+        "usage": {
+          "elapsedMs": 14519,
+          "storageGrowthBytes": 268442321,
+          "samples": 16,
+          "startKiB": [
+            579788,
+            16368,
+            15300
+          ],
+          "peakKiB": [
+            605452,
+            29184,
+            26632
+          ],
+          "endKiB": [
+            605452,
+            29184,
+            26632
+          ]
+        }
+      },
+      {
+        "label": "DELAYED_OLD",
+        "source": "dag",
+        "revision": "8cc9d524e49d98810d072274df6a1041c1421dd8",
+        "platform": "linux/amd64",
+        "bytes": 16777216,
+        "digest": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+        "batches": [
+          {
+            "ids": [
+              95,
+              96,
+              97,
+              98,
+              99,
+              100,
+              101,
+              102
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 26523,
+            "downloadMs": 295
+          },
+          {
+            "ids": [
+              103,
+              104,
+              105,
+              106,
+              107,
+              108,
+              109,
+              110
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 25985,
+            "downloadMs": 278
+          }
+        ],
+        "usage": {
+          "elapsedMs": 53237,
+          "storageGrowthBytes": 268441845,
+          "samples": 55,
+          "startKiB": [
+            605452,
+            15792,
+            14800
+          ],
+          "peakKiB": [
+            606024,
+            28672,
+            26936
+          ],
+          "endKiB": [
+            472396,
+            28672,
+            26936
+          ]
+        }
+      },
+      {
+        "label": "DELAYED_NEW",
+        "source": "dag",
+        "revision": "8cc9d524e49d98810d072274df6a1041c1421dd8",
+        "platform": "linux/amd64",
+        "bytes": 16777216,
+        "digest": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+        "batches": [
+          {
+            "ids": [
+              111,
+              112,
+              113,
+              114,
+              115,
+              116,
+              117,
+              118
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 12797,
+            "downloadMs": 330
+          },
+          {
+            "ids": [
+              119,
+              120,
+              121,
+              122,
+              123,
+              124,
+              125,
+              126
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 12769,
+            "downloadMs": 284
+          }
+        ],
+        "usage": {
+          "elapsedMs": 26326,
+          "storageGrowthBytes": 268442485,
+          "samples": 28,
+          "startKiB": [
+            472396,
+            15908,
+            14952
+          ],
+          "peakKiB": [
+            501664,
+            33892,
+            33404
+          ],
+          "endKiB": [
+            489940,
+            33892,
+            33404
+          ]
+        }
+      },
+      {
+        "label": "DELAYED_NEW",
+        "source": "dag",
+        "revision": "8cc9d524e49d98810d072274df6a1041c1421dd8",
+        "platform": "linux/amd64",
+        "bytes": 16777216,
+        "digest": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+        "batches": [
+          {
+            "ids": [
+              127,
+              128,
+              129,
+              130,
+              131,
+              132,
+              133,
+              134
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 12762,
+            "downloadMs": 269
+          },
+          {
+            "ids": [
+              135,
+              136,
+              137,
+              138,
+              139,
+              140,
+              141,
+              142
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 12508,
+            "downloadMs": 260
+          }
+        ],
+        "usage": {
+          "elapsedMs": 25934,
+          "storageGrowthBytes": 268441518,
+          "samples": 27,
+          "startKiB": [
+            489940,
+            15876,
+            15032
+          ],
+          "peakKiB": [
+            509144,
+            34612,
+            30788
+          ],
+          "endKiB": [
+            496252,
+            34612,
+            30788
+          ]
+        }
+      },
+      {
+        "label": "DELAYED_OLD",
+        "source": "dag",
+        "revision": "8cc9d524e49d98810d072274df6a1041c1421dd8",
+        "platform": "linux/amd64",
+        "bytes": 16777216,
+        "digest": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+        "batches": [
+          {
+            "ids": [
+              143,
+              144,
+              145,
+              146,
+              147,
+              148,
+              149,
+              150
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 26705,
+            "downloadMs": 275
+          },
+          {
+            "ids": [
+              151,
+              152,
+              153,
+              154,
+              155,
+              156,
+              157,
+              158
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 26178,
+            "downloadMs": 279
+          }
+        ],
+        "usage": {
+          "elapsedMs": 53581,
+          "storageGrowthBytes": 268441520,
+          "samples": 55,
+          "startKiB": [
+            496256,
+            15636,
+            14940
+          ],
+          "peakKiB": [
+            502008,
+            29172,
+            28604
+          ],
+          "endKiB": [
+            493652,
+            29012,
+            27772
+          ]
+        }
+      }
+    ],
+    "UPLOAD_DIRECT": {
+      "baseline": {
+        "verifiedMiB": 512,
+        "medianBuildMs": 7049,
+        "medianDownloadMs": 305
+      },
+      "candidate": {
+        "verifiedMiB": 512,
+        "medianBuildMs": 6643,
+        "medianDownloadMs": 314.5
+      },
+      "buildDeltaMs": -406,
+      "downloadDeltaMs": 9.5
+    },
+    "UPLOAD_DELAYED": {
+      "baseline": {
+        "verifiedMiB": 512,
+        "medianBuildMs": 26350.5,
+        "medianDownloadMs": 278.5
+      },
+      "candidate": {
+        "verifiedMiB": 512,
+        "medianBuildMs": 12765.5,
+        "medianDownloadMs": 276.5
+      },
+      "buildDeltaMs": -13585,
+      "downloadDeltaMs": -2
+    },
+    "Restore verified": {
+      "tables": {
+        "audit_event": 440,
+        "ci_build": 159,
+        "flyway_schema_history": 20,
+        "job": 5,
+        "job_run": 159,
+        "job_schedule": 0,
+        "operator_account": 2,
+        "pipeline_run": 0,
+        "worker_node": 4,
+        "project_grant": 1,
+        "project_secret": 1,
+        "build_retention": 1,
+        "managed_source": 3,
+        "deployment": 7,
+        "github_delivery": 5,
+        "build_notification": 7,
+        "notification_target": 1
+      },
+      "binaries": 148,
+      "checksums": 310,
+      "identityInsert": true
+    }
+  },
+  {
+    "id": 50962678000,
+    "phases": [
+      {
+        "label": "DIRECT_OLD",
+        "source": "dag",
+        "revision": "5d5a83871d1ef9788faefd1d4f2d73400a14a592",
+        "platform": "linux/amd64",
+        "bytes": 16777216,
+        "digest": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+        "batches": [
+          {
+            "ids": [
+              31,
+              32,
+              33,
+              34,
+              35,
+              36,
+              37,
+              38
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 5961,
+            "downloadMs": 350
+          },
+          {
+            "ids": [
+              39,
+              40,
+              41,
+              42,
+              43,
+              44,
+              45,
+              46
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 5728,
+            "downloadMs": 356
+          }
+        ],
+        "usage": {
+          "elapsedMs": 12568,
+          "storageGrowthBytes": 268441682,
+          "samples": 14,
+          "startKiB": [
+            443984,
+            16368,
+            15376
+          ],
+          "peakKiB": [
+            515940,
+            28768,
+            27284
+          ],
+          "endKiB": [
+            515940,
+            28768,
+            27284
+          ]
+        }
+      },
+      {
+        "label": "DIRECT_NEW",
+        "source": "dag",
+        "revision": "5d5a83871d1ef9788faefd1d4f2d73400a14a592",
+        "platform": "linux/amd64",
+        "bytes": 16777216,
+        "digest": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+        "batches": [
+          {
+            "ids": [
+              47,
+              48,
+              49,
+              50,
+              51,
+              52,
+              53,
+              54
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 5721,
+            "downloadMs": 330
+          },
+          {
+            "ids": [
+              55,
+              56,
+              57,
+              58,
+              59,
+              60,
+              61,
+              62
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 5457,
+            "downloadMs": 310
+          }
+        ],
+        "usage": {
+          "elapsedMs": 11982,
+          "storageGrowthBytes": 268442003,
+          "samples": 13,
+          "startKiB": [
+            515940,
+            16284,
+            15196
+          ],
+          "peakKiB": [
+            539956,
+            37100,
+            31904
+          ],
+          "endKiB": [
+            539956,
+            37100,
+            31240
+          ]
+        }
+      },
+      {
+        "label": "DIRECT_NEW",
+        "source": "dag",
+        "revision": "5d5a83871d1ef9788faefd1d4f2d73400a14a592",
+        "platform": "linux/amd64",
+        "bytes": 16777216,
+        "digest": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+        "batches": [
+          {
+            "ids": [
+              63,
+              64,
+              65,
+              66,
+              67,
+              68,
+              69,
+              70
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 5704,
+            "downloadMs": 328
+          },
+          {
+            "ids": [
+              71,
+              72,
+              73,
+              74,
+              75,
+              76,
+              77,
+              78
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 5458,
+            "downloadMs": 301
+          }
+        ],
+        "usage": {
+          "elapsedMs": 11943,
+          "storageGrowthBytes": 268442005,
+          "samples": 13,
+          "startKiB": [
+            539964,
+            16324,
+            15272
+          ],
+          "peakKiB": [
+            547100,
+            34856,
+            32420
+          ],
+          "endKiB": [
+            547084,
+            34856,
+            32308
+          ]
+        }
+      },
+      {
+        "label": "DIRECT_OLD",
+        "source": "dag",
+        "revision": "5d5a83871d1ef9788faefd1d4f2d73400a14a592",
+        "platform": "linux/amd64",
+        "bytes": 16777216,
+        "digest": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+        "batches": [
+          {
+            "ids": [
+              79,
+              80,
+              81,
+              82,
+              83,
+              84,
+              85,
+              86
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 5696,
+            "downloadMs": 320
+          },
+          {
+            "ids": [
+              87,
+              88,
+              89,
+              90,
+              91,
+              92,
+              93,
+              94
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 5713,
+            "downloadMs": 313
+          }
+        ],
+        "usage": {
+          "elapsedMs": 12198,
+          "storageGrowthBytes": 268442324,
+          "samples": 14,
+          "startKiB": [
+            547092,
+            16612,
+            15676
+          ],
+          "peakKiB": [
+            814780,
+            29340,
+            27572
+          ],
+          "endKiB": [
+            814780,
+            29340,
+            27572
+          ]
+        }
+      },
+      {
+        "label": "DELAYED_OLD",
+        "source": "dag",
+        "revision": "5d5a83871d1ef9788faefd1d4f2d73400a14a592",
+        "platform": "linux/amd64",
+        "bytes": 16777216,
+        "digest": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+        "batches": [
+          {
+            "ids": [
+              95,
+              96,
+              97,
+              98,
+              99,
+              100,
+              101,
+              102
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 25206,
+            "downloadMs": 332
+          },
+          {
+            "ids": [
+              103,
+              104,
+              105,
+              106,
+              107,
+              108,
+              109,
+              110
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 24423,
+            "downloadMs": 295
+          }
+        ],
+        "usage": {
+          "elapsedMs": 50423,
+          "storageGrowthBytes": 268441683,
+          "samples": 52,
+          "startKiB": [
+            814780,
+            15904,
+            14880
+          ],
+          "peakKiB": [
+            829172,
+            29468,
+            27952
+          ],
+          "endKiB": [
+            829172,
+            29468,
+            27896
+          ]
+        }
+      },
+      {
+        "label": "DELAYED_NEW",
+        "source": "dag",
+        "revision": "5d5a83871d1ef9788faefd1d4f2d73400a14a592",
+        "platform": "linux/amd64",
+        "bytes": 16777216,
+        "digest": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+        "batches": [
+          {
+            "ids": [
+              111,
+              112,
+              113,
+              114,
+              115,
+              116,
+              117,
+              118
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 11767,
+            "downloadMs": 305
+          },
+          {
+            "ids": [
+              119,
+              120,
+              121,
+              122,
+              123,
+              124,
+              125,
+              126
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 11274,
+            "downloadMs": 306
+          }
+        ],
+        "usage": {
+          "elapsedMs": 23804,
+          "storageGrowthBytes": 268441843,
+          "samples": 25,
+          "startKiB": [
+            829172,
+            15576,
+            14764
+          ],
+          "peakKiB": [
+            830028,
+            33392,
+            33152
+          ],
+          "endKiB": [
+            830028,
+            33172,
+            33152
+          ]
+        }
+      },
+      {
+        "label": "DELAYED_NEW",
+        "source": "dag",
+        "revision": "5d5a83871d1ef9788faefd1d4f2d73400a14a592",
+        "platform": "linux/amd64",
+        "bytes": 16777216,
+        "digest": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+        "batches": [
+          {
+            "ids": [
+              127,
+              128,
+              129,
+              130,
+              131,
+              132,
+              133,
+              134
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 11994,
+            "downloadMs": 305
+          },
+          {
+            "ids": [
+              135,
+              136,
+              137,
+              138,
+              139,
+              140,
+              141,
+              142
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 11736,
+            "downloadMs": 282
+          }
+        ],
+        "usage": {
+          "elapsedMs": 24474,
+          "storageGrowthBytes": 268441842,
+          "samples": 26,
+          "startKiB": [
+            830028,
+            15252,
+            14656
+          ],
+          "peakKiB": [
+            830672,
+            34628,
+            33596
+          ],
+          "endKiB": [
+            830672,
+            34628,
+            32220
+          ]
+        }
+      },
+      {
+        "label": "DELAYED_OLD",
+        "source": "dag",
+        "revision": "5d5a83871d1ef9788faefd1d4f2d73400a14a592",
+        "platform": "linux/amd64",
+        "bytes": 16777216,
+        "digest": "080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e",
+        "batches": [
+          {
+            "ids": [
+              143,
+              144,
+              145,
+              146,
+              147,
+              148,
+              149,
+              150
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 24123,
+            "downloadMs": 311
+          },
+          {
+            "ids": [
+              151,
+              152,
+              153,
+              154,
+              155,
+              156,
+              157,
+              158
+            ],
+            "split": {
+              "satellite": 4,
+              "wing": 4
+            },
+            "buildMs": 23864,
+            "downloadMs": 281
+          }
+        ],
+        "usage": {
+          "elapsedMs": 48735,
+          "storageGrowthBytes": 268442486,
+          "samples": 50,
+          "startKiB": [
+            830672,
+            15552,
+            14876
+          ],
+          "peakKiB": [
+            831756,
+            29236,
+            27008
+          ],
+          "endKiB": [
+            831756,
+            28840,
+            27008
+          ]
+        }
+      }
+    ],
+    "UPLOAD_DIRECT": {
+      "baseline": {
+        "verifiedMiB": 512,
+        "medianBuildMs": 5720.5,
+        "medianDownloadMs": 335
+      },
+      "candidate": {
+        "verifiedMiB": 512,
+        "medianBuildMs": 5581,
+        "medianDownloadMs": 319
+      },
+      "buildDeltaMs": -139.5,
+      "downloadDeltaMs": -16
+    },
+    "UPLOAD_DELAYED": {
+      "baseline": {
+        "verifiedMiB": 512,
+        "medianBuildMs": 24273,
+        "medianDownloadMs": 303
+      },
+      "candidate": {
+        "verifiedMiB": 512,
+        "medianBuildMs": 11751.5,
+        "medianDownloadMs": 305
+      },
+      "buildDeltaMs": -12521.5,
+      "downloadDeltaMs": 2
+    },
+    "Restore verified": {
+      "tables": {
+        "audit_event": 440,
+        "ci_build": 159,
+        "flyway_schema_history": 20,
+        "job": 5,
+        "job_run": 159,
+        "job_schedule": 0,
+        "operator_account": 2,
+        "pipeline_run": 0,
+        "worker_node": 4,
+        "project_grant": 1,
+        "project_secret": 1,
+        "build_retention": 1,
+        "managed_source": 3,
+        "deployment": 7,
+        "github_delivery": 5,
+        "build_notification": 7,
+        "notification_target": 1
+      },
+      "binaries": 148,
+      "checksums": 311,
+      "identityInsert": true
+    }
+  }
+]

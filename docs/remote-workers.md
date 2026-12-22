@@ -125,6 +125,10 @@ The controller received a 1,867,561-byte ARM64 executable. Its SHA-256 matched t
 
 To repeat the failure check with the tunnel above, start a long-running trusted build, close the SSH session after the run enters `RUNNING`, wait for lease recovery and check the run history and artifact endpoint. Reconnect the worker and submit a fresh build. This drill checks interruption handling. It does not test automatic failover.
 
+## Artifact upload sizes
+
+The worker starts each artifact at 256 KiB per request. A supporting controller can acknowledge a larger limit. On a responsive connection a 16 MiB artifact can then take 17 requests instead of 64. Slow acknowledgements reduce the size of subsequent requests. No configuration change is needed. During a rolling upgrade, older peers keep the 256 KiB behavior. See [the protocol decision](architecture.md#adr-025--negotiate-artifact-upload-size) for retry rules and memory costs, and the [paired results](transfer-drill.md#paired-upload-results) for timing and worker RSS.
+
 ## Interrupted uploads
 
 The controller rechecks upload markers every ten seconds. A failed cleanup retains its marker for another pass without delaying other runs. Only terminal attempts without an accepted digest lose their partial artifact. Logs remain available under the normal retention policy.

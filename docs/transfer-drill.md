@@ -65,3 +65,34 @@ Each phase logs the following fields in addition to the batch results.
 | `upstreamBytes` | Bytes read from each worker by the delayed relays, including protocol traffic. |
 
 RSS excludes the database, relay process and build containers. The controller stays warm while the workers restart between phases. Direct always runs first. These samples can reveal regressions worth investigating, but cannot isolate the effect of latency, rule out memory leaks or establish behavior across physical hosts.
+
+## Compare worker revisions
+
+Run the Docker builds workflow on the branch containing the change. This mode replaces the standard direct and delayed phases. It retains the interruption test, download checks and restore drill.
+
+```sh
+gh workflow run docker.yml --ref "$(git branch --show-current)" -f compare_uploads=true
+gh run list --workflow docker.yml --event workflow_dispatch --limit 2
+gh run view RUN_ID --log | grep -E '(TRANSFER|UPLOAD)_(DIRECT|DELAYED)'
+```
+
+The workflow builds the fixed-size worker from [78e5405](https://github.com/mytrashcan/FlowKernel/commit/78e5405106aefc5e0cfc0ed8a35900b3dce32ca6) and the candidate with the same Go toolchain. It runs both against the candidate controller and a single test repository on one Linux AMD64 runner. The old client ignores the new acknowledgement field. This isolates worker behavior and exercises rolling upgrade compatibility.
+
+Within each connection mode the order is old, new, new, old. Both worker processes restart before each phase. Each phase has two batches of eight 16 MiB artifacts. Each variant therefore produces four batch times and 512 MiB of verified output per mode. The two modes together verify 2 GiB per workflow run. The controller remains warm. Compare paired medians within each workflow run because separate runners have different resources and fixture revisions.
+
+The build interval includes queueing, source transfer, a one-second fixture sleep, file creation, upload and observation of success. Download timing includes independent size and SHA-256 verification. The test does not measure raw wire throughput. The delayed relay adds per-chunk backpressure on loopback. Results cannot predict a specific WAN or OCI latency.
+
+## Paired upload results
+
+Two GitHub Actions runs tested [9fc8f2d](https://github.com/mytrashcan/FlowKernel/commit/9fc8f2d41838065833e0fd6c8e60737e95e5dcb6) with the fixed-size and negotiated workers described above. Each cell is the median of four batches of eight jobs. Reduction is the difference in median completion time divided by the fixed-size median.
+
+| Trial | Connection | Fixed 256 KiB (ms) | Negotiated (ms) | Reduction |
+| --- | --- | ---: | ---: | ---: |
+| [1](https://github.com/mytrashcan/FlowKernel/actions/runs/50962608544) | Direct | 7,049 | 6,643 | 5.8% |
+| 1 | Delayed | 26,350.5 | 12,765.5 | 51.6% |
+| [2](https://github.com/mytrashcan/FlowKernel/actions/runs/50962678000) | Direct | 5,720.5 | 5,581 | 2.4% |
+| 2 | Delayed | 24,273 | 11,751.5 | 51.6% |
+
+The delayed batches consistently benefited from fewer acknowledgement waits. Direct differences were small relative to the 250 ms polling interval, especially in trial 2. Download verification changed by at most 16 ms in either direction. Across all phases the highest sampled RSS for any single worker rose from 28.8 MiB to 36.2 MiB. Samples include runtime memory and are not a measure of the buffer alone.
+
+All 256 paired builds passed size and digest checks (4 GiB total). Each run also recovered from a separate interrupted upload and verified 148 stored artifacts after restore. [Phase data, batch times and resource samples](benchmarks/upload-comparison.json)
