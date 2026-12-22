@@ -30,6 +30,8 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm run check
+      - name: Test transfer reports and integrity checks
+        run: node --test scripts/test-transfers.mjs
       - name: Check Go formatting and static analysis
         working-directory: worker
         run: |

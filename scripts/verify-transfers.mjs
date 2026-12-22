@@ -40,7 +40,10 @@ export async function verifyTransfers({
 }) {
   const bytes = 16 * 1024 * 1024
   const digest = createHash('sha256').update(Buffer.alloc(bytes)).digest('hex')
-  await copyFile(new URL('./fixtures/transfer.yml', import.meta.url), join(source.origin, '.flowkernel.yml'))
+  await copyFile(
+    new URL('./fixtures/transfer.yml', import.meta.url),
+    join(source.origin, '.flowkernel.yml'),
+  )
   git(source, 'commit', '-qam', 'Exercise interrupted transfer')
   const { revision } = await json('builds/source?source=dag')
   const submit = (retry) =>

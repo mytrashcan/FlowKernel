@@ -30,6 +30,10 @@ export async function exercise({ request, source, revision, platform, workers, r
   const measured = []
   const seen = new Set()
   for (let i = 0; i < rounds; i++) {
+    const projects = await json('builds/sources')
+    const eligible = projects.find((p) => p.id === source)?.targets ?? []
+    const pool = eligible.filter((t) => t.platform === platform).map((t) => t.name)
+    assert.deepEqual(pool.sort(), [...workers].sort(), 'Expected a dedicated two-worker pool')
     const head = await json('builds/source?source=' + source)
     assert.equal(head.revision, revision, 'Fixture revision changed')
     const start = performance.now()
@@ -63,8 +67,10 @@ export async function exercise({ request, source, revision, platform, workers, r
     const end = performance.now()
     assert.ok([...split.values()].every(Boolean), 'Both workers must finish work in each batch')
     measured.push({
-      ids, split: Object.fromEntries(split),
-      buildMs: Math.round(built - start), downloadMs: Math.round(end - built),
+      ids,
+      split: Object.fromEntries(split),
+      buildMs: Math.round(built - start),
+      downloadMs: Math.round(end - built),
     })
   }
   return { source, revision, platform, bytes, digest, batches: measured }

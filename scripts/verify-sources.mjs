@@ -801,8 +801,14 @@ try {
     })
     const { runTransfers } = await import('./run-transfers.mjs')
     const report = await runTransfers({
-      port: Number(new URL(base).port), username: 'admin', password: admin,
-      source: 'dag', revision: transferRevision, platform, workers: ['satellite', 'wing'], rounds: 3,
+      port: Number(new URL(base).port),
+      username: 'admin',
+      password: admin,
+      source: 'dag',
+      revision: transferRevision,
+      platform,
+      workers: ['satellite', 'wing'],
+      rounds: 3,
     })
     console.log('TRANSFER_BASELINE', JSON.stringify(report))
   }

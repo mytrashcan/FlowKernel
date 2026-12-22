@@ -13,7 +13,8 @@ export async function runTransfers({ port, username, password, ...options }) {
       signal: AbortSignal.timeout(60000),
       redirect: 'error',
       headers: {
-        cookie, 'X-CSRF-TOKEN': csrf,
+        cookie,
+        'X-CSRF-TOKEN': csrf,
         ...(form ? {} : { 'Content-Type': 'application/json' }),
       },
       method: body ? 'POST' : 'GET',
@@ -46,7 +47,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     port: Number(process.env.FLOWKERNEL_PORT || 8787),
     username: process.env.FK_USER,
     password: process.env.FK_PASSWORD,
-    source, revision, platform, workers: [first, second], rounds: Number(rounds),
+    source,
+    revision,
+    platform,
+    workers: [first, second],
+    rounds: Number(rounds),
   })
   console.log(JSON.stringify(result))
 }

@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createHash } from 'node:crypto'
+import { exercise, verifyDownload } from './transfer-load.mjs'
+import { compare } from './compare-transfers.mjs'
+
+const payload = Buffer.alloc(16 * 2 ** 20)
+const sha256 = createHash('sha256').update(payload).digest('hex')
+const options = {
+  source: 'fixture',
+  revision: 'a'.repeat(40),
+  platform: 'linux/arm64',
+  workers: ['east', 'west'],
+  rounds: 2,
+}
+
+function controller(override = {}) {
+  const rows = []
+  return async (path, status, body) => {
+    if (path === 'builds/sources')
+      return Response.json([
+        {
+          id: options.source,
+          targets: options.workers.map((name) => ({ name, platform: options.platform })),
+        },
+      ])
+    if (path.startsWith('builds/source?')) return Response.json({ revision: options.revision })
+    if (path === 'builds') {
+      assert.deepEqual(body, {
+        source: 'fixture',
+        revision: options.revision,
+        platform: 'linux/arm64',
+      })
+      const id = rows.length + 1
+      rows.unshift({
+        run_id: id,
+        worker_name: id % 2 ? 'east' : 'west',
+        status: 'SUCCEEDED',
+        sha256,
+        revision: body.revision,
+        ...override,
+      })
+      return Response.json({ id })
+    }
+    if (path === 'builds?source=fixture') return Response.json(rows)
+    assert.match(path, /^builds\/\d+\/artifact$/)
+    return { body: [payload] }
+  }
+}
+
+test('pin the revision and count each batch independently', async () => {
+  const report = await exercise({ ...options, request: controller() })
+  assert.deepEqual(
+    report.batches.map((b) => b.split),
+    [
+      { east: 4, west: 4 },
+      { east: 4, west: 4 },
+    ],
+  )
+  for (const b of report.batches) Object.assign(b, { buildMs: 100, downloadMs: 10 })
+  const second = structuredClone(report)
+  second.batches[1].buildMs = 140
+  const result = compare(report, second)
+  assert.equal(result.baseline.verifiedMiB, 256)
+  assert.equal(result.buildDeltaMs, 20)
+  assert.throws(() => compare(report, { ...second, revision: 'b'.repeat(40) }), /revision/)
+  assert.throws(() => compare(report, { ...second, batches: [] }), /batch count/)
+  second.batches[1].ids[0] = 1
+  assert.throws(() => compare(report, second), /run ID/)
+})
+
+test('reject invalid options and moved branches before creating builds', async () => {
+  for (const rounds of [0, 21, 1.5]) await assert.rejects(exercise({ ...options, rounds }))
+  await assert.rejects(exercise({ ...options, workers: ['east', 'east'] }))
+  await assert.rejects(
+    exercise({ ...options, request: controller(), workers: ['east', 'extra'] }),
+    /dedicated/,
+  )
+  let calls = 0
+  const request = async (path) => {
+    if (path === 'builds/sources') return controller()(path)
+    calls++
+    return Response.json({ revision: 'b'.repeat(40) })
+  }
+  await assert.rejects(exercise({ ...options, request }), /revision changed/)
+  assert.equal(calls, 1)
+})
+
+test('reject failed jobs, wrong workers, single-worker batches and invalid digests', async () => {
+  for (const [override, message] of [
+    [{ status: 'FAILED' }, /FAILED/],
+    [{ worker_name: 'north' }, /Unexpected worker/],
+    [{ worker_name: 'east' }, /Both workers/],
+    [{ sha256: 'wrong' }, /checksum/],
+  ])
+    await assert.rejects(exercise({ ...options, request: controller(override) }), message)
+})
+
+test('reject truncated, oversized or silently corrupted downloads', async () => {
+  await assert.rejects(verifyDownload({ body: [payload.subarray(1)] }), /Incomplete/)
+  await assert.rejects(verifyDownload({ body: [payload, Buffer.of(1)] }), /Oversized/)
+  await assert.rejects(verifyDownload({ body: [Buffer.alloc(payload.length, 1)] }), /checksum/)
+})
