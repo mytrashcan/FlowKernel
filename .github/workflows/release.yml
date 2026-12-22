@@ -48,6 +48,12 @@ jobs:
           git switch --detach "refs/tags/$VERSION_TAG"
       - name: Build and exercise the native image
         run: |
+          # A manual run starts on main. Verify the demo against the requested tag commit.
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$VERSION_TAG" != "$GITHUB_REF_NAME" ]]; then
+            GITHUB_SHA=$(git rev-parse "refs/tags/$VERSION_TAG^{commit}")
+            test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+            export GITHUB_SHA
+          fi
           git bundle create infra/quickstart/source.bundle HEAD
           git rev-parse HEAD > infra/quickstart/REVISION
           FLOWKERNEL_IMAGE=127.0.0.1:1/flowkernel:unavailable sh quickstart.sh
