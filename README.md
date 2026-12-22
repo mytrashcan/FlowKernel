@@ -484,7 +484,7 @@ The next milestone is sustained operation across separate hosts. In CI, two conc
 
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |
-| **Worker reliability** | Extend the [interrupted upload drill](docs/remote-workers.md#interrupted-uploads) to sustained workloads on separate hosts. | Compare repeated large transfers with the single-host baseline. |
+| **Worker reliability** | Extend the [interrupted upload drill](docs/remote-workers.md#interrupted-uploads) to sustained workloads on separate hosts. | Compare [repeated 16 MiB transfers](docs/transfer-drill.md) against a matched single-host baseline. |
 | **Disaster recovery** | Repeat the [ARM64 migration drill](docs/recovery.md#arm64-migration) on the target infrastructure. | Record downtime and verify private Git access, retained downloads and a new build after cutover. |
 | **v1.0 target · Internal pilot** | Run the [internal pilot](docs/internal-pilot.md) with a trusted project and a disposable deployment target. | Have separate operators reproduce a deployment, a rollback and a backup restore from the published instructions. |
 
