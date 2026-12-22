@@ -5,6 +5,13 @@ on:
     tags: ['v*']
     paths: ['quickstart.sh', 'infra/quickstart/**', 'infra/arm64/init-db.sh', 'scripts/verify-quickstart.py', 'scripts/profile-demo.py', '.github/workflows/release.yml', 'frontend/**', 'examples/ci/**', 'server/**', 'worker/**']
   workflow_dispatch:
+    inputs:
+      resume_tag:
+        description: 'Optional existing unpublished version tag to resume from main'
+        type: string
+        required: false
+env:
+  VERSION_TAG: ${{ inputs.resume_tag || github.ref_name }}
 permissions:
   contents: read
 jobs:
@@ -25,6 +32,20 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Verify and select the unpublished tag for recovery
+        if: inputs.resume_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$VERSION_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor "refs/tags/$VERSION_TAG" HEAD
+          published=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[].tag_name')
+          if grep -Fxq "$VERSION_TAG" <<<"$published"; then
+            echo "Release already exists" >&2
+            exit 1
+          fi
+          git switch --detach "refs/tags/$VERSION_TAG"
       - name: Build and exercise the native image
         run: |
           git bundle create infra/quickstart/source.bundle HEAD
@@ -42,18 +63,29 @@ jobs:
           python3 scripts/verify-quickstart.py
           sh quickstart.sh stop
       - name: Push tested architecture on version tags
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || inputs.resume_tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(node -p "require('./frontend/package.json').version")
-          test "$GITHUB_REF_NAME" = "v$version"
-          image="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_REF_NAME-${{ matrix.arch }}"
+          test "$VERSION_TAG" = "v$version"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION_TAG-${{ matrix.arch }}"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker tag flowkernel-local:flowkernel-demo "$image"
-          docker push "$image"
+          if ! docker push "$image"; then
+            # Retry the tested local image with an independent registry client.
+            if ! command -v skopeo >/dev/null; then
+              sudo apt-get update -qq
+              sudo apt-get install -y skopeo
+            fi
+            archive="$RUNNER_TEMP/flowkernel.tar"
+            docker save -o "$archive" "$image"
+            skopeo copy --retry-times 3 --dest-authfile "$HOME/.docker/config.json" \
+              "docker-archive:$archive" "docker://$image"
+          fi
+          docker buildx imagetools inspect "$image"
   release:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || inputs.resume_tag != ''
     needs: native
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -65,11 +97,25 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Verify and select the unpublished tag for recovery
+        if: inputs.resume_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$VERSION_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor "refs/tags/$VERSION_TAG" HEAD
+          published=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[].tag_name')
+          if grep -Fxq "$VERSION_TAG" <<<"$published"; then
+            echo "Release already exists" >&2
+            exit 1
+          fi
+          git switch --detach "refs/tags/$VERSION_TAG"
       - name: Publish image index and checksummed downloads
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_REF_NAME"
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION_TAG"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker buildx imagetools create -t "$image" "$image-amd64" "$image-arm64"
           docker buildx imagetools inspect "$image"
@@ -83,10 +129,10 @@ jobs:
           git bundle create infra/quickstart/source.bundle HEAD
           git bundle verify infra/quickstart/source.bundle
           git rev-parse HEAD > infra/quickstart/REVISION
-          tar -czf "downloads/FlowKernel-$GITHUB_REF_NAME.tar.gz" quickstart.sh infra/quickstart/compose.yaml infra/quickstart/image.txt infra/quickstart/source.bundle infra/quickstart/REVISION infra/quickstart/Dockerfile infra/arm64/init-db.sh LICENSE
+          tar -czf "downloads/FlowKernel-$VERSION_TAG.tar.gz" quickstart.sh infra/quickstart/compose.yaml infra/quickstart/image.txt infra/quickstart/source.bundle infra/quickstart/REVISION infra/quickstart/Dockerfile infra/arm64/init-db.sh LICENSE
           (cd downloads && sha256sum *.tar.gz worker-* > SHA256SUMS)
           notes=(--generate-notes)
-          if test -f "docs/releases/$GITHUB_REF_NAME.md"; then
-            notes=(--notes-file "docs/releases/$GITHUB_REF_NAME.md")
+          if test -f "docs/releases/$VERSION_TAG.md"; then
+            notes=(--notes-file "docs/releases/$VERSION_TAG.md")
           fi
-          gh release create "$GITHUB_REF_NAME" downloads/* --verify-tag "${notes[@]}" --title "FlowKernel $GITHUB_REF_NAME"
+          gh release create "$VERSION_TAG" downloads/* --verify-tag "${notes[@]}" --title "FlowKernel $VERSION_TAG"
