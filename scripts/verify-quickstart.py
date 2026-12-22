@@ -34,7 +34,7 @@ assert session['role'] == 'ADMIN' and session['environment'] == 'DEMO'
 csrf = session['csrf']
 phase = os.getenv('MIGRATION_PHASE')
 expected_workers = {'alpha', 'beta'}
-if phase == 'restore':
+if phase in ('restore', 'restart'):
     expected_workers.add('edge')
 for _ in range(45):
     workers = [w for w in read('workers') if w['online']]
@@ -55,7 +55,7 @@ if phase:
             'source': private, 'username': 'reader', 'token': 'migration-test-only'
         }))['revision']
     else:
-        assert phase == 'restore'
+        assert phase in ('restore', 'restart')
         prior = json.loads(receipt.read_text())
         assert prior['commit'] == revision
         expected = prior['private']
@@ -70,7 +70,21 @@ if phase:
 submission = {'source': 'flowkernel', 'revision': revision}
 if phase == 'restore':
     submission['worker'] = 'edge'
-run = json.load(api('builds', submission))['id']
+if phase == 'restart':
+    checkpoint = json.loads(Path('.data/checkpoint.json').read_text())
+    run = checkpoint['pending']
+    previous = checkpoint['completed']
+    retained = api(f"builds/{previous}/artifact").read()
+    assert len(retained) == checkpoint['size']
+    assert hashlib.sha256(retained).hexdigest() == checkpoint['digest']
+    edge = next(w for w in workers if w['name'] == 'edge')
+    assert edge['draining'], 'Drain state lost after controller restart'
+    pending = next(r for r in read('builds') if r['run_id'] == run)
+    assert pending['status'] == 'QUEUED' and pending['target_worker'] == 'edge'
+    assert pending['revision'] == revision
+    assert api('admin/workers/edge/resume', {}).status == 204
+else:
+    run = json.load(api('builds', submission))['id']
 for _ in range(195):
     row = next(r for r in read('builds') if r['run_id'] == run)
     if row['status'] not in ('QUEUED', 'RUNNING'):
@@ -84,8 +98,22 @@ print('Verified demo', workers[0]['platform'], revision, run, len(data), row['sh
 if phase == 'source':
     receipt.write_text(json.dumps({'commit': revision, 'run': run, 'digest': row['sha256'],
                                    'size': len(data), 'private': expected}))
-elif phase == 'restore':
+elif phase in ('restore', 'restart'):
     assert run > prior['run']
     assert row['worker_name'] == 'edge' and row['target_worker'] == 'edge'
     print('Verified remote mTLS build through the isolated ARM64 worker', run)
+    if phase == 'restore':
+        assert api('admin/workers/edge/drain', {}).status == 204
+        pending = json.load(api('builds', submission))['id']
+        assert pending > run
+        assert next(r for r in read('builds') if r['run_id'] == pending)['status'] == 'QUEUED'
+        Path('.data/checkpoint.json').write_text(json.dumps({
+            'completed': run, 'size': len(data), 'digest': row['sha256'], 'pending': pending,
+        }))
+        print('Queued work on drained edge before forced restart', pending)
+    else:
+        ids = [r['run_id'] for r in read('builds')]
+        assert sorted(ids) == [prior['run'], previous, run], ids
+        assert not next(w for w in read('workers') if w['name'] == 'edge')['draining']
+        print('Verified retained downloads, persisted drain and original queued ID after restart', ids)
 api('logout', b'')

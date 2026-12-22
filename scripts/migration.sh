@@ -28,6 +28,8 @@ EOF
 sh quickstart.sh build
 docker compose up -d --wait db
 if [[ $1 == restore ]]; then
+    [[ $STOPPED_AT =~ ^[0-9]+$ ]]
+    restore_at=$(date +%s)
     echo "$EXPECTED_SHA  transfer.tar" | sha256sum -c -
     mkdir .data/restore
     tar -xf transfer.tar -C .data/restore
@@ -36,8 +38,7 @@ if [[ $1 == restore ]]; then
     test "$(docker compose exec -T db psql -U flowkernel -d flowkernel -Atc "SELECT count(*) FROM pg_namespace WHERE nspname='flowkernel'")" = 0
     docker compose run --rm --no-deps -T --entrypoint sh app -ec 'cd /var/lib/flowkernel && test -z "$(ls -A builds)" && tar -xzf -' < .data/restore/builds.tar.gz
     docker compose exec -T db pg_restore --single-transaction --exit-on-error --no-owner --no-acl -U flowkernel -d flowkernel < .data/restore/database.dump
-fi
-if [[ $1 == restore ]]; then
+    restored=$(date +%s)
     export FLOWKERNEL_TOKEN=$(openssl rand -hex 32)
     bash scripts/migration-transport.sh
     export COMPOSE_FILE="$COMPOSE_FILE:$PWD/.data/transport.yaml"
@@ -50,28 +51,63 @@ if [[ $1 == restore ]]; then
         --entrypoint /opt/flowkernel/worker "$FLOWKERNEL_IMAGE" serve edge
     unset FLOWKERNEL_TOKEN
 fi
-docker run -d --name mock-origin --network "container:$(docker compose ps -q app)" \
-    -v "$PWD/scripts:/fixture/scripts:ro" -v "$PWD/examples:/fixture/examples:ro" \
-    -v "$PWD/.data/trust:/trust" node:22-bookworm node /fixture/scripts/migration-git.mjs
-for i in {1..30}; do
-    test ! -s .data/trust/ca.crt || break
-    sleep 1
-done
-test -s .data/trust/ca.crt || { docker logs mock-origin; exit 1; }
-if ! python3 scripts/verify-quickstart.py; then
-    if [[ $1 == restore ]]; then docker logs --tail 10 edge; fi
+start_origin() {
+    docker run -d --name mock-origin --network "container:$(docker compose ps -q app)" \
+        -v "$PWD/scripts:/fixture/scripts:ro" -v "$PWD/examples:/fixture/examples:ro" \
+        -v "$PWD/.data/trust:/trust" node:22-bookworm node /fixture/scripts/migration-git.mjs
+    for i in {1..30}; do
+        test ! -s .data/trust/ca.crt || return 0
+        sleep 1
+    done
+    docker logs mock-origin
     exit 1
-fi
+}
+
+check_service() {
+    if ! python3 scripts/verify-quickstart.py; then
+        if [[ $1 == restore ]]; then docker logs --tail 10 edge; fi
+        exit 1
+    fi
+}
+
+start_origin
+check_service "$1"
 if [[ $1 == restore ]]; then
+    verified=$(date +%s)
     docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' edge "$(docker compose ps -q app)"
+    # The mock Git server shares the controller's network namespace. Replace it too.
+    docker rm -f mock-origin
+    mv .data/trust/ca.crt .data/previous-ca.crt
+    original=$(docker compose ps -q app)
+    edge_started=$(docker inspect -f '{{.State.StartedAt}}' edge)
+    restart_at=$(date +%s)
+    docker kill --signal KILL "$original"
+    test "$(docker inspect -f '{{.State.ExitCode}}' "$original")" = 137
+    docker compose up -d --no-deps --force-recreate --wait --wait-timeout 240 app
+    test "$(docker compose ps -q app)" != "$original"
+    start_origin
+    export MIGRATION_PHASE=restart
+    check_service restore
+    test "$(docker inspect -f '{{.State.StartedAt}}' edge)" = "$edge_started"
+    restart_verified=$(date +%s)
+    {
+        echo '### ARM64 recovery drill'
+        echo "Source cutover start to verified destination (includes CI scheduling and builds): $((verified - STOPPED_AT)) s"
+        echo "Destination verification, extraction and database restore: $((restored - restore_at)) s"
+        echo "Restore start to authenticated Git, downloads and new mTLS build: $((verified - restore_at)) s"
+        echo "Controller kill to verified queued build: $((restart_verified - restart_at)) s"
+    } | tee -a "$GITHUB_STEP_SUMMARY"
     docker stop edge
 fi
 docker stop mock-origin
 if [[ $1 == source ]]; then
-    sh infra/arm64/backup.sh
-    docker compose stop app
+    echo "stopped_at=$(date +%s)" >> "$GITHUB_OUTPUT"
+    sh infra/arm64/backup.sh --keep-stopped
+    running=$(docker compose ps --status running --services)
+    [[ $running == db ]]
     backups=(infra/arm64/backups/*Z)
     test "${#backups[@]}" = 1
+    python3 infra/arm64/verify-backup.py "${backups[0]}"
     tar -cf transfer.tar -C "$PWD/.data" receipt.json -C "$PWD/${backups[0]}" database.dump builds.tar.gz SHA256SUMS
     echo "digest=$(sha256sum transfer.tar | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 fi

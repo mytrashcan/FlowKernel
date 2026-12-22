@@ -9,6 +9,8 @@ on:
       - scripts/verify-quickstart.py
       - scripts/verify-managed.mjs
       - infra/arm64/backup.sh
+      - infra/arm64/verify-backup.py
+      - scripts/test-backup.py
       - infra/quickstart/**
 permissions:
   contents: read
@@ -18,11 +20,13 @@ jobs:
     timeout-minutes: 20
     outputs:
       digest: ${{ steps.capture.outputs.digest }}
+      stopped_at: ${{ steps.capture.outputs.stopped_at }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           persist-credentials: false
+      - run: python3 scripts/test-backup.py
       - id: capture
         run: bash scripts/migration.sh source
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -47,3 +51,4 @@ jobs:
       - run: bash scripts/migration.sh restore
         env:
           EXPECTED_SHA: ${{ needs.source.outputs.digest }}
+          STOPPED_AT: ${{ needs.source.outputs.stopped_at }}
