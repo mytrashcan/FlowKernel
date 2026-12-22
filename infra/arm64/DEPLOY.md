@@ -1,4 +1,4 @@
-# FlowKernel 0.30.0 · Linux ARM64
+# FlowKernel 0.31.0 · Linux ARM64
 
 The target is an OCI Ampere A1 with 2 OCPUs and 12 GB RAM. Install Docker Engine, Compose v2 (2.39 or later recommended), OpenSSL, curl, GNU coreutils and tar on Linux ARM64. The first build downloads Docker Hub images and Go modules. The archive contains the controller, web console, ARM64 worker, a Git bundle of main for self-builds and monitoring configuration. `REVISION` identifies the bundled commit. The built-in Go workflow ran on an OCI Ampere A1 with Ubuntu 24.04, Docker Engine 29.1.3 and Compose 2.40.3. Backup verification also needs Python 3.10 or later.
 
@@ -11,9 +11,9 @@ The default package runs only local workers. The app container keeps the gRPC li
 Place the archive and checksum together. Start on a host without an existing Compose project named `flowkernel`.
 
 ```sh
-sha256sum -c FlowKernel-0.30.0-linux-arm64.tar.gz.sha256
-tar -xzf FlowKernel-0.30.0-linux-arm64.tar.gz
-cd flowkernel-0.30.0
+sha256sum -c FlowKernel-0.31.0-linux-arm64.tar.gz.sha256
+tar -xzf FlowKernel-0.31.0-linux-arm64.tar.gz
+cd flowkernel-0.31.0
 sh start.sh
 ```
 
@@ -83,7 +83,7 @@ This check can run while the application is online. It does not start a second c
 
 ## Restore to an empty host
 
-Use a trusted backup and the same package version. Stop the original instance to prevent duplicate scheduled work. Extract the archive on a clean host with no existing volumes. Enter `flowkernel-0.30.0` and replace the backup path below.
+Use a trusted backup and the same package version. Stop the original instance to prevent duplicate scheduled work. Extract the archive on a clean host with no existing volumes. Enter `flowkernel-0.31.0` and replace the backup path below.
 
 **Before starting the restored application**, ensure its configuration includes the original master key, Git hosts, trusted CA and any source configuration. On a fresh host run `sh init.sh` first, then securely replace the generated `MASTER_KEY` with the original. Keep the new host’s database credentials consistent with its new database. Review saved retention settings before allowing automatic cleanup.
 

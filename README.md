@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="#why-flowkernel">Why FlowKernel?</a> &nbsp; · &nbsp;
-  <a href="#whats-new-in-v0300">What’s new</a> &nbsp; · &nbsp;
+  <a href="#whats-new-in-v0310">What’s new</a> &nbsp; · &nbsp;
   <a href="#quick-start"><strong>Quick start</strong></a> &nbsp; · &nbsp;
   <a href="#add-a-repository">Add a repository</a> &nbsp; · &nbsp;
   <a href="#github-automation">GitHub</a> &nbsp; · &nbsp;
@@ -46,9 +46,11 @@ Start with trusted repositories. The demo builds the Go worker. Container workfl
 
 Use Linux AMD64 or ARM64 with Docker Compose v2, or WSL with Docker integration. The demo starts PostgreSQL, the console and two local workers.
 
-**[Install v0.30.0](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.30.0)** · Download `FlowKernel-v0.30.0.tar.gz` and `SHA256SUMS`, then [verify and start the release](docs/quickstart.md#start-from-a-published-release). The installer includes the Git history for the demo.
+**[Try the v0.31.0 demo](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.31.0)** · Download `FlowKernel-v0.31.0.tar.gz` and `SHA256SUMS`, then [verify and start the release](docs/quickstart.md#start-from-a-published-release). The installer includes the Git history for the demo.
 
-To build from the current source instead, run the following in a terminal with Git installed.
+**[Deploy on Linux ARM64](infra/arm64/DEPLOY.md#first-start)** · For backup scripts and monitoring, download `FlowKernel-0.31.0-linux-arm64.tar.gz` and its `.sha256` file from the [release](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.31.0). The cutover command below belongs to this package.
+
+To build the demo from the current source instead, run the following in a terminal with Git installed.
 
 ```sh
 git clone https://github.com/mytrashcan/FlowKernel.git
@@ -71,13 +73,21 @@ Run `sh quickstart.sh stop` to stop the demo and keep your data. See [installati
 | Test a project in your own toolchain | [Choose an example](#inside-a-build) and run sequential or [parallel steps](#parallel-builds) in a preloaded Linux image. |
 | Operate a shared instance | [Grant project access](#operations), [manage secrets](#project-secrets) and [preview file cleanup](#build-retention). |
 
-## What's new in v0.30.0
+## What's new in v0.31.0
 
-**Remote workers can send a 16 MiB artifact in 17 requests instead of 64.** Each upload starts at 256 KiB. When the controller supports larger requests and responds quickly, the worker increases the chunk size to 1 MiB. Slow acknowledgements bring it back down.
+**Keep the source controller offline during an ARM64 migration.** After pausing producers and draining work, run `sh backup.sh --keep-stopped` from the v0.31.0 ARM64 deployment directory. Once the app stops, it stays stopped even if the backup fails. A routine `sh backup.sh` still attempts to restart the app on exit.
 
-No settings need to change. Older peers keep using 256 KiB requests. Retries preserve the exact bytes and offset, and the controller checks the final SHA-256 digest.
+In the [two-runner recovery drill](docs/recovery.md#observed-recovery-times), a restored controller verified private Git access, served the original download and built a new artifact over mTLS. We then killed the controller with a job queued on a drained worker. Its replacement preserved the drain flag and completed the same job ID after the worker resumed.
 
-[Release notes and upgrade checklist](docs/releases/v0.30.0.md) · [Upload benchmarks](#remote-artifact-uploads) · [Worker compatibility](docs/remote-workers.md#artifact-upload-sizes) · [Previous release](docs/releases/v0.29.0.md)
+| Recovery checkpoint | Observed time |
+| --- | ---: |
+| Source cutover request through destination verification, including CI scheduling and image builds | 109 s |
+| Destination restore start through the first remote build and queue check | 25 s |
+| Forced controller termination through completion of the queued job | 10 s |
+
+These timings come from one synthetic GitHub ARM64 trial. The 25 seconds are included in the 109 seconds. Measure your own recovery time before setting a target.
+
+[Release notes and upgrade checklist](docs/releases/v0.31.0.md) · [Empty-host restore](infra/arm64/DEPLOY.md#restore-to-an-empty-host) · [Previous release](docs/releases/v0.30.0.md)
 
 ## Starter projects
 
@@ -408,7 +418,7 @@ flowchart TB
 
 ### Remote artifact uploads
 
-Two Linux AMD64 workers built eight 16 MiB artifacts per batch. Each trial alternated the previous and current worker on one controller. Times are medians of four batches per worker version, including queueing, execution and upload.
+In the [v0.30.0 comparison](docs/releases/v0.30.0.md), two Linux AMD64 workers built eight 16 MiB artifacts per batch. Each trial alternated the previous and current worker on one controller. Times are medians of four batches per worker version, including queueing, execution and upload.
 
 | Connection | Trial | Fixed 256 KiB | Adaptive up to 1 MiB | Time saved |
 | --- | --- | ---: | ---: | ---: |
@@ -488,7 +498,7 @@ Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the depl
 
 ## Roadmap
 
-The next milestone is sustained operation across separate hosts. Two workers on a single Linux runner now recover from an interrupted upload and complete [repeated direct and delayed transfers](docs/transfer-drill.md#github-linux-delay-test). The [ARM64 migration drill](docs/recovery.md#arm64-migration) keeps the source offline during cutover, restores on a second runner and checks that a queued build survives forced controller replacement.
+The next milestone is a pilot on separate hosts with a trusted project and a disposable deployment target. Two workers on a single Linux runner now recover from an interrupted upload and complete [repeated direct and delayed transfers](docs/transfer-drill.md#github-linux-delay-test). The [ARM64 migration drill](docs/recovery.md#arm64-migration) keeps the source offline during cutover, restores on a second runner and checks that a queued build survives forced controller replacement.
 
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |
