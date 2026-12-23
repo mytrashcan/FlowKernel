@@ -276,3 +276,9 @@ An operator must explicitly restart the source after a failed cutover. Stop the 
 A database row can identify the last healthy release even when its destination file is missing. Deployment targets are operator-managed paths outside the builds volume. The [ARM64 migration drill](recovery.md#arm64-migration) therefore captures the fixture's installed bytes separately while the controller is stopped. It compares them with the source receipt and the restored artifact before approving a pending deployment. The standard backup format stays unchanged. Operators remain responsible for preserving target files, rollback copies and configuration.
 
 The drill interrupts publication only after an independent probe reads the candidate. A controller restart must restore the previous bytes. While the probe is unavailable, the target stays blocked until an explicit retry verifies health. This separates file recovery from service readiness and prevents a successful database restore from masking an unusable deployment.
+
+## ADR 028 · Check build inputs at the reviewed commit
+
+Use the existing per-project Git lock and checkout path for an optional setup check. Require the same project write permission as manual submission. A remote check fetches the registered branch into the controller's bare cache and compares its head with the supplied revision. The check reads literal Git tree entries and leaves no permanent build ref. It does not create a run, materialize a worktree or invoke a project command.
+
+Keep the worker responsible for workflow parsing, image enforcement and execution. A file check cannot attest to worker-local images or offline dependencies. A later submission rechecks the branch before pinning. Remote workers can come online after a job is queued, so availability warnings in Builds do not prevent submission. The guided demo waits for an accepting local worker.

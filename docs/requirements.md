@@ -33,12 +33,27 @@ Invoke-RestMethod "$uri/$($result.id)" -WebSession $web
 | --- | --- |
 | `GET /api/builds/sources` | Accessible IDs, branches, project directories and approved images. Writable sources include a `targets` array of permitted worker names and platforms. Origins stay private. |
 | `GET /api/builds/source?source=upstream` | Current branch revision. The default source is local `flowkernel`. |
+| `POST /api/builds/preflight` | Project write access and CSRF required. Supply JSON `source` and full `revision`. Returns the same revision and a file status. No job or pinned build ref is created. Malformed revision 400, read-only project 403, inaccessible project 404, moved branch 409, paused project 423, busy source 429, Git error 503. |
 | `POST /api/builds` | Send JSON fields `source` (default `flowkernel`) and `revision`. Send either `worker` for a named target or `platform` for an [automatic pool](remote-workers.md). Omit both for local execution. Optional `retryOnDisconnect: true` enables one retry on lease expiry for a platform build only. Invalid or disallowed target 400. Returns 202 and a run ID. Unknown source 404, moved branch 409, busy source 429, Git error 503. |
 | `GET /api/builds?source=upstream` | Successful cached Docker runs include `Docker workflow passed · cache hit` or `Docker workflow passed · cache miss` in `output`. Latest 50 accessible builds with branch, module, commit, planned `target_worker` and `target_platform` (null for local), actual `worker_name`, `attempt`, `retry_of`, remaining retry flag `retry_on_disconnect`, image, artifact name, status, size and SHA-256. Omit the filter to include all accessible sources. |
 | `GET /api/builds/{id}/steps` | Version 2 snapshots contain `id`, `name`, `needs`, `status` and `elapsedMs`. Missing snapshot returns an empty array. Unknown run returns 404. |
 | `GET /api/builds/{id}/events` | SSE `chunk` events carry Base64 bytes and log offsets as IDs. Resume with `Last-Event-ID`. The `end` event reports final status. |
 | `GET /api/builds/{id}/artifact` | Download verified output from a successful run. Test-only builds return 404, missing recorded files 410 and digest mismatches 409. |
 | `POST /api/builds/github` | Validate push signature, repository, branch and commit. Deduplicate by delivery ID. |
+
+Preflight is an explicit, advisory check. For example, send `{"source":"upstream","revision":"<40 lowercase hex characters>"}`. A successful inspection returns HTTP 200 with `revision` and one of these `status` values.
+
+| Status | Meaning |
+| --- | --- |
+| `FOUND` | The expected manifest exists as a regular file at this revision. |
+| `MODULE_MISSING` | The registered module path is absent or is not a directory. |
+| `GO_MODULE_MISSING` | The host build directory lacks `go.mod`. |
+| `IMAGE_REQUIRED` | A host project contains a Docker workflow. |
+| `WORKFLOW_MISSING` | The Docker build directory lacks `.flowkernel.yml`. |
+| `NOT_REGULAR` | The expected manifest is a link, directory or other non-regular entry. |
+| `WORKFLOW_SIZE` | The workflow is empty or exceeds 16 KiB. |
+
+The check does not parse YAML, execute code or reserve a worker. Submitting the build still checks the revision independently.
 
 GitHub ingestion defaults to off. Set `FLOWKERNEL_GITHUB_REPO` to `owner/repository` and `FLOWKERNEL_WEBHOOK_SECRET` to at least 32 characters. This legacy webhook targets only the built-in project and requires a matching local `main` commit. The local listener binds to loopback. For other projects use [project webhooks](#github-events).
 

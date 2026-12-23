@@ -158,6 +158,8 @@ Prefer a scripted check? With the server running, open a second terminal in the 
 
 ### Generate a workflow
 
+From a source checkout, admins can choose **Quick start → Connect repository** for a [guided first build](docs/quickstart.md#analyze-your-own-project). Registration opens the selected project in **Builds**. Use **Check setup** to check the reviewed commit for the build directory and manifest before queueing a job.
+
 Open **Administration → Repository management → Add repository**, enter the HTTPS URL and branch and choose **Analyze repository**. Select a directory and toolchain, review the commands and download the ZIP. The console fills the module and image. You decide what to commit and when to build.
 
 ![Discovery preview for a Node.js subproject with an existing root workflow](docs/discovery.png)

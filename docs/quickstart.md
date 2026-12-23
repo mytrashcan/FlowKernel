@@ -29,17 +29,37 @@ Download standalone worker binaries only for [remote workers](remote-workers.md)
 ## First build
 
 1. Run `sh quickstart.sh password` in a private terminal. Open [the console](http://127.0.0.1:8787/) and sign in as `admin`.
-2. On an empty demo, the guide checks for a local worker. Select **Review source** to see the pinned commit. Review the project before executing its code.
+2. On an empty demo, the guide waits for a connected local worker that accepts jobs. Draining workers stay online but cannot take new work. Select **Review source** to check the current commit for `worker/go.mod`. Review the project before executing its code.
 3. Select **Run demo build**. The worker runs tests and produces a Linux ARM64 executable, including when the host is AMD64.
 4. Select **Verify artifact**. The browser checks the revision, size and SHA-256 of the downloaded bytes against the selected run. Use localhost or HTTPS for browser cryptography. Select **Open Builds** for logs and run history.
 
-![The first-build guide showing the two local workers](first-build.png)
+![Quick start with demo workers, repository connection and examples](first-build.png)
+
+*Guide preview with simulated worker status.*
 
 The guide never starts a build on its own. Admins can reopen it from the dashboard using **Quick start**. If the page reloads during a build, open **Builds** to check it before submitting another.
 
 ## Analyze your own project
 
-Open **Administration → Repository management → Add repository** and select **Analyze repository** after entering an allowed HTTPS URL and branch. [Generate and review a workflow](discovery.md) without granting write access. The demo can generate files. Executing these projects requires a Docker-capable worker.
+Admins can choose **Quick start → Connect repository** immediately or after verifying the demo. The same form is available under **Administration → Repository management → Add repository**.
+
+1. Enter a trusted HTTPS clone URL and branch. Select **Analyze repository** to [review the proposed commands](discovery.md). This does not require Git write access.
+2. For a new workflow, download the ZIP, extract it at the repository root, review the file and push it to the selected branch. For an existing workflow, enter its directory and image. The image must match exactly.
+3. Choose a permanent project ID and select **Verify and register**. The guide opens **Builds** with that repository selected. Registration does not queue a job.
+4. Select **Check setup**. The controller fetches the configured branch and checks the selected commit for a directory and a regular manifest. After pushing a fix, use **Refresh commit** before checking again.
+5. Select a [Docker-capable worker](remote-workers.md), preload the matching image and prepare dependencies for offline execution. Review the commit before selecting **Test & build**.
+
+The bundled demo workers can build the Go example. They have no access to a Docker daemon. A successful file check says nothing about YAML syntax, image availability, dependency availability or whether tests will pass.
+
+### Troubleshooting the first build
+
+| Symptom | Next step |
+| --- | --- |
+| No local worker accepts the demo | Check the controller connection and worker logs. In **Operations**, resume a drained worker when maintenance is complete. |
+| Branch changed | Refresh the commit and review the new revision. The build request checks it again. |
+| Workflow missing | Check the selected module and branch. Commit `.flowkernel.yml` inside that module. Downloading a ZIP alone changes nothing in Git. |
+| Docker cannot start | Check worker selection, daemon access and whether the exact registered image is available locally. |
+| Interrupted build | Check for a replacement run and inspect the worker connection before resubmitting. |
 
 ## Starter projects
 
