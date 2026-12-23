@@ -1,0 +1,21 @@
+name: ARM64 deployment pilot
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, 'feature/**']
+    paths:
+      - .github/workflows/pilot.yml
+      - scripts/pilot*
+      - server/src/main/java/dev/flowkernel/Deploy*.java
+permissions:
+  contents: read
+jobs:
+  pilot:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: bash scripts/pilot.sh
