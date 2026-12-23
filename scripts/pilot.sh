@@ -31,4 +31,5 @@ EOF
 sh quickstart.sh build
 docker image inspect "$FLOWKERNEL_IMAGE" --format '{{.Id}}'
 docker compose up -d --wait --wait-timeout 240 app
-python3 scripts/pilot.py
+python3 scripts/pilot.py | tee .data/report.md
+cat .data/report.md >> "$GITHUB_STEP_SUMMARY"

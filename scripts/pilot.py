@@ -57,6 +57,8 @@ class Session:
 def account(admin, username):
     password = secrets.token_hex(24)
     admin.request('admin/users', dict(username=username, password=password, role='OPERATOR'), 201)
+    if username == 'requester':
+        admin.request('admin/projects/pilot/requester', {'role': 'OPERATOR'}, 204)
     return Session(username, password)
 
 
@@ -104,7 +106,7 @@ def deploy(operator, admin, row, expected, baseline):
     result = admin.request(path, approval)
     assert result['status'] == expected, result
     assert app('sha256sum', '/pilot/worker').split()[0] == baseline
-    print('Deployment', deployment, expected, 'installed', baseline, flush=True)
+    print('\nDeployment', deployment, expected, 'installed', baseline, flush=True)
     return deployment
 
 
@@ -116,7 +118,6 @@ def main():
     admin = Session('admin', os.environ['CONSOLE_PASSWORD'])
     outsider = account(admin, 'outsider')
     operator = account(admin, 'requester')
-    admin.request('admin/projects/pilot/requester', {'role': 'OPERATOR'}, 204)
     print('| Run | Revision | Queue ms | Execution ms | Bytes | SHA-256 |')
     print('| --- | --- | --- | --- | --- | --- |')
     first = build(operator, A)
@@ -139,7 +140,7 @@ def main():
     probes = docker('logs', 'pilot-probe').splitlines()[1:]
     failed = probes.index('503 ' + candidate['sha256'])
     assert failed > 0 and probes[0] == probes[-1] == '200 ' + baseline, probes
-    print('Verified project isolation, approval checks, rollback history and A → B → A probes.')
+    print('\nVerified project isolation, approval checks, rollback history and A → B → A probes.')
 
 
 if __name__ == '__main__':
