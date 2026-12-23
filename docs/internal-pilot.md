@@ -2,6 +2,31 @@
 
 Use an isolated ARM64 installation, one trusted repository and a disposable file target. Keep the console on loopback. Assign one operator to run the procedure and a second to repeat it from these instructions. Use separate accounts for the deployment requester and approver.
 
+## Automated deployment rehearsal
+
+Run **ARM64 deployment pilot** from GitHub Actions on a trusted branch containing both release commits. The [workflow](../.github/workflows/pilot.yml) checks out full history without persisted credentials. It builds the quick-start image from the selected commit and starts PostgreSQL and the controller on one fresh GitHub-hosted Ubuntu 24.04 ARM64 runner. The controller container has a 1.6 CPU and 5 GiB memory limit. The two local workers share this limit.
+
+1. The [driver](../scripts/pilot.py) creates a project branch inside the container's copy of the repository. It builds the Go worker from v0.29.0 twice and v0.31.0 once, sequentially. It checks the revision, AArch64 ELF header, byte count and SHA-256 of each download. Both baseline downloads must match and the candidate must differ.
+2. An account without project access must see an empty build list and receive HTTP 404 for the artifact. The requester must receive 403 for a production approval. An admin supplying the wrong digest must receive 409 before approving the reviewed digest.
+3. A [loopback probe](../scripts/pilot-health.py) hashes the installed file through a read-only mount. It accepts the baseline, deliberately returns 503 for the candidate, then must see the baseline again. This simulates a failed health check. It does not indicate a defect in v0.31.0.
+4. The driver checks the restored file independently, links the rollback to the original deployment and verifies the audit event. The job summary includes run IDs, revisions, queue and execution times, sizes, hashes and deployment IDs.
+
+Queue time runs from database availability (`available_at`) to the worker claim (`started_at`). Execution time uses the reported `elapsed_ms`. The application image already includes a warmed Go cache, so these samples cannot estimate cold builds or sustained throughput.
+
+The production label selects the approval policy for a disposable file. The rehearsal never launches the deployed binary. It exercises separate accounts under one script. Independent operators, service readiness, cross-host connectivity and backup recovery remain part of the manual pilot below.
+
+### Sample result
+
+[Actions run 51319498776](https://github.com/mytrashcan/FlowKernel/actions/runs/51319498776) used controller revision `a99a72a`. The job summary records the full digests.
+
+| Run | Worker revision | Queue (ms) | Execution (ms) | Bytes | SHA-256 prefix |
+| --- | --- | ---: | ---: | ---: | --- |
+| 1 | v0.29.0 | 471 | 2,408 | 18,127,514 | `e75bf57ff2b7` |
+| 2 | v0.29.0 | 80 | 2,147 | 18,127,514 | `e75bf57ff2b7` |
+| 3 | v0.31.0 | 78 | 2,263 | 18,129,829 | `d986a6c43512` |
+
+Deployment 1 installed run 1. Deployment 2 installed run 3, triggered the deliberate HTTP 503 and finished as `ROLLED_BACK`. The probe returned HTTP 200 again and the installed file matched run 1's full SHA-256.
+
 ## Establish a baseline
 
 1. Follow the [ARM64 installation guide](../infra/arm64/DEPLOY.md). Record the package version, bundled revision, Compose project name, worker platform and Docker image ID. Check `docker compose ps`, `df -h` and `docker system df`. Reserve space for a backup, an extracted copy and another database.

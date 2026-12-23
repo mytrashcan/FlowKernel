@@ -498,7 +498,9 @@ Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the depl
 
 ## Roadmap
 
-The next milestone is a pilot on separate hosts with a trusted project and a disposable deployment target. Two workers on a single Linux runner now recover from an interrupted upload and complete [repeated direct and delayed transfers](docs/transfer-drill.md#github-linux-delay-test). The [ARM64 migration drill](docs/recovery.md#arm64-migration) keeps the source offline during cutover, restores on a second runner and checks that a queued build survives forced controller replacement.
+The next milestone is a pilot on separate hosts with independent operators. The [ARM64 deployment rehearsal](docs/internal-pilot.md#automated-deployment-rehearsal) builds FlowKernel's own Go worker from two releases, rolls back an unhealthy deployment and checks the restored file against the original download.
+
+Two workers on a single Linux runner now recover from an interrupted upload and complete [repeated direct and delayed transfers](docs/transfer-drill.md#github-linux-delay-test). The [ARM64 migration drill](docs/recovery.md#arm64-migration) keeps the source offline during cutover, restores on a second runner and checks that a queued build survives forced controller replacement.
 
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |
