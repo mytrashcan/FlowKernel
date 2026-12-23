@@ -196,13 +196,13 @@ export function Repositories({
         )}
       </div>
       <small>
-        Allowed hosts · {catalog?.hosts.join(', ') || 'None'} · Manage file-based repositories in
-        the server configuration.
+        Allowed hosts · {catalog?.hosts.join(', ') || 'None'}
+        {!back && ' · Manage file-based repositories in the server configuration.'}
       </small>
       {back && (
         <p>
-          Analyze the branch or enter your settings manually. Registering opens Builds for review
-          without starting a job.
+          Start with the URL and branch. Review the suggested workflow or enter your own settings.
+          Registration opens Builds without starting a job.
         </p>
       )}
       {back && catalog && !catalog.hosts.length && (
@@ -223,10 +223,6 @@ export function Repositories({
           }}
           onSubmit={(e) => save(e)}
         >
-          <label>
-            Project ID
-            <input name="id" pattern="[a-z][a-z0-9_\-]{0,39}" placeholder="ledger" required />
-          </label>
           <label className="wide">
             HTTPS clone URL
             <input
@@ -240,14 +236,6 @@ export function Repositories({
           <label>
             Branch
             <input name="branch" defaultValue="main" required />
-          </label>
-          <label>
-            Build directory
-            <input name="module" defaultValue="." required />
-          </label>
-          <label>
-            Docker image
-            <input name="image" required placeholder="python:3.13-slim" />
           </label>
           <label>
             Git authentication
@@ -268,6 +256,18 @@ export function Repositories({
             disabled={busy}
             analyze={analyze}
           />
+          <label>
+            Project ID
+            <input name="id" pattern="[a-z][a-z0-9_\-]{0,39}" placeholder="ledger" required />
+          </label>
+          <label>
+            Build directory
+            <input name="module" defaultValue="." required />
+          </label>
+          <label>
+            Docker image
+            <input name="image" required placeholder="python:3.13-slim" />
+          </label>
           <small className="wide">
             The ID and URL are permanent. Use a trusted branch and a preloaded image.
           </small>

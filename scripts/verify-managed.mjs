@@ -203,6 +203,7 @@ export async function fixture(root, temp, git, { port = 0, password } = {}) {
       await request(action + 'pause', 409, { generation: 1 })
       await request(action + 'pause', 200, { generation: 2 })
       await request('builds/source?source=private', 423)
+      await request('builds/preflight', 423, { source: 'private', revision })
       await request('builds', 423, { source: 'private', revision })
       await request(action + 'resume', 200, { generation: 3 })
       const { id } = await json('builds', 202, { source: 'private', revision })
