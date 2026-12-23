@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/migration.yml
       - scripts/migration*
+      - scripts/pilot*
       - scripts/verify-quickstart.py
       - scripts/verify-managed.mjs
       - infra/arm64/backup.sh

@@ -25,6 +25,8 @@ services:
     volumes:
       - "$PWD/.data/trust:/trust:ro"
 EOF
+bash scripts/pilot-config.sh
+export COMPOSE_FILE="$COMPOSE_FILE:$PWD/.data/pilot.yaml"
 sh quickstart.sh build
 docker compose up -d --wait db
 if [[ $1 == restore ]]; then
@@ -38,6 +40,8 @@ if [[ $1 == restore ]]; then
     test "$(docker compose exec -T db psql -U flowkernel -d flowkernel -Atc "SELECT count(*) FROM pg_namespace WHERE nspname='flowkernel'")" = 0
     docker compose run --rm --no-deps -T --entrypoint sh app -ec 'cd /var/lib/flowkernel && test -z "$(ls -A builds)" && tar -xzf -' < .data/restore/builds.tar.gz
     docker compose exec -T db pg_restore --single-transaction --exit-on-error --no-owner --no-acl -U flowkernel -d flowkernel < .data/restore/database.dump
+    docker compose run --rm --no-deps -T --entrypoint sh app -ec \
+        'test ! -e /pilot/worker && cat > /pilot/worker' < .data/restore/installed-worker
     restored=$(date +%s)
     export FLOWKERNEL_TOKEN=$(openssl rand -hex 32)
     bash scripts/migration-transport.sh
@@ -80,8 +84,8 @@ if [[ $1 == restore ]]; then
     mv .data/trust/ca.crt .data/previous-ca.crt
     original=$(docker compose ps -q app)
     edge_started=$(docker inspect -f '{{.State.StartedAt}}' edge)
-    restart_at=$(date +%s)
-    docker kill --signal KILL "$original"
+    python3 scripts/migration-pilot.py
+    restart_at=$(cat .data/killed-at)
     test "$(docker inspect -f '{{.State.ExitCode}}' "$original")" = 137
     docker compose up -d --no-deps --force-recreate --wait --wait-timeout 240 app
     test "$(docker compose ps -q app)" != "$original"
@@ -90,8 +94,13 @@ if [[ $1 == restore ]]; then
     check_service restore
     test "$(docker inspect -f '{{.State.StartedAt}}' edge)" = "$edge_started"
     restart_verified=$(date +%s)
+    python3 scripts/migration-pilot.py | tee -a "$GITHUB_STEP_SUMMARY"
+    recovered=$(date +%s)
     {
+        echo
         echo '### ARM64 recovery drill'
+        echo "Controller kill to verified rollback and queue recovery: $((recovered - restart_at)) s"
+        echo
         echo "Source cutover start to verified destination (includes CI scheduling and builds): $((verified - STOPPED_AT)) s"
         echo "Destination verification, extraction and database restore: $((restored - restore_at)) s"
         echo "Restore start to authenticated Git, downloads and new mTLS build: $((verified - restore_at)) s"
@@ -101,6 +110,7 @@ if [[ $1 == restore ]]; then
 fi
 docker stop mock-origin
 if [[ $1 == source ]]; then
+    python3 scripts/migration-pilot.py | tee -a "$GITHUB_STEP_SUMMARY"
     echo "stopped_at=$(date +%s)" >> "$GITHUB_OUTPUT"
     sh infra/arm64/backup.sh --keep-stopped
     running=$(docker compose ps --status running --services)
@@ -108,6 +118,7 @@ if [[ $1 == source ]]; then
     backups=(infra/arm64/backups/*Z)
     test "${#backups[@]}" = 1
     python3 infra/arm64/verify-backup.py "${backups[0]}"
-    tar -cf transfer.tar -C "$PWD/.data" receipt.json -C "$PWD/${backups[0]}" database.dump builds.tar.gz SHA256SUMS
+    docker compose run --rm --no-deps -T --entrypoint cat app /pilot/worker > .data/installed-worker
+    tar -cf transfer.tar -C "$PWD/.data" receipt.json pilot.json installed-worker -C "$PWD/${backups[0]}" database.dump builds.tar.gz SHA256SUMS
     echo "digest=$(sha256sum transfer.tar | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 fi

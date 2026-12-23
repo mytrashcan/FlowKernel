@@ -112,7 +112,7 @@ elif phase in ('restore', 'restart'):
         }))
         print('Queued work on drained edge before forced restart', pending)
     else:
-        ids = [r['run_id'] for r in read('builds')]
+        ids = [r['run_id'] for r in read('builds?source=flowkernel')]
         assert sorted(ids) == [prior['run'], previous, run], ids
         assert not next(w for w in read('workers') if w['name'] == 'edge')['draining']
         print('Verified retained downloads, persisted drain and original queued ID after restart', ids)

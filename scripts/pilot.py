@@ -83,12 +83,13 @@ def build(operator, revision):
     return row
 
 
-def start_probe(digest):
+def start_probe(digest, hold=False):
     docker('run', '-d', '--name', 'pilot-probe', '--user', '10001:10001',
            '--network', 'container:' + docker('compose', 'ps', '-q', 'app'),
            '-v', f'{Path.cwd()}/.data/target:/pilot:ro',
            '-v', f'{Path.cwd()}/scripts/pilot-health.py:/probe.py:ro',
-           '-e', 'BASELINE=' + digest, 'python:3.13-slim', 'python', '/probe.py')
+           '-e', 'BASELINE=' + digest, '-e', f'HOLD_CANDIDATE={int(hold)}',
+           'python:3.13-slim', 'python', '/probe.py')
     for _ in range(30):
         if docker('logs', 'pilot-probe') == 'Ready':
             return
@@ -110,8 +111,8 @@ def deploy(operator, admin, row, expected, baseline):
     return deployment
 
 
-def main():
-    if os.environ.get('COMPOSE_PROJECT_NAME') != 'fk-pilot' or not __debug__:
+def rehearse():
+    if os.environ.get('COMPOSE_PROJECT_NAME') not in ('fk-pilot', 'fk-migration') or not __debug__:
         raise RuntimeError('Run via pilot.sh with assertions enabled')
     git = ('git', '-C', '/home/flow/src')
     app(*git, 'branch', 'pilot', A)
@@ -141,7 +142,8 @@ def main():
     failed = probes.index('503 ' + candidate['sha256'])
     assert failed > 0 and probes[0] == probes[-1] == '200 ' + baseline, probes
     print('\nVerified project isolation, approval checks, rollback history and A → B → A probes.')
+    return operator, [first, repeat, candidate], good, bad
 
 
 if __name__ == '__main__':
-    main()
+    rehearse()
