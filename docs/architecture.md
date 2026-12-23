@@ -270,3 +270,9 @@ Legacy clients ignore the additional acknowledgement field. A legacy server omit
 A routine ARM64 backup attempts to restart the source controller on exit. During a migration this creates a window in which the source could accept more work after the snapshot. Use `backup.sh --keep-stopped` for a planned transfer. Only the default mode installs the exit handler that restarts the app. Both modes check that Compose no longer reports a running controller before dumping the database.
 
 An operator must explicitly restart the source after a failed cutover. Stop the destination and reconcile its writes first. This flag controls one Compose project and cannot prevent an external supervisor or another administrator from starting a controller. Keep producers paused until the [recovery checks](recovery.md#arm64-migration) pass.
+
+## ADR 027 · Verify deployment state alongside controller recovery
+
+A database row can identify the last healthy release even when its destination file is missing. Deployment targets are operator-managed paths outside the builds volume. The [ARM64 migration drill](recovery.md#arm64-migration) therefore captures the fixture's installed bytes separately while the controller is stopped. It compares them with the source receipt and the restored artifact before approving a pending deployment. The standard backup format stays unchanged. Operators remain responsible for preserving target files, rollback copies and configuration.
+
+The drill interrupts publication only after an independent probe reads the candidate. A controller restart must restore the previous bytes. While the probe is unavailable, the target stays blocked until an explicit retry verifies health. This separates file recovery from service readiness and prevents a successful database restore from masking an unusable deployment.

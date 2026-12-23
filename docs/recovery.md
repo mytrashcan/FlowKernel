@@ -65,25 +65,46 @@ The Docker builds workflow sets `FLOWKERNEL_TEST_RECOVERY=1` for the source inte
 
 Run **Actions → ARM64 migration → Run workflow** on a trusted revision. The [workflow](../.github/workflows/migration.yml) uses two ephemeral Ubuntu ARM64 runners and the quick-start Compose stack. Each builds its own image from the same commit.
 
-1. The source registers a private HTTPS Git fixture, checks its revision, runs the bundled Go build and downloads the result. It records the run ID, revision, size and SHA-256 before requesting a cutover backup with `sh backup.sh --keep-stopped`. Only PostgreSQL may remain running. The source verifies the dump and retained file in an isolated database before transfer.
-2. The workflow transfers only the synthetic database dump, builds archive, checksums and test receipt. The destination compares the transfer against a separate digest from the source job, checks both backup files and requires an empty schema and build directory.
-3. The destination restores into fresh volumes with new database credentials. It signs in with the original test account, downloads the original artifact, compares its length and digest, checks the private Git revision using the restored credential and completes another build with a higher run ID on a separately enrolled mTLS worker container. The new worker credentials are generated on the destination and excluded from the backup.
-4. The destination drains the remote worker and queues a build pinned to it. The drill sends SIGKILL to the controller, replaces its container and reuses the database and build volumes. The same remote worker process must reconnect. The verifier checks both downloads, authenticated Git access, the drain flag and the queued ID before resuming the worker. That original ID must succeed on the same worker. The build list must contain exactly the three expected IDs.
+1. The source checks a private HTTPS Git fixture and builds the bundled Go worker. The [deployment rehearsal](internal-pilot.md#automated-deployment-rehearsal) adds three builds, a healthy release and a completed rollback. Its requester submits the candidate again and leaves that request pending.
+2. The source runs `sh backup.sh --keep-stopped`. Only PostgreSQL may remain running. The verifier checks the database dump and all retained artifacts in isolation. The drill also copies the installed worker from the stopped project's file target. This extra file is outside the standard backup.
+3. The second runner checks the Actions transfer against a separate source-job digest before extraction. It checks both backup files, requires an empty application schema, builds directory and target path, then restores into new volumes. The transfer contains synthetic data, checksums, two receipts and the installed worker. The destination generates fresh mTLS credentials.
+4. The destination verifies authenticated Git access and the original download, runs a new build on the mTLS worker, drains it and queues another build pinned to it. It verifies the three pilot downloads, installed bytes, deployment history and pending approval against the source receipt.
+5. An admin approves the original request. The [fault injector](../scripts/migration-pilot.py) waits for the probe to read the candidate from disk, holds the response and sends SIGKILL to the controller. The database must still say `DEPLOYING`. Killing the controller before publication or after a completed rollback fails the exercise.
+6. The same mTLS worker process must reconnect with its drain flag intact. The verifier checks both earlier bundled downloads, Git access and the queued ID before resuming the worker. That ID must finish on the same worker. The bundled project and pilot must each retain exactly three runs.
+7. A replacement controller starts while the health probe is unavailable. It must restore the previous bytes and report `ROLLBACK_FAILED` because it cannot confirm health. New deployments to the same target must return HTTP 409. After the probe returns, an admin retries rollback on the original deployment. The probe must observe the baseline, history must report `ROLLED_BACK` and a duplicate retry must return 409.
+
+The source and destination run **sequentially on separate hosts**. The destination worker and replacement controller share the second host's Docker network. This checks host migration and process recovery. A sustained live connection between machines still requires the [separate-host transfer drill](transfer-drill.md).
 
 ### Read the recovery timings
 
-The restore job summary reports whole seconds. The source-to-destination interval begins just before the backup command and includes runner scheduling, source verification, transfer and the destination image build. The destination-only timer starts with the outer archive check after PostgreSQL is ready. Its first checkpoint follows file extraction and database restore. The second includes controller startup, Git verification, a completed mTLS build and queueing the restart probe. The restart timer begins just before SIGKILL and ends after the recovered build and its artifact checks.
+The restore job summary reports whole seconds. The source-to-destination interval begins just before the backup command and includes runner scheduling, source verification, transfer and the destination image build. The destination-only timer starts with the outer archive check after PostgreSQL is ready. Its first checkpoint follows file extraction and database restore. The second includes controller startup, Git verification, a completed mTLS build and queueing the restart probe. Two restart timers begin just before SIGKILL. The first ends after the queued build and its artifact checks. The second includes verification of the restored file and the retry after probe recovery.
 
 These intervals measure a synthetic drill. Set recovery targets separately for the deployment. The drill interrupts a queued build, so it does not establish exactly-once behavior for a running job or measure data loss during a production incident.
 
 ### Observed recovery times
 
-[Run 51030140182](https://github.com/mytrashcan/FlowKernel/actions/runs/51030140182) used two fresh Ubuntu 24.04 ARM64 runners at [ef23fd4](https://github.com/mytrashcan/FlowKernel/commit/ef23fd42a6065356d8e3cada67f728d89085cfdd). Both controllers used the quick-start limits of 1.6 CPUs and 5 GiB of memory. The destination worker had one CPU and 2 GiB of memory. To repeat the exercise, dispatch the ARM64 migration workflow on a trusted branch containing the drill.
+#### Interrupted deployment and queued build
+
+[Run 51320440593](https://github.com/mytrashcan/FlowKernel/actions/runs/51320440593) at [a9bb35e](https://github.com/mytrashcan/FlowKernel/commit/a9bb35e) used two fresh Ubuntu 24.04 ARM64 runners. Both controller containers had 1.6 CPUs and 5 GiB of memory. The destination mTLS worker had one CPU and 2 GiB. Repeat the current drill on a trusted branch with both worker releases in its history.
 
 ```sh
 gh workflow run migration.yml --ref "$(git branch --show-current)"
 gh run list --workflow migration.yml --event workflow_dispatch --limit 1
 ```
+
+| Checkpoint | Seconds |
+| --- | ---: |
+| Cutover request through destination Git, download and build checks, including CI overhead | 115 |
+| Destination archive checks, extraction, database and file restore | 2 |
+| Destination restore start through new mTLS build and queue check | 28 |
+| Controller kill through queued build completion | 12 |
+| Controller kill through both queued build and verified rollback | 14 |
+
+The 115 seconds include the 28 seconds, which include the 2 seconds. The later crash recovery took 14 seconds including the first 12 seconds. The source retained four builds. The destination completed build 5 and resumed queued build 6 under its original ID. Deployment 3 returned to deployment 1's exact bytes after a failed health confirmation and an explicit retry. The additional downloads and fault injection make this a different workload from the earlier baseline.
+
+#### Earlier migration baseline
+
+[Run 51030140182](https://github.com/mytrashcan/FlowKernel/actions/runs/51030140182) used two fresh Ubuntu 24.04 ARM64 runners at [ef23fd4](https://github.com/mytrashcan/FlowKernel/commit/ef23fd42a6065356d8e3cada67f728d89085cfdd). Both controllers used the quick-start limits of 1.6 CPUs and 5 GiB of memory. The destination worker had one CPU and 2 GiB of memory.
 
 | Interval | Seconds |
 | --- | ---: |

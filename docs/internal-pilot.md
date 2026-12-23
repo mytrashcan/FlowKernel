@@ -13,7 +13,7 @@ Run **ARM64 deployment pilot** from GitHub Actions on a trusted branch containin
 
 Queue time runs from database availability (`available_at`) to the worker claim (`started_at`). Execution time uses the reported `elapsed_ms`. The application image already includes a warmed Go cache, so these samples cannot estimate cold builds or sustained throughput.
 
-The production label selects the approval policy for a disposable file. The rehearsal never launches the deployed binary. It exercises separate accounts under one script. Independent operators, service readiness, cross-host connectivity and backup recovery remain part of the manual pilot below.
+The production label selects the approval policy for a disposable file. The rehearsal never launches the deployed binary. It exercises separate accounts under one script. The [two-host recovery drill](recovery.md#arm64-migration) also transfers a pending approval and interrupts publication. Independent operators, service readiness, live cross-host connectivity and recovery on the target infrastructure remain part of the manual pilot below.
 
 ### Sample result
 

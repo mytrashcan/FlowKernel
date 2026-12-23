@@ -77,15 +77,16 @@ Run `sh quickstart.sh stop` to stop the demo and keep your data. See [installati
 
 **Keep the source controller offline during an ARM64 migration.** After pausing producers and draining work, run `sh backup.sh --keep-stopped` from the v0.31.0 ARM64 deployment directory. Once the app stops, it stays stopped even if the backup fails. A routine `sh backup.sh` still attempts to restart the app on exit.
 
-In the [two-runner recovery drill](docs/recovery.md#observed-recovery-times), a restored controller verified private Git access, served the original download and built a new artifact over mTLS. We then killed the controller with a job queued on a drained worker. Its replacement preserved the drain flag and completed the same job ID after the worker resumed.
+In the [two-runner recovery drill](docs/recovery.md#observed-recovery-times), a pending deployment moved to a fresh ARM64 host. We killed the controller after it installed the candidate, with a build queued on a drained mTLS worker. The replacement restored the previous file and blocked new deployments until an admin retried rollback with the health probe back online. The same worker completed the original queued job.
 
 | Recovery checkpoint | Observed time |
 | --- | ---: |
-| Source cutover request through destination verification, including CI scheduling and image builds | 109 s |
-| Destination restore start through the first remote build and queue check | 25 s |
-| Forced controller termination through completion of the queued job | 10 s |
+| Cutover request through destination verification, including CI scheduling and image builds | 115 s |
+| Destination restore start through the first remote build and queue check | 28 s |
+| Controller termination through completion of the queued job | 12 s |
+| Controller termination through both queue recovery and verified rollback | 14 s |
 
-These timings come from one synthetic GitHub ARM64 trial. The 25 seconds are included in the 109 seconds. Measure your own recovery time before setting a target.
+These are overlapping intervals from [one GitHub ARM64 trial](https://github.com/mytrashcan/FlowKernel/actions/runs/51320440593). The 115 seconds include the 28 seconds. The later 14 seconds include the 12 seconds. Measure your own recovery time before setting a target.
 
 [Release notes and upgrade checklist](docs/releases/v0.31.0.md) · [Empty-host restore](infra/arm64/DEPLOY.md#restore-to-an-empty-host) · [Previous release](docs/releases/v0.30.0.md)
 
@@ -500,7 +501,7 @@ Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the depl
 
 The next milestone is a pilot on separate hosts with independent operators. The [ARM64 deployment rehearsal](docs/internal-pilot.md#automated-deployment-rehearsal) builds FlowKernel's own Go worker from two releases, rolls back an unhealthy deployment and checks the restored file against the original download.
 
-Two workers on a single Linux runner now recover from an interrupted upload and complete [repeated direct and delayed transfers](docs/transfer-drill.md#github-linux-delay-test). The [ARM64 migration drill](docs/recovery.md#arm64-migration) keeps the source offline during cutover, restores on a second runner and checks that a queued build survives forced controller replacement.
+Two workers on a single Linux runner now recover from an interrupted upload and complete [repeated direct and delayed transfers](docs/transfer-drill.md#github-linux-delay-test). The [ARM64 migration drill](docs/recovery.md#arm64-migration) moves a pending approval to a second runner, interrupts publication and checks both the queued build and the restored deployment after controller replacement.
 
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |
