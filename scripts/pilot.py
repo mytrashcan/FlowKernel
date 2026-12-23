@@ -50,7 +50,7 @@ class Session:
             assert response.status == expected, (path, response.status)
             if path.endswith('/artifact'):
                 return response.read()
-            if expected != 204:
+            if expected != 204 and path != 'admin/users':
                 return json.load(response)
 
 
