@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="#why-flowkernel">Why FlowKernel?</a> &nbsp; · &nbsp;
-  <a href="#whats-new-in-v0310">What’s new</a> &nbsp; · &nbsp;
+  <a href="#whats-new-in-v0320">What’s new</a> &nbsp; · &nbsp;
   <a href="#quick-start"><strong>Quick start</strong></a> &nbsp; · &nbsp;
   <a href="#add-a-repository">Add a repository</a> &nbsp; · &nbsp;
   <a href="#github-automation">GitHub</a> &nbsp; · &nbsp;
@@ -46,9 +46,9 @@ Start with trusted repositories. The demo builds the Go worker. Container workfl
 
 Use Linux AMD64 or ARM64 with Docker Compose v2, or WSL with Docker integration. The demo starts PostgreSQL, the console and two local workers.
 
-**[Try the v0.31.0 demo](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.31.0)** · Download `FlowKernel-v0.31.0.tar.gz` and `SHA256SUMS`, then [verify and start the release](docs/quickstart.md#start-from-a-published-release). The installer includes the Git history for the demo.
+**[Try the v0.32.0 demo](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.32.0)** · Download `FlowKernel-v0.32.0.tar.gz` and `SHA256SUMS`, then [verify and start the release](docs/quickstart.md#start-from-a-published-release). The installer includes the Git history for the demo.
 
-**[Deploy on Linux ARM64](infra/arm64/DEPLOY.md#first-start)** · For backup scripts and monitoring, download `FlowKernel-0.31.0-linux-arm64.tar.gz` and its `.sha256` file from the [release](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.31.0). The cutover command below belongs to this package.
+**[Deploy on Linux ARM64](infra/arm64/DEPLOY.md#first-start)** · For backup scripts and monitoring, download `FlowKernel-0.32.0-linux-arm64.tar.gz` and its `.sha256` file from the [release](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.32.0). This package includes the cutover backup script.
 
 To build the demo from the current source instead, run the following in a terminal with Git installed.
 
@@ -73,11 +73,11 @@ Run `sh quickstart.sh stop` to stop the demo and keep your data. See [installati
 | Test a project in your own toolchain | [Choose an example](#inside-a-build) and run sequential or [parallel steps](#parallel-builds) in a preloaded Linux image. |
 | Operate a shared instance | [Grant project access](#operations), [manage secrets](#project-secrets) and [preview file cleanup](#build-retention). |
 
-## What's new in v0.31.0
+## What's new in v0.32.0
 
-**Keep the source controller offline during an ARM64 migration.** After pausing producers and draining work, run `sh backup.sh --keep-stopped` from the v0.31.0 ARM64 deployment directory. Once the app stops, it stays stopped even if the backup fails. A routine `sh backup.sh` still attempts to restart the app on exit.
+**What happens if the controller dies halfway through a deployment?** The new [ARM64 deployment pilot](docs/internal-pilot.md#automated-deployment-rehearsal) builds FlowKernel's own Go worker from two releases and checks the installed file after a rollback. The [two-host recovery drill](docs/recovery.md#observed-recovery-times) takes the same project through a host migration and a controller crash.
 
-In the [two-runner recovery drill](docs/recovery.md#observed-recovery-times), a pending deployment moved to a fresh ARM64 host. We killed the controller after it installed the candidate, with a build queued on a drained mTLS worker. The replacement restored the previous file and blocked new deployments until an admin retried rollback with the health probe back online. The same worker completed the original queued job.
+On the second host, we killed the controller after the candidate reached disk while a build was queued on a drained worker. Its replacement restored the previous file and blocked new deployments until an admin retried rollback with the health probe online. The same worker completed the original queued job.
 
 | Recovery checkpoint | Observed time |
 | --- | ---: |
@@ -86,9 +86,9 @@ In the [two-runner recovery drill](docs/recovery.md#observed-recovery-times), a 
 | Controller termination through completion of the queued job | 12 s |
 | Controller termination through both queue recovery and verified rollback | 14 s |
 
-These are overlapping intervals from [one GitHub ARM64 trial](https://github.com/mytrashcan/FlowKernel/actions/runs/51320440593). The 115 seconds include the 28 seconds. The later 14 seconds include the 12 seconds. Measure your own recovery time before setting a target.
+[One GitHub ARM64 trial](https://github.com/mytrashcan/FlowKernel/actions/runs/51320440593) used two runners in sequence. The 115 seconds include the 28 seconds. The later 14 seconds include the 12 seconds. The replacement controller and mTLS worker shared the destination host. The health probe verified file contents. Measure service readiness and recovery time on your own infrastructure.
 
-[Release notes and upgrade checklist](docs/releases/v0.31.0.md) · [Empty-host restore](infra/arm64/DEPLOY.md#restore-to-an-empty-host) · [Previous release](docs/releases/v0.30.0.md)
+[Release notes and upgrade checklist](docs/releases/v0.32.0.md) · [Empty-host restore](infra/arm64/DEPLOY.md#restore-to-an-empty-host) · [Previous release](docs/releases/v0.31.0.md)
 
 ## Starter projects
 

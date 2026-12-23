@@ -1,6 +1,6 @@
 # Worker mTLS lab
 
-Included in [v0.31.0](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.31.0). Use a disposable controller and trusted worker on an isolated network. The default [SSH path](remote-workers.md#3-connect-over-ssh) remains available for workers without `requireTls`.
+Included in [v0.32.0](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.32.0). Use a disposable controller and trusted worker on an isolated network. The default [SSH path](remote-workers.md#3-connect-over-ssh) remains available for workers without `requireTls`.
 
 ## What changes
 
