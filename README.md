@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="#why-flowkernel">Why FlowKernel?</a> &nbsp; · &nbsp;
-  <a href="#whats-new-in-v0320">What’s new</a> &nbsp; · &nbsp;
+  <a href="#whats-new-in-v0330">What’s new</a> &nbsp; · &nbsp;
   <a href="#quick-start"><strong>Quick start</strong></a> &nbsp; · &nbsp;
   <a href="#add-a-repository">Add a repository</a> &nbsp; · &nbsp;
   <a href="#github-automation">GitHub</a> &nbsp; · &nbsp;
@@ -46,9 +46,9 @@ Start with trusted repositories. The demo builds the Go worker. Container workfl
 
 Use Linux AMD64 or ARM64 with Docker Compose v2, or WSL with Docker integration. The demo starts PostgreSQL, the console and two local workers.
 
-**[Try the v0.32.0 demo](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.32.0)** · Download `FlowKernel-v0.32.0.tar.gz` and `SHA256SUMS`, then [verify and start the release](docs/quickstart.md#start-from-a-published-release). The installer includes the Git history for the demo.
+**[Try the v0.33.0 demo](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.33.0)** · Download `FlowKernel-v0.33.0.tar.gz` and `SHA256SUMS`, then [verify and start the release](docs/quickstart.md#start-from-a-published-release). The installer includes the Git history for the demo.
 
-**[Deploy on Linux ARM64](infra/arm64/DEPLOY.md#first-start)** · For backup scripts and monitoring, download `FlowKernel-0.32.0-linux-arm64.tar.gz` and its `.sha256` file from the [release](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.32.0). This package includes the cutover backup script.
+**[Deploy on Linux ARM64](infra/arm64/DEPLOY.md#first-start)** · For backup scripts and monitoring, download `FlowKernel-0.33.0-linux-arm64.tar.gz` and its `.sha256` file from the [release](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.33.0). This package includes the cutover backup script.
 
 To build the demo from the current source instead, run the following in a terminal with Git installed.
 
@@ -73,22 +73,19 @@ Run `sh quickstart.sh stop` to stop the demo and keep your data. See [installati
 | Test a project in your own toolchain | [Choose an example](#inside-a-build) and run sequential or [parallel steps](#parallel-builds) in a preloaded Linux image. |
 | Operate a shared instance | [Grant project access](#operations), [manage secrets](#project-secrets) and [preview file cleanup](#build-retention). |
 
-## What's new in v0.32.0
+## What's new in v0.33.0
 
-**What happens if the controller dies halfway through a deployment?** The new [ARM64 deployment pilot](docs/internal-pilot.md#automated-deployment-rehearsal) builds FlowKernel's own Go worker from two releases and checks the installed file after a rollback. The [two-host recovery drill](docs/recovery.md#observed-recovery-times) takes the same project through a host migration and a controller crash.
+**Check a project before you queue the first build.** Start with the bundled Go worker, connect a trusted repository or browse runnable examples. The guide shows which local workers can accept jobs and waits if they are all draining.
 
-On the second host, we killed the controller after the candidate reached disk while a build was queued on a drained worker. Its replacement restored the previous file and blocked new deployments until an admin retried rollback with the health probe online. The same worker completed the original queued job.
+![Quick start with the demo, repository connection and starter examples](docs/first-build.png)
 
-| Recovery checkpoint | Observed time |
-| --- | ---: |
-| Cutover request through destination verification, including CI scheduling and image builds | 115 s |
-| Destination restore start through the first remote build and queue check | 28 s |
-| Controller termination through completion of the queued job | 12 s |
-| Controller termination through both queue recovery and verified rollback | 14 s |
+1. **Connect repository** opens the analysis form. Enter an HTTPS URL and branch, review the suggested workflow and commit it when ready.
+2. **Verify and register** opens the project in Builds. Registration leaves the queue untouched.
+3. **Check setup** looks for the build directory and a regular `go.mod` or `.flowkernel.yml` at the reviewed commit. If the branch moved, refresh the commit and review it again.
 
-[One GitHub ARM64 trial](https://github.com/mytrashcan/FlowKernel/actions/runs/51320440593) used two runners in sequence. The 115 seconds include the 28 seconds. The later 14 seconds include the 12 seconds. The replacement controller and mTLS worker shared the destination host. The health probe verified file contents. Measure service readiness and recovery time on your own infrastructure.
+For Docker projects, select a Docker-capable worker with the image and dependencies ready offline. The file check does not parse YAML or inspect worker images.
 
-[Release notes and upgrade checklist](docs/releases/v0.32.0.md) · [Empty-host restore](infra/arm64/DEPLOY.md#restore-to-an-empty-host) · [Previous release](docs/releases/v0.31.0.md)
+[First-build troubleshooting](docs/quickstart.md#troubleshooting-the-first-build) · [Release notes and upgrade checklist](docs/releases/v0.33.0.md) · [Previous release](docs/releases/v0.32.0.md)
 
 ## Starter projects
 
@@ -158,9 +155,7 @@ Prefer a scripted check? With the server running, open a second terminal in the 
 
 ### Generate a workflow
 
-From a source checkout, admins can choose **Quick start → Connect repository** for a [guided first build](docs/quickstart.md#analyze-your-own-project). Registration opens the selected project in **Builds**. Use **Check setup** to check the reviewed commit for the build directory and manifest before queueing a job.
-
-Open **Administration → Repository management → Add repository**, enter the HTTPS URL and branch and choose **Analyze repository**. Select a directory and toolchain, review the commands and download the ZIP. The console fills the module and image. You decide what to commit and when to build.
+Open **Quick start → Connect repository** or **Administration → Repository management → Add repository**. Enter the HTTPS URL and branch, then choose **Analyze repository**. Select a directory and toolchain, review the commands and download the ZIP. The console fills the module and image. Follow the [guided first build](docs/quickstart.md#analyze-your-own-project) to commit the workflow and check the selected revision.
 
 ![Discovery preview for a Node.js subproject with an existing root workflow](docs/discovery.png)
 
@@ -418,6 +413,10 @@ flowchart TB
 | How do scheduled jobs work? | [Cron schedules](server/src/main/java/dev/flowkernel/Schedules.java) use the controller timezone. Operators can pause, resume and configure retries with exponential backoff. |
 
 ## Benchmark
+
+### First demo build
+
+In [one automated browser run](https://github.com/mytrashcan/FlowKernel/actions/runs/51328223633) on GitHub-hosted Ubuntu 24.04 AMD64, **Review source** through **Artifact verified** took **38.9 seconds**. The timer includes the Go tests, Linux ARM64 build, download and browser SHA-256 check. It excludes installation, sign-in and human review time. To reproduce, run `node frontend/verify-wizard.mjs` from the checkout root with frontend dependencies and Chrome installed against a fresh running demo. This submits real jobs.
 
 ### Remote artifact uploads
 
