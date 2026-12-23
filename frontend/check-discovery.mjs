@@ -78,3 +78,33 @@ export async function checkDiscovery(page, origin) {
   assert.equal(await preview.count(), 0)
   console.log('Verified discovery, mobile layout, YAML download and stale preview removal.')
 }
+
+export async function verifyOnboarding(url, password, host) {
+  const { chromium } = await import('playwright-core')
+  const browser = await chromium.launch({ channel: process.env.FLOWKERNEL_BROWSER || 'chrome' })
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 820 } })
+    const button = (name) => page.getByRole('button', { name, exact: true })
+    await page.goto(url)
+    await page.fill('[name=username]', 'admin')
+    await page.fill('[name=password]', password)
+    await button('Sign in').click()
+    await button('Quick start').click()
+    await button('Connect repository').click()
+    const form = page.locator('.repoAdmin form')
+    await form.locator('[name=id]').fill('welcome')
+    await form.locator('[name=origin]').fill('https://' + host + '/public.git')
+    await form.locator('[name=module]').fill('web')
+    await form.locator('[name=image]').fill('node:22-bookworm-slim')
+    await button('Verify and register').click()
+    const picker = page.getByRole('combobox', { name: 'Repository', exact: true })
+    await picker.waitFor()
+    assert.equal(await picker.inputValue(), 'welcome')
+    await button('Check setup').click()
+    await page.getByText(/Commit .flowkernel.yml in the build directory/).waitFor()
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    console.log('Verified registration, selected project and missing workflow guidance on mobile.')
+  } finally {
+    await browser.close()
+  }
+}

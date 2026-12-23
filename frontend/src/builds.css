@@ -1,3 +1,28 @@
+.buildChecks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: -6px 0 18px;
+  padding: 0 4px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #526580;
+}
+.buildChecks > div {
+  flex: 1 1 250px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: grid;
+  gap: 3px;
+}
+.buildChecks strong {
+  color: #156453;
+}
+.buildChecks .setupIssue,
+.builds .setupIssue {
+  color: #92400e;
+}
 .sourcePicker,
 .sourcePicker label,
 .sourcePicker span {

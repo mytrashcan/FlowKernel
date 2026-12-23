@@ -52,10 +52,16 @@ function Credentials() {
   )
 }
 
-export function Repositories({ changed }: { changed: (id: string) => Promise<void> }) {
+export function Repositories({
+  changed,
+  back,
+}: {
+  changed: (id: string) => Promise<void>
+  back?: () => void
+}) {
   const [report, setReport] = useState<Report>()
   const [catalog, setCatalog] = useState<Catalog>()
-  const [editing, edit] = useState('')
+  const [editing, edit] = useState(back ? '+' : '')
   const [authenticated, setAuthenticated] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, show] = useState('')
@@ -124,6 +130,10 @@ export function Repositories({ changed }: { changed: (id: string) => Promise<voi
       const result = await res.json()
       edit('')
       setAuthenticated(false)
+      if (back) {
+        await changed(id)
+        return
+      }
       await Promise.all([load(), changed(id)])
       show(
         id +
@@ -158,7 +168,12 @@ export function Repositories({ changed }: { changed: (id: string) => Promise<voi
   return (
     <section className="repoAdmin">
       <div className="line">
-        <h2>Repository management</h2>
+        <h2>{back ? 'Connect a repository' : 'Repository management'}</h2>
+        {back && (
+          <button disabled={busy} onClick={back}>
+            Back to guide
+          </button>
+        )}
         <button
           disabled={busy}
           aria-label="Refresh repositories"
@@ -169,20 +184,33 @@ export function Repositories({ changed }: { changed: (id: string) => Promise<voi
         >
           <RefreshCw />
         </button>
-        <button
-          disabled={busy || !catalog?.hosts.length}
-          className="primary"
-          onClick={() => toggle('+')}
-        >
-          <Plus />
-          {editing === '+' ? 'Close' : 'Add repository'}
-        </button>
+        {!back && (
+          <button
+            disabled={busy || !catalog?.hosts.length}
+            className="primary"
+            onClick={() => toggle('+')}
+          >
+            <Plus />
+            {editing === '+' ? 'Close' : 'Add repository'}
+          </button>
+        )}
       </div>
       <small>
         Allowed hosts · {catalog?.hosts.join(', ') || 'None'} · Manage file-based repositories in
         the server configuration.
       </small>
-      {editing === '+' && (
+      {back && (
+        <p>
+          Analyze the branch or enter your settings manually. Registering opens Builds for review
+          without starting a job.
+        </p>
+      )}
+      {back && catalog && !catalog.hosts.length && (
+        <p role="alert">
+          No Git hosts are allowed. Configure FLOWKERNEL_GIT_HOSTS on the controller first.
+        </p>
+      )}
+      {editing === '+' && !!catalog?.hosts.length && (
         <form
           autoComplete="off"
           inert={busy}
@@ -248,61 +276,62 @@ export function Repositories({ changed }: { changed: (id: string) => Promise<voi
           </button>
         </form>
       )}
-      {catalog?.items.map((repo) => {
-        const { source: s, enabled, authenticated, allowed, generation } = repo
-        const action = (op: string) => submit(s.id, op, { generation })
-        return (
-          <div className="repoRow" key={s.id}>
-            <div className="line">
-              <GitBranch size={16} />
-              <strong>{s.id}</strong>
-              <span className={'badge ' + (allowed && enabled ? 'SUCCEEDED' : 'WAITING')}>
-                {!allowed ? 'Host blocked' : enabled ? 'Active' : 'Paused'}
-              </span>
-              <span>{authenticated ? 'Token' : 'Anonymous'}</span>
-            </div>
-            <code>{s.origin}</code>
-            <small>
-              {s.branch} · {s.module === '.' ? 'Root' : s.module} · {s.image}
-            </small>
-            <div className="line">
-              <button disabled={busy || !allowed} onClick={() => action('check')}>
-                Check connection
-              </button>
-              <button
-                disabled={busy || (!allowed && !enabled)}
-                onClick={() => action(enabled ? 'pause' : 'resume')}
-              >
-                {enabled ? 'Pause' : 'Resume'}
-              </button>
-              <button
-                disabled={busy || !allowed || !catalog.canEncrypt}
-                onClick={() => toggle(s.id)}
-              >
-                <KeyRound />
-                {editing === s.id ? 'Close' : authenticated ? 'Rotate token' : 'Add token'}
-              </button>
-              {authenticated && (
-                <button
-                  disabled={busy}
-                  onClick={() => {
-                    if (confirm(s.id + ' · Remove stored credentials and pause new builds?'))
-                      action('forget')
-                  }}
-                >
-                  Forget credentials
+      {!back &&
+        catalog?.items.map((repo) => {
+          const { source: s, enabled, authenticated, allowed, generation } = repo
+          const action = (op: string) => submit(s.id, op, { generation })
+          return (
+            <div className="repoRow" key={s.id}>
+              <div className="line">
+                <GitBranch size={16} />
+                <strong>{s.id}</strong>
+                <span className={'badge ' + (allowed && enabled ? 'SUCCEEDED' : 'WAITING')}>
+                  {!allowed ? 'Host blocked' : enabled ? 'Active' : 'Paused'}
+                </span>
+                <span>{authenticated ? 'Token' : 'Anonymous'}</span>
+              </div>
+              <code>{s.origin}</code>
+              <small>
+                {s.branch} · {s.module === '.' ? 'Root' : s.module} · {s.image}
+              </small>
+              <div className="line">
+                <button disabled={busy || !allowed} onClick={() => action('check')}>
+                  Check connection
                 </button>
+                <button
+                  disabled={busy || (!allowed && !enabled)}
+                  onClick={() => action(enabled ? 'pause' : 'resume')}
+                >
+                  {enabled ? 'Pause' : 'Resume'}
+                </button>
+                <button
+                  disabled={busy || !allowed || !catalog.canEncrypt}
+                  onClick={() => toggle(s.id)}
+                >
+                  <KeyRound />
+                  {editing === s.id ? 'Close' : authenticated ? 'Rotate token' : 'Add token'}
+                </button>
+                {authenticated && (
+                  <button
+                    disabled={busy}
+                    onClick={() => {
+                      if (confirm(s.id + ' · Remove stored credentials and pause new builds?'))
+                        action('forget')
+                    }}
+                  >
+                    Forget credentials
+                  </button>
+                )}
+              </div>
+              {editing === s.id && (
+                <form autoComplete="off" onSubmit={(e) => save(e, repo)}>
+                  <Credentials />
+                  <button disabled={busy}>Verify and save</button>
+                </form>
               )}
             </div>
-            {editing === s.id && (
-              <form autoComplete="off" onSubmit={(e) => save(e, repo)}>
-                <Credentials />
-                <button disabled={busy}>Verify and save</button>
-              </form>
-            )}
-          </div>
-        )
-      })}
+          )
+        })}
       {busy && <p role="status">Working…</p>}
       {message && <p role="status">{message}</p>}
       {error && <p role="alert">{error}</p>}

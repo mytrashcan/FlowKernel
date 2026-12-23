@@ -489,7 +489,16 @@ try {
   )
   assert.ok(list.every((item) => !('origin' in item)))
   const stale = (await json('builds/source?source=ledger')).revision
+  for (const { id: source } of [...sources, ...workflows]) {
+    const { revision } = await json('builds/source?source=' + source)
+    assert.deepEqual(await json('builds/preflight', 200, { source, revision }), {
+      revision,
+      status: 'FOUND',
+    })
+  }
+  await request('builds/preflight', 400, { source: 'ledger', revision: 'main' })
   git(sources[0], 'commit', '--allow-empty', '-qm', 'advance branch')
+  await request('builds/preflight', 409, { source: 'ledger', revision: stale })
   await request('builds', 409, { source: 'ledger', revision: stale })
   await request('builds', 404, { source: 'unknown', revision: stale })
   assert.deepEqual(await json('builds'), [])
@@ -564,6 +573,8 @@ try {
       (w) => w.heap_bytes === null && w.goroutines === null && w.go_max_procs === null,
     ),
   )
+  await request('builds/preflight', 403, { source: 'reports', revision: allowed.revision })
+  await request('builds/preflight', 404, { source: 'ledger', revision: restricted.revision })
   await request('builds', 403, { source: 'reports', revision: allowed.revision })
   for (const suffix of ['artifact', 'events', 'steps'])
     await request('builds/' + restricted.run_id + '/' + suffix, 404)
@@ -868,6 +879,11 @@ try {
   )
   assert.equal((await json('builds?source=reports'))[0].worker_name, 'satellite')
   console.log('Verified explicit rollback of the same worker to loopback after controller restart.')
+  if (process.env.FLOWKERNEL_TEST_BROWSER === '1') {
+    const { verifyOnboarding } = await import('../frontend/check-discovery.mjs')
+    await verifyOnboarding(base.slice(0, -4), admin, managed.env.FLOWKERNEL_GIT_HOSTS)
+    assert.deepEqual(await json('builds?source=welcome'), [])
+  }
   if (process.env.FLOWKERNEL_TEST_RECOVERY === '1') {
     await stop()
     execFileSync(process.execPath, [join(root, 'scripts/recovery.mjs'), 'verify'], {

@@ -99,6 +99,14 @@ class BuildController {
                 builds.sources().head(source));
     }
 
+    @PostMapping(value = "/preflight", consumes = MediaType.APPLICATION_JSON_VALUE)
+    Map<String, String> preflight(Authentication auth, @RequestBody Map<String, String> body) {
+        String source = body.get("source");
+        projects.scope(auth).require(source, true);
+        String revision = body.get("revision");
+        return Map.of("revision", revision, "status", builds.sources().preflight(source, revision));
+    }
+
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.ACCEPTED)
     Map<String, Long> submit(Authentication auth, @RequestBody Map<String, String> body) {

@@ -12,10 +12,14 @@ import {
 } from 'lucide-react'
 import { apiFetch } from './api'
 import './first-build.css'
+import { checkManifest } from './buildApi'
+import { Repositories } from './Repositories'
+import { localReadiness, buildAdvice } from './readiness'
+import type { Worker } from './useDashboard'
 import { Starters } from './Starters'
 
-type Worker = { name: string; platform: string; online: boolean }
 type Result = {
+  output: string
   run_id: number
   status: string
   revision: string
@@ -23,9 +27,15 @@ type Result = {
   artifact_size: number | null
   worker_name: string | null
 }
-type Props = { workers: Worker[]; close: (builds: boolean) => void; labels: Record<string, string> }
+type Props = {
+  workers: Worker[]
+  connected: boolean
+  close: (builds: boolean, source?: string) => void
+  labels: Record<string, string>
+}
 
-export function FirstBuild({ workers, close, labels }: Props) {
+export function FirstBuild({ workers, connected, close, labels }: Props) {
+  const [connect, setConnect] = useState(false)
   const [examples, setExamples] = useState(false)
   const [step, setStep] = useState(0)
   const [revision, setRevision] = useState('')
@@ -35,7 +45,13 @@ export function FirstBuild({ workers, close, labels }: Props) {
   const [error, setError] = useState('')
   const [offline, setOffline] = useState(false)
   const [verified, setVerified] = useState(false)
-  const online = workers.filter((w) => w.online && ['alpha', 'beta'].includes(w.name))
+  const { online, accepting } = localReadiness(workers)
+  const ready = connected && accepting.length > 0
+  const wait = !connected
+    ? 'Waiting for the controller. Check the connection before starting.'
+    : online.length
+      ? 'All local workers are draining. Resume one in Operations.'
+      : 'Waiting for a local worker. Check the app logs if this persists.'
   const finished = !!result && !['RUNNING', 'QUEUED'].includes(result.status)
   const success = result?.status === 'SUCCEEDED'
   const path = '/api/builds/' + run + '/artifact'
@@ -75,6 +91,12 @@ export function FirstBuild({ workers, close, labels }: Props) {
       if (!res.ok) throw Error()
       const source = await res.json()
       if (!/^[a-f0-9]{40}$/.test(source.revision)) throw Error()
+      try {
+        await checkManifest('flowkernel', source.revision)
+      } catch (error) {
+        setError(error instanceof Error ? error.message : 'Could not check this commit.')
+        return
+      }
       setRevision(source.revision)
       setStep(1)
     } catch {
@@ -132,8 +154,24 @@ export function FirstBuild({ workers, close, labels }: Props) {
       setBusy(false)
     }
   }
+  if (connect)
+    return (
+      <div className="admin">
+        <Repositories back={() => setConnect(false)} changed={async (id) => close(true, id)} />
+      </div>
+    )
   if (examples) return <Starters back={() => setExamples(false)} />
-  const browse = <button onClick={() => setExamples(true)}>Browse examples</button>
+  const own = (
+    <button disabled={busy} onClick={() => setConnect(true)}>
+      <GitBranch size={16} />
+      Connect repository
+    </button>
+  )
+  const browse = (
+    <button disabled={busy} onClick={() => setExamples(true)}>
+      Browse examples
+    </button>
+  )
   return (
     <section className="firstBuild" aria-label="First build">
       <div className="firstSteps">
@@ -165,25 +203,29 @@ export function FirstBuild({ workers, close, labels }: Props) {
             <h1>Run your first build</h1>
             <p>
               Test FlowKernel’s own Go worker and build a Linux ARM64 executable. The source is
-              already here. You can connect a repository later.
+              already here. No Git credentials or Docker worker needed for this demo.
             </p>
             <div className="firstInfo" role="status">
               <Server />
-              {online.length ? (
+              {ready ? (
                 <div>
                   <strong>
                     {online.length} local worker{online.length === 1 ? '' : 's'} online
                   </strong>
-                  <small>{online.map((w) => w.name + ' · ' + w.platform).join('  /  ')}</small>
+                  <small>
+                    Accepting builds ·{' '}
+                    {accepting.map((w) => w.name + ' · ' + w.platform).join('  /  ')}
+                  </small>
                 </div>
               ) : (
-                'Waiting for a local worker. Check the app logs if this persists.'
+                wait
               )}
             </div>
             <div className="firstButtons">
-              <button className="primary" onClick={review} disabled={busy || !online.length}>
+              <button className="primary" onClick={review} disabled={busy || !ready}>
                 Review source <ArrowRight />
               </button>
+              {own}
               {browse}
             </div>
           </>
@@ -204,12 +246,17 @@ export function FirstBuild({ workers, close, labels }: Props) {
                 </small>
               </div>
             </div>
+            <p role="status">
+              {ready
+                ? 'Found worker/go.mod at this commit. A local worker is accepting builds.'
+                : wait}
+            </p>
             <div className="firstButtons">
               <button disabled={busy} onClick={() => setStep(0)}>
                 <ChevronLeft /> Back
               </button>
-              <button className="primary" onClick={start} disabled={busy || !online.length}>
-                <Play /> {online.length ? 'Run demo build' : 'Waiting for a worker'}
+              <button className="primary" onClick={start} disabled={busy || !ready}>
+                <Play /> {ready ? 'Run demo build' : 'Waiting for a worker'}
               </button>
             </div>
           </>
@@ -234,6 +281,15 @@ export function FirstBuild({ workers, close, labels }: Props) {
                   (result ? labels[result.status] : 'Submitted') +
                   (result?.worker_name ? ' · ' + result.worker_name : '')}
             </p>
+            {finished && !success && result && (
+              <p role="alert">
+                {buildAdvice(result.status, result.output ?? '') ||
+                  'Review the run in Builds before retrying.'}
+              </p>
+            )}
+            {result?.status === 'QUEUED' && !ready && (
+              <p role="status">{wait} This run is already queued.</p>
+            )}
             {success && (
               <div className="firstInfo">
                 <Check />
@@ -262,6 +318,7 @@ export function FirstBuild({ workers, close, labels }: Props) {
                   <Download size={16} /> Download worker
                 </a>
               )}
+              {verified && own}
               {verified && browse}
               <button disabled={busy} onClick={() => close(true)}>
                 Open Builds <ArrowRight />

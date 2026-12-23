@@ -1,3 +1,4 @@
+import { localReadiness, manifestProblem, buildAdvice } from './src/readiness.ts'
 import { poolSummary } from './src/pool.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -78,4 +79,27 @@ test('draining workers remain online but do not accept more jobs', () => {
   assert.equal(pool.online, 1)
   assert.equal(pool.accepting, 0)
   assert.ok(pool.members[0].draining)
+})
+
+test('only connected, non-draining local workers can accept the demo', () => {
+  const workers = [
+    { name: 'alpha', online: true, draining: true },
+    { name: 'beta', online: false, draining: false },
+    { name: 'edge', online: true, draining: false },
+  ]
+  assert.deepEqual(localReadiness(workers).accepting, [])
+  workers[1].online = true
+  assert.deepEqual(localReadiness(workers).accepting, [workers[1]])
+})
+test('preflight distinguishes missing inputs and never claims unknown results are ready', () => {
+  assert.equal(manifestProblem('FOUND'), '')
+  assert.match(manifestProblem('WORKFLOW_MISSING'), /commit/i)
+  assert.match(manifestProblem('MODULE_MISSING'), /directory/)
+  assert.ok(manifestProblem('NEW_CODE'))
+  assert.match(
+    buildAdvice('FAILED', 'workflow image does not match the registered image'),
+    /tag or digest/,
+  )
+  assert.match(buildAdvice('INTERRUPTED', ''), /replacement/)
+  assert.equal(buildAdvice('SUCCEEDED', ''), '')
 })

@@ -36,6 +36,7 @@ function App({ identity, logout }: { identity: Identity; logout: () => void }) {
   const [choice, setTab] = useState<
     'runs' | 'schedules' | 'pipelines' | 'builds' | 'admin' | 'operations'
   >()
+  const [initialSource, setInitialSource] = useState<string>()
   const tab = choice ?? 'builds'
   const [filter, setFilter] = useState('')
   const [error, fail] = useState('')
@@ -115,7 +116,9 @@ function App({ identity, logout }: { identity: Identity; logout: () => void }) {
           <FirstBuild
             workers={workers}
             labels={labels}
-            close={(builds) => {
+            connected={connected === true}
+            close={(builds, source) => {
+              setInitialSource(source)
               setSetup(false)
               setTab(builds ? 'builds' : undefined)
             }}
@@ -224,6 +227,8 @@ function App({ identity, logout }: { identity: Identity; logout: () => void }) {
                 <Admin username={identity.username} />
               ) : tab === 'builds' ? (
                 <Builds
+                  initialSource={initialSource}
+                  demo={identity.environment === 'DEMO'}
                   workers={workers}
                   labels={labels}
                   writable={writable}

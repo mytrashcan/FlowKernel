@@ -91,6 +91,7 @@ class WebSecurity {
                                                 "/api/schedules/*/*",
                                                 "/api/pipelines",
                                                 "/api/builds",
+                                                "/api/builds/preflight",
                                                 "/api/deployments")
                                         .hasAnyRole("ADMIN", "OPERATOR")
                                         .anyRequest()

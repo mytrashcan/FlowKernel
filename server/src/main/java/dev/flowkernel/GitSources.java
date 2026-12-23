@@ -160,15 +160,47 @@ final class GitSources {
     // Fetch outside the DB transaction. Never enqueue a different revision from the one reviewed.
     long pin(String id, String expected, ToLongFunction<Source> enqueue) {
         return exclusive(
-                id, () -> enqueue.applyAsLong(checkout(id, expected, source(id).branch())));
+                id, () -> enqueue.applyAsLong(checkout(id, expected, source(id).branch(), true)));
     }
 
     long pinBranch(String id, String branch, String expected, ToLongFunction<Source> enqueue) {
         if (!validPath(branch)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        return exclusive(id, () -> enqueue.applyAsLong(checkout(id, expected, branch)));
+        return exclusive(id, () -> enqueue.applyAsLong(checkout(id, expected, branch, true)));
     }
 
-    private Source checkout(String id, String expected, String branch) {
+    // Inspect only tracked entries. A check must not pin a build ref or enqueue work.
+    String preflight(String id, String expected) {
+        return exclusive(
+                id,
+                () -> {
+                    Source source = checkout(id, expected, source(id).branch(), false);
+                    Path dir = LOCAL.equals(id) ? repository : cache.resolve("repo-" + id + ".git");
+                    String prefix = "";
+                    if (!source.module().equals(".")) {
+                        if (!treeEntry(dir, expected, source.module()).startsWith("040000 tree "))
+                            return "MODULE_MISSING";
+                        prefix = source.module() + "/";
+                    }
+                    String workflow = treeEntry(dir, expected, prefix + ".flowkernel.yml");
+                    boolean docker = !source.image().isEmpty();
+                    if (!docker && !workflow.isEmpty()) return "IMAGE_REQUIRED";
+                    String entry = docker ? workflow : treeEntry(dir, expected, prefix + "go.mod");
+                    if (entry.isEmpty()) return docker ? "WORKFLOW_MISSING" : "GO_MODULE_MISSING";
+                    if (!entry.startsWith("100644 blob ") && !entry.startsWith("100755 blob "))
+                        return "NOT_REGULAR";
+                    if (docker) {
+                        long size = Long.parseLong(entry.split("\\s+")[3]);
+                        if (size == 0 || size > 16384) return "WORKFLOW_SIZE";
+                    }
+                    return "FOUND";
+                });
+    }
+
+    private static String treeEntry(Path dir, String revision, String path) {
+        return git(dir, "ls-tree", "-l", revision, "--", ":(literal)" + path);
+    }
+
+    private Source checkout(String id, String expected, String branch, boolean pin) {
         Remote remote = find(id);
         if (expected == null || !expected.matches("[0-9a-f]{40}"))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid commit");
@@ -192,7 +224,7 @@ final class GitSources {
                     "refs/heads/" + branch);
             String actual = sha(git(dir, "rev-parse", "--verify", "FETCH_HEAD^{commit}"));
             if (!actual.equals(expected)) throw changed();
-            git(dir, "update-ref", "refs/flowkernel/" + actual, actual);
+            if (pin) git(dir, "update-ref", "refs/flowkernel/" + actual, actual);
             var s = remote.source();
             return new Source(id, branch, s.module(), s.image());
         } catch (IOException e) {

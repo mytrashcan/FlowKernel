@@ -1,3 +1,5 @@
+import { BuildChecks } from './BuildChecks'
+import { buildAdvice } from './readiness'
 import { poolSummary } from './pool'
 import type { Worker } from './useDashboard'
 import { timestamp } from './format'
@@ -19,6 +21,7 @@ interface Source {
   image: string
 }
 interface Props {
+  demo: boolean
   workers: Worker[]
   labels: Record<string, string>
   writable: boolean
@@ -79,9 +82,13 @@ function CacheSummary({ items }: { items: Build[] }) {
   )
 }
 
-export function Builds({ fallback, ...props }: Props & { fallback?: (tab: 'runs') => void }) {
+export function Builds({
+  fallback,
+  initialSource,
+  ...props
+}: Props & { initialSource?: string; fallback?: (tab: 'runs') => void }) {
   const [sources, setSources] = useState<Source[]>()
-  const [name, setName] = useState('flowkernel')
+  const [name, setName] = useState(initialSource ?? 'flowkernel')
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     let closed = false
@@ -102,7 +109,14 @@ export function Builds({ fallback, ...props }: Props & { fallback?: (tab: 'runs'
     return (
       <p className="builds">No repositories available. Ask an administrator for project access.</p>
     )
-  const current = sources?.find((s) => s.id === name) ?? sources?.[0]
+  const selected = sources?.find((s) => s.id === name)
+  if (sources && !selected && initialSource === name)
+    return (
+      <p role="alert">
+        The registered project is unavailable. Refresh Builds and check project access.
+      </p>
+    )
+  const current = selected ?? sources?.[0]
   if (!current || !sources)
     return (
       <p className="builds">{failed ? 'Could not load repositories.' : 'Loading repositories…'}</p>
@@ -120,6 +134,7 @@ export function Builds({ fallback, ...props }: Props & { fallback?: (tab: 'runs'
 }
 
 function BuildPanel({
+  demo,
   workers,
   labels,
   writable,
@@ -146,6 +161,7 @@ function BuildPanel({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const active = items.find((item) => item.run_id === selected) ?? items[0]
+  const advice = active ? buildAdvice(active.status, active.output ?? '') : ''
   const id = active?.run_id
   const replacement = id ? items.find((item) => item.retry_of === id) : undefined
   const expired = active?.log_expired_at
@@ -319,6 +335,18 @@ function BuildPanel({
           <span>{current.image ? 'Docker · ' + current.image : 'Host · Go → Linux ARM64'}</span>
         </div>
       </div>
+      {writable && (
+        <BuildChecks
+          key={revision + ':' + refresh}
+          source={source}
+          revision={revision}
+          workers={workers}
+          image={current.image}
+          worker={worker}
+          demo={demo}
+          disabled={busy || loading}
+        />
+      )}
       <div className="line buildActions">
         <h2>Build history</h2>
         <code title={revision}>
@@ -403,6 +431,7 @@ function BuildPanel({
               {expired ? 'Log expired.' : log || 'Waiting for output…'}
             </pre>
             <p>{active.output}</p>
+            {advice && <p className="setupIssue">{advice}</p>}
             <small>
               {active.source_id} · {active.branch} · {active.module_dir} ·{' '}
               {active.image || 'Go · Linux ARM64'}
