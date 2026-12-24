@@ -6,7 +6,7 @@ Read the [code of conduct](CODE_OF_CONDUCT.md). For a suspected vulnerability, u
 
 ## Branches
 
-Start from the latest upstream `dev` and open feature and fix pull requests against `dev`. Maintainers test the combined changes on `dev` before promoting them to `main` for release. Use a fast-forward when possible to preserve the tested commit. After a merge commit on `main`, bring that commit back into `dev` before starting the next cycle. Create version tags and release packages from a clean `main` checkout.
+Start from the latest upstream `dev` and open feature and fix pull requests against `dev`. Maintainers test the combined changes on `dev` and open a pull request from `dev` to `main` for review. Merge the pull request after review and successful checks. Keep `dev` and synchronize it with `main` before the next cycle. Create version tags and release packages from a clean `main` checkout.
 
 ## Local setup
 
