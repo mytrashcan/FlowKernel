@@ -47,10 +47,10 @@ func TestPrepareWithoutExecutingProject(t *testing.T) {
 }
 
 func TestWatchdogSeconds(t *testing.T) {
-	if watchdogSeconds(context.Background()) != 175 {
+	if watchdogSeconds(context.Background()) != 180 {
 		t.Fatal("missing fallback")
 	}
-	for seconds, want := range map[int]int{3: 1, 30: 25, 420: 415, 1900: 1795} {
+	for seconds, want := range map[int]int{3: 3, 30: 30, 420: 420, 1900: 1800} {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Duration(seconds)*time.Second)
 		got := watchdogSeconds(ctx)
 		cancel()

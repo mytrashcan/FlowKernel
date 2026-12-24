@@ -34,6 +34,7 @@ USER flow
 WORKDIR /opt/flowkernel
 RUN cd "$FLOWKERNEL_REPO/worker" && go mod download && go mod verify \
     && CGO_ENABLED=0 go build -mod=readonly -trimpath -buildvcs=false -o "$FLOWKERNEL_WORKER" . \
+    && "$FLOWKERNEL_WORKER" prepare go . \
     && GOPROXY=off CGO_ENABLED=0 go test -mod=readonly ./... && "$FLOWKERNEL_WORKER" inventory
 COPY --from=java /server.jar ./server.jar
 ENTRYPOINT ["java","-jar","/opt/flowkernel/server.jar","--flowkernel.local-workers=true"]

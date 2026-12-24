@@ -135,13 +135,13 @@ func (w workflow) limits(name string) []string {
 	return args
 }
 
-// Leave five seconds for cleanup and uploads. Never outlive the assignment budget.
+// Let the context report a timeout first. The container timer bounds orphaned builds.
 func watchdogSeconds(ctx context.Context) int {
 	deadline, ok := ctx.Deadline()
 	if !ok {
-		return 175
+		return 180
 	}
-	return max(1, min(1800, int((time.Until(deadline)+time.Second-1)/time.Second))-5)
+	return max(1, min(1800, int((time.Until(deadline)+time.Second-1)/time.Second)))
 }
 
 func (w workflow) args(ctx context.Context, name string) []string {

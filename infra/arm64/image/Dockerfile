@@ -15,5 +15,6 @@ COPY --chmod=0444 server.jar source.bundle ./
 USER flow
 RUN git clone --quiet --branch main /opt/flowkernel/source.bundle "$FLOWKERNEL_REPO" \
     && cd "$FLOWKERNEL_REPO/worker" && go mod download && go mod verify \
+    && "$FLOWKERNEL_WORKER" prepare go . \
     && GOPROXY=off CGO_ENABLED=0 go test -mod=readonly ./... && "$FLOWKERNEL_WORKER" inventory
 ENTRYPOINT ["java","-jar","/opt/flowkernel/server.jar","--flowkernel.local-workers=true"]
