@@ -189,7 +189,7 @@ async function smoke(db, temp, restored, binary) {
     windows ? join(root, '.tools/jdk/bin/java.exe') : 'java',
     [
       '-jar',
-      join(root, 'server/target/server-0.33.0.jar'),
+      join(root, 'server/target/server-0.34.0.jar'),
       '--server.port=0',
       '--server.address=127.0.0.1',
       '--flowkernel.dispatch=false',

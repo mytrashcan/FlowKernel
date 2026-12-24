@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="#why-flowkernel">Why FlowKernel?</a> &nbsp; · &nbsp;
-  <a href="#whats-new-in-v0330">What’s new</a> &nbsp; · &nbsp;
+  <a href="#whats-new-in-v0340">What’s new</a> &nbsp; · &nbsp;
   <a href="#quick-start"><strong>Quick start</strong></a> &nbsp; · &nbsp;
   <a href="#add-a-repository">Add a repository</a> &nbsp; · &nbsp;
   <a href="#github-automation">GitHub</a> &nbsp; · &nbsp;
@@ -46,9 +46,9 @@ Start with trusted repositories. The demo builds the Go worker. Container workfl
 
 Use Linux AMD64 or ARM64 with Docker Compose v2, or WSL with Docker integration. The demo starts PostgreSQL, the console and two local workers.
 
-**[Try the v0.33.0 demo](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.33.0)** · Download `FlowKernel-v0.33.0.tar.gz` and `SHA256SUMS`, then [verify and start the release](docs/quickstart.md#start-from-a-published-release). The installer includes the Git history for the demo.
+**[Try the v0.34.0 demo](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.34.0)** · Download `FlowKernel-v0.34.0.tar.gz` and `SHA256SUMS`, then [verify and start the release](docs/quickstart.md#start-from-a-published-release). The installer includes the Git history for the demo.
 
-**[Deploy on Linux ARM64](infra/arm64/DEPLOY.md#first-start)** · For backup scripts and monitoring, download `FlowKernel-0.33.0-linux-arm64.tar.gz` and its `.sha256` file from the [release](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.33.0). This package includes the cutover backup script.
+**[Deploy on Linux ARM64](infra/arm64/DEPLOY.md#first-start)** · For backup scripts and monitoring, download `FlowKernel-0.34.0-linux-arm64.tar.gz` and its `.sha256` file from the [release](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.34.0). This package includes the cutover backup script.
 
 To build the demo from the current source instead, run the following in a terminal with Git installed.
 
@@ -73,13 +73,15 @@ Run `sh quickstart.sh stop` to stop the demo and keep your data. See [installati
 | Test a project in your own toolchain | [Choose an example](#inside-a-build) and run sequential or [parallel steps](#parallel-builds) in a preloaded Linux image. |
 | Operate a shared instance | [Grant project access](#operations), [manage secrets](#project-secrets) and [preview file cleanup](#build-retention). |
 
-## In development · Prepare a worker before the first build
+## What's new in v0.34.0
+
+**Prepare a worker before the first build.**
 
 Check offline Go dependencies and Docker images on the machine that will run the job. Warm the Go compiler cache without running project tests, then compare cold and warm output hashes. Operators can set a timeout for each project with `FLOWKERNEL_BUILD_TIMEOUTS=flowkernel=420,web=240`. The Builds page shows the effective limit.
 
 [Worker commands and measurement method](docs/build-cache.md#prepare-a-worker) · [Controller setup](infra/arm64/DEPLOY.md#build-timeouts)
 
-## What's new in v0.33.0
+## First build guide
 
 **Check a project before you queue the first build.** Start with the bundled Go worker, connect a trusted repository or browse runnable examples. The guide shows which local workers can accept jobs and waits if they are all draining.
 
@@ -91,7 +93,7 @@ Check offline Go dependencies and Docker images on the machine that will run the
 
 For Docker projects, select a Docker-capable worker with the image and dependencies ready offline. The file check does not parse YAML or inspect worker images.
 
-[First-build troubleshooting](docs/quickstart.md#troubleshooting-the-first-build) · [Release notes and upgrade checklist](docs/releases/v0.33.0.md) · [Previous release](docs/releases/v0.32.0.md)
+[First-build troubleshooting](docs/quickstart.md#troubleshooting-the-first-build) · [Release notes and upgrade checklist](docs/releases/v0.34.0.md) · [Previous release](docs/releases/v0.33.0.md)
 
 ## Starter projects
 

@@ -58,7 +58,7 @@ The Go test times image inspection through container cleanup and checks that com
 
 ## Prepare a worker
 
-These commands require a development build after v0.33.0. Run them under the service account on each worker, with the same Go version, `GOPATH`, `GOCACHE` and Docker context. Use a reviewed checkout of the target revision. The example starts in the FlowKernel repository root with a worker binary built from that checkout.
+These commands require v0.34.0 or later. Run them under the service account on each worker, with the same Go version, `GOPATH`, `GOCACHE` and Docker context. Use a reviewed checkout of the target revision. The example starts in the FlowKernel repository root with a worker binary built from that checkout.
 
 ```sh
 (cd worker && go build -o ../flowkernel-worker .)

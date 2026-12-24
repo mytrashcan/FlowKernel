@@ -18,9 +18,9 @@ sequenceDiagram
 
 ## 1. Prepare a worker
 
-On the development branch, follow [worker preparation](build-cache.md#prepare-a-worker) on each host before starting the service. Use its OS account, cache paths and Docker context. Preparing the controller does not populate a remote machine. Use matching binaries to apply project deadlines to Docker containers.
+Follow [worker preparation](build-cache.md#prepare-a-worker) on each host before starting the service. Use its OS account, cache paths and Docker context. Preparing the controller does not populate a remote machine. Use matching binaries to apply project deadlines to Docker containers.
 
-Use matching v0.33.0 controller and worker binaries. Run the worker under a dedicated OS account. On a Linux worker with Go installed, build from the repository root.
+Use matching v0.34.0 controller and worker binaries. Run the worker under a dedicated OS account. On a Linux worker with Go installed, build from the repository root.
 
 ```sh
 (cd worker && go build -o ../flowkernel-worker .)
