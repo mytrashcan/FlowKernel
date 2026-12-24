@@ -29,10 +29,11 @@ class BuildController {
     private final String repository;
 
     private final ProjectAccess projects;
+    private final BuildTimeouts buildTimeouts;
     private final RemoteWorkers remotes;
 
     BuildController(Builds builds, ProjectAccess projects, String secret, String repository) {
-        this(builds, projects, secret, repository, new RemoteWorkers(""));
+        this(builds, projects, secret, repository, new RemoteWorkers(""), new BuildTimeouts(""));
     }
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -41,7 +42,9 @@ class BuildController {
             ProjectAccess projects,
             @Value("${FLOWKERNEL_WEBHOOK_SECRET:}") String secret,
             @Value("${FLOWKERNEL_GITHUB_REPO:}") String repository,
-            RemoteWorkers remotes) {
+            RemoteWorkers remotes,
+            BuildTimeouts buildTimeouts) {
+        this.buildTimeouts = buildTimeouts;
         this.remotes = remotes;
         this.builds = builds;
         this.logs = new BuildLogStream(builds, projects);
@@ -74,6 +77,8 @@ class BuildController {
                                         s.module(),
                                         "image",
                                         s.image(),
+                                        "timeoutSeconds",
+                                        buildTimeouts.seconds(s.id()),
                                         "writable",
                                         scope.writes(s.id()),
                                         "targets",

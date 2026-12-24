@@ -18,6 +18,7 @@ import javax.crypto.spec.SecretKeySpec;
 @SpringBootTest(
         properties = {
             "flowkernel.dispatch=false",
+            "FLOWKERNEL_BUILD_TIMEOUTS=demo=420,flowkernel=360",
             "spring.flyway.default-schema=flowkernel_test",
             "spring.datasource.hikari.schema=flowkernel_test"
         })
@@ -152,6 +153,7 @@ class BuildTest {
                         .setPlatform("linux/arm64")
                         .build();
         var job = pool.poll(node, workers.target("edge", "flowkernel"));
+        assertThat(job.getTimeoutMs()).isEqualTo(360000);
         assertThat(job.getRemote()).isTrue();
         long id = job.getLease().getId();
         db.update("UPDATE github_delivery SET event='pull_request',pr_number=4 WHERE run_id=?", id);
@@ -279,6 +281,7 @@ class BuildTest {
         assertThat(service.filename(id)).isEqualTo("demo-linux-arm64-" + id);
         var job = pool.poll(dev.flowkernel.rpc.Node.newBuilder().setName("source-test").build());
         assertThat(job.getSource()).isEqualTo("demo");
+        assertThat(job.getTimeoutMs()).isEqualTo(420000);
         assertThat(job.getRevision()).isEqualTo(revision);
         assertThat(job.getBranch()).isEqualTo("release/v1");
         assertThat(job.getModuleDir()).isEqualTo("cmd/app");

@@ -31,6 +31,13 @@ func run(args []string) int {
 }
 
 func main() {
+	if len(os.Args) > 1 && (os.Args[1] == "doctor" || os.Args[1] == "prepare" || os.Args[1] == "benchmark") {
+		if err := environmentCommand(os.Args[1:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && (os.Args[1] == "cert" || os.Args[1] == "registry") {
 		command := certificateCommand
 		if os.Args[1] == "registry" {

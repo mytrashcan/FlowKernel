@@ -52,7 +52,7 @@ func (s cacheSlot) stage() (*os.File, error) {
 	if err := os.MkdirAll(s.root, 0700); err != nil {
 		return nil, err
 	}
-	// Reap abandoned staging files after the 180-second build deadline.
+	// Reap abandoned staging files well after the maximum build deadline.
 	items, _ := os.ReadDir(s.root)
 	for _, entry := range items {
 		if !strings.HasPrefix(entry.Name(), ".fk-stage-") || !entry.Type().IsRegular() {

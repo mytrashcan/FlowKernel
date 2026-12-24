@@ -40,7 +40,7 @@ func TestWorkflowPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	args := w.args("demo")
+	args := w.args(context.Background(), "demo")
 	for _, flag := range []string{"--rm", "--pull=never", "--network=none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
 		"--user=10001:10001", "--memory=1536m", "--cpus=1", "--pids-limit=128"} {
 		if !slices.Contains(args, flag) {

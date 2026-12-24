@@ -380,6 +380,7 @@ try {
     ...managed.env,
     SPRING_DATASOURCE_PASSWORD: password,
     FLOWKERNEL_REPO: root,
+    FLOWKERNEL_BUILD_TIMEOUTS: 'reports=420',
     FLOWKERNEL_BUILDS: join(temp, 'builds'),
     FLOWKERNEL_TIMEZONE: 'UTC',
     FLOWKERNEL_CACHE_DIR: join(temp, 'cache'),
@@ -483,6 +484,8 @@ try {
     await verifyDiscovery(base.slice(0, -4), admin, managed.env.FLOWKERNEL_GIT_HOSTS)
   }
   const list = await json('builds/sources')
+  assert.equal(list.find((s) => s.id === 'reports').timeoutSeconds, 420)
+  assert.equal(list.find((s) => s.id === 'ledger').timeoutSeconds, 180)
   assert.deepEqual(
     list.map((item) => item.id),
     ['flowkernel', 'ledger', 'reports', ...workflows.map((w) => w.id)],

@@ -229,7 +229,7 @@ func executeGraph(ctx context.Context, w workflow, name string, input io.Reader,
 	if w.cache != nil {
 		image = w.cache.image
 	}
-	args := append(w.limits(name), "--detach", image, "-ec", "exec sleep 175")
+	args := append(w.limits(name), "--detach", image, "-ec", fmt.Sprintf("exec sleep %d", watchdogSeconds(ctx)))
 	start := dockerCLI(ctx, args...)
 	start.Stderr = log
 	if err = start.Start(); err != nil {

@@ -14,6 +14,7 @@ class WorkerPool {
     private final JdbcTemplate db;
     private final RunQueue queue;
     private final long timeout;
+    private final BuildTimeouts buildTimeouts;
     private final RemoteWorkers remotes;
     private final WorkerFiles files;
 
@@ -30,7 +31,9 @@ class WorkerPool {
             RunQueue queue,
             @Value("${flowkernel.timeout-ms}") long timeout,
             RemoteWorkers remotes,
-            WorkerFiles files) {
+            WorkerFiles files,
+            BuildTimeouts buildTimeouts) {
+        this.buildTimeouts = buildTimeouts;
         this.remotes = remotes;
         this.files = files;
         this.db = db;
@@ -128,7 +131,7 @@ class WorkerPool {
                                                             .setToken(token.toString()))
                                             .setRemote(remote != null)
                                             .setJob(run.job())
-                                            .setTimeoutMs(build ? 180000 : timeout);
+                                            .setTimeoutMs(timeout);
                             if (build) {
                                 db.queryForObject(
                                         "SELECT revision,source_id,branch,module_dir,image FROM"
@@ -137,6 +140,10 @@ class WorkerPool {
                                                 assignment
                                                         .setRevision(rs.getString(1))
                                                         .setSource(rs.getString(2))
+                                                        .setTimeoutMs(
+                                                                buildTimeouts.seconds(
+                                                                                rs.getString(2))
+                                                                        * 1000L)
                                                         .setBranch(rs.getString(3))
                                                         .setModuleDir(rs.getString(4))
                                                         .setImage(rs.getString(5)),

@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strings"
 
 	"flowkernel/worker/rpc"
 )
@@ -71,10 +70,9 @@ func (w *workflow) prepareCache(ctx context.Context, work string, a *rpc.Assignm
 	if !filepath.IsAbs(root) {
 		return errors.New("FLOWKERNEL_CACHE_DIR must be absolute")
 	}
-	raw, err := dockerCLI(ctx, "image", "inspect", "--format", "{{.Id}}", w.Image).Output()
-	id := strings.TrimSpace(string(raw))
-	if err != nil || !imageDigest.MatchString(id) {
-		return errors.New("cannot identify local cache image")
+	id, err := localImage(ctx, w.Image)
+	if err != nil {
+		return err
 	}
 	key, err := cacheKey(work, a, w.Cache, id)
 	if err != nil {

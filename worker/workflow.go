@@ -135,9 +135,18 @@ func (w workflow) limits(name string) []string {
 	return args
 }
 
-func (w workflow) args(name string) []string {
+// Leave five seconds for cleanup and uploads. Never outlive the assignment budget.
+func watchdogSeconds(ctx context.Context) int {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return 175
+	}
+	return max(1, min(1800, int((time.Until(deadline)+time.Second-1)/time.Second))-5)
+}
+
+func (w workflow) args(ctx context.Context, name string) []string {
 	args := append(w.limits(name), "--interactive", w.Image,
-		"-ec", `exec timeout -s KILL 175 /bin/sh -ec "$@"`, "flowkernel", launch, "flowkernel", w.Artifact)
+		"-ec", fmt.Sprintf(`exec timeout -s KILL %d /bin/sh -ec "$@"`, watchdogSeconds(ctx)), "flowkernel", launch, "flowkernel", w.Artifact)
 	for _, step := range w.Steps {
 		args = append(args, step.Name, step.Run)
 	}
@@ -210,7 +219,7 @@ func executeDocker(ctx context.Context, work, dest, dir string, w workflow, log 
 	if w.Version == 2 || w.Cache != "" {
 		return executeGraph(ctx, w, name, input, out, dir, log)
 	}
-	cmd := dockerCLI(ctx, w.args(name)...)
+	cmd := dockerCLI(ctx, w.args(ctx, name)...)
 	output := &artifactWriter{output: out}
 	cmd.Stdin = input
 	cmd.Stdout = output

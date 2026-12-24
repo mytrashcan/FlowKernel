@@ -13,6 +13,7 @@ import { GitHubEvents } from './GitHubEvents'
 import { Deployments } from './Deployments'
 
 interface Source {
+  timeoutSeconds: number
   targets: { name: string; platform: string }[]
   writable: boolean
   id: string
@@ -332,6 +333,7 @@ function BuildPanel({
           <span>
             Path <code>{current.module}</code>
           </span>
+          {current.timeoutSeconds && <span>Timeout · {current.timeoutSeconds} s</span>}
           <span>{current.image ? 'Docker · ' + current.image : 'Host · Go → Linux ARM64'}</span>
         </div>
       </div>
