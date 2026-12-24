@@ -2,7 +2,7 @@ name: ARM64 deployment pilot
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'feature/**']
+    branches: [main, dev, 'feature/**']
     paths:
       - .github/workflows/pilot.yml
       - scripts/pilot*
