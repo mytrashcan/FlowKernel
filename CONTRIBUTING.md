@@ -6,7 +6,9 @@ Read the [code of conduct](CODE_OF_CONDUCT.md). For a suspected vulnerability, u
 
 ## Branches
 
-Start from the latest upstream `dev` and open feature and fix pull requests against `dev`. Maintainers test the combined changes on `dev` and open a pull request from `dev` to `main` for review. Merge the pull request after review and successful checks. Keep `dev` and synchronize it with `main` before the next cycle. Create version tags and release packages from a clean `main` checkout.
+Start from the latest upstream `dev`. Use `feature/*` for new features and `fix/*` for bug fixes. Open pull requests from either branch type against `dev`.
+
+Maintainers test the combined changes on `dev` and open a pull request from `dev` to `main` for review. Merge the pull request after review and successful checks. Keep `dev` after merging and synchronize it with `main` before the next cycle. Create version tags and release packages from a clean `main` checkout.
 
 ## Local setup
 
@@ -22,7 +24,7 @@ The script builds the React console, tests and builds the Go worker, and runs Ma
 
 ## Code quality
 
-The [quality workflow](.github/workflows/quality.yml) runs on pull requests and pushes to `dev`, `main` and `feature/**`. Use Node.js 22.13+ on the 22.x line or Node.js 24+, Python 3.10+, JDK 25 and Go 1.27.5. Run from the repository root. On Windows, open PowerShell 7 and run `. ./scripts/env.ps1` to load the local Java and Go toolchains.
+The [quality workflow](.github/workflows/quality.yml) runs on pull requests and pushes to `dev`, `main`, `feature/**` and `fix/**`. Use Node.js 22.13+ on the 22.x line or Node.js 24+, Python 3.10+, JDK 25 and Go 1.27.5. Run from the repository root. On Windows, open PowerShell 7 and run `. ./scripts/env.ps1` to load the local Java and Go toolchains.
 
 ```sh
 npm ci --prefix frontend --ignore-scripts
