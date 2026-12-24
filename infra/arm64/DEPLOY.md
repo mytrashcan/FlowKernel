@@ -162,3 +162,9 @@ Mount a private hooks JSON file read-only in the app override, readable by UID 1
 ## Build notifications
 
 Mount the [route file](https://github.com/mytrashcan/FlowKernel/blob/main/docs/notifications.md) read-only on the app, readable by UID 10001. Set FLOWKERNEL_NOTIFICATIONS to the in-container path. Keep it outside the build volume. Configure outbound access only for the selected providers.
+
+## Build timeouts
+
+On the development branch, add `FLOWKERNEL_BUILD_TIMEOUTS=flowkernel=420,web=240` to the Compose `.env` file. Use registered project IDs and integer seconds from 30 to 1800. Duplicate IDs or invalid entries stop controller startup. Unlisted projects use 180 seconds. The same variable works with Quick Start Compose.
+
+Drain active builds before recreating the app with your usual Compose files. Check the limit in **Builds**. Update remote worker binaries too. Older Docker workers retain their internal 175-second timer. To revert, remove the setting and recreate the app. See [worker preparation](../../docs/build-cache.md#prepare-a-worker) before increasing limits.

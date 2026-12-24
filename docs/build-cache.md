@@ -55,3 +55,33 @@ On Linux with Docker and the repository Go toolchain, run `docker pull node:22-b
 | Node 22, generated npm test script printing 42 through the controller | 0.602 s | 0.570 s |
 
 The Go test times image inspection through container cleanup and checks that compiler invocations disappear from the warm trace. The Node test uses the worker-reported duration, including checkout. Do not compare absolute times between rows. For the Go check, pull `golang:1.27.5-bookworm` and run `FLOWKERNEL_TEST_DOCKER=1 go test -count=1 -v -run '^TestDockerGoCache$' .` from `worker`. To repeat both controller submissions, run the repository's **Docker builds** workflow.
+
+## Prepare a worker
+
+These commands require a development build after v0.33.0. Run them under the service account on each worker, with the same Go version, `GOPATH`, `GOCACHE` and Docker context. Use a reviewed checkout of the target revision. The example starts in the FlowKernel repository root with a worker binary built from that checkout.
+
+```sh
+(cd worker && go build -o ../flowkernel-worker .)
+./flowkernel-worker doctor go worker
+./flowkernel-worker prepare go worker
+./flowkernel-worker benchmark go worker
+```
+
+- **doctor** prints the toolchain and cache paths, verifies modules and resolves dependencies offline for host tests and the Linux ARM64 build. A successful check does not guarantee compilation or passing tests.
+- **prepare** compiles host test binaries without running them and builds the Linux ARM64 target. Temporary outputs are removed. The normal Go build cache remains warm. Both packaged images run this step for the bundled module.
+- **benchmark** starts with an empty temporary compiler cache and reuses it for a second pass. It prints milliseconds, output bytes and SHA-256 for each pass and fails on different hashes. Timings include test compilation and target compilation. They exclude downloads, dependency checks, test execution, queueing and artifact transfer. The module cache remains populated. Repeat on the intended host before setting a deadline.
+
+If modules are missing, review `go.mod` and `go.sum` first. For private modules, export the approved proxy and private module settings in the shell. The worker disables Go's saved environment. Only the following opt-in variant runs `go mod download`, using temporary copies of both files. The default proxy is `https://proxy.golang.org`. Subsequent compilation stays offline.
+
+```sh
+./flowkernel-worker prepare go worker --download
+```
+
+For Docker workflows, use the exact approved image reference. Prefer a digest for reproducibility. The first command inspects the local image and reports its ID. If it is missing, the second command can pull it. Existing tags are reused. These checks do not run a container or install packages inside it.
+
+```sh
+./flowkernel-worker doctor image node:22-bookworm-slim
+./flowkernel-worker prepare image node:22-bookworm-slim
+```
+
+The Go compiler cache, Docker image store and workflow dependency cache above are independent. Each preparation or diagnostic invocation has a 30-minute limit. Build deadlines are [configured separately](../infra/arm64/DEPLOY.md#build-timeouts).

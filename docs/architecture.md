@@ -49,7 +49,7 @@ Every 300 ms the controller locks up to 32 active pipelines in order of last ins
 
 ## ADR 006 · Worker self-build
 
-The controller saves the build and commit together. Ordinary jobs, cron and pipeline YAML cannot submit `worker-ci` directly. The worker receives the run ID and SHA over gRPC and extracts `worker/` with `git archive` into a temporary workspace, rejecting symlinks and traversal. It uses a prepared Go module cache, runs tests and builds a Linux ARM64 binary. It renews the lease during the 180-second build window.
+The controller saves the build and commit together. Ordinary jobs, cron and pipeline YAML cannot submit `worker-ci` directly. The worker receives the run ID and SHA over gRPC and extracts `worker/` with `git archive` into a temporary workspace, rejecting symlinks and traversal. It uses a prepared Go module cache, runs tests and builds a Linux ARM64 binary. It renews the lease during the configured build window (default 180 seconds).
 
 Workers and controller share per-run directories under `.data/builds`. Logs are capped at 512 KiB and streamed over SSE. Success records the reported size and digest. Downloads recompute the digest. See ADR 015 for retention. Separate hosts would need shared storage. Go tests run as the host user and require trusted code.
 
@@ -81,7 +81,7 @@ Cache cleanup is manual. Drain the queue before a Windows backup because it excl
 
 The approved image and `.flowkernel.yml` define the project toolchain. Go implements the worker. The console’s built-in job DAG uses a separate schema. The `module` field selects the working directory. The workflow image must exactly match the registered image, which travels with the build metadata through PostgreSQL and gRPC. Host Go compatibility mode requires both an empty image and an absent workflow file.
 
-Each build gets one container. The worker validates the pinned files and streams a tar archive over stdin. The container receives neither a host workspace mount nor a Docker socket. It runs offline as UID 10001 with a read-only root and Linux capabilities dropped. Limits are one CPU, 1,536 MiB RAM, 128 processes and 1 GiB of temporary space. The engine must enforce these limits. Killing the CLI can leave a container running, so cancellation also requests removal by name. The internal command timeout is 175 seconds.
+Each build gets one container. The worker validates the pinned files and streams a tar archive over stdin. The container receives neither a host workspace mount nor a Docker socket. It runs offline as UID 10001 with a read-only root and Linux capabilities dropped. Limits are one CPU, 1,536 MiB RAM, 128 processes and 1 GiB of temporary space. The engine must enforce these limits. Killing the CLI can leave a container running, so cancellation also requests removal by name. The internal command timeout follows the remaining assignment deadline.
 
 A workflow is one YAML document up to 16 KiB. Version 1 requires 1–24 steps with `name` and `run`. Each runs in a fresh `/bin/sh -e` in the shared workspace. A nonzero exit stops execution. The wrapper routes logs to stderr and reserves stdout for the optional artifact. Each relative path component starts with a letter, digit or underscore and may also contain dots and hyphens. Omitting the artifact produces no download. The server validates the display name separately and stores up to 64 MiB in `artifact.bin`. The Go builder retains its original filename and ELF checks.
 
@@ -282,3 +282,9 @@ The drill interrupts publication only after an independent probe reads the candi
 Use the existing per-project Git lock and checkout path for an optional setup check. Require the same project write permission as manual submission. A remote check fetches the registered branch into the controller's bare cache and compares its head with the supplied revision. The check reads literal Git tree entries and leaves no permanent build ref. It does not create a run, materialize a worktree or invoke a project command.
 
 Keep the worker responsible for workflow parsing, image enforcement and execution. A file check cannot attest to worker-local images or offline dependencies. A later submission rechecks the branch before pinning. Remote workers can come online after a job is queued, so availability warnings in Builds do not prevent submission. The guided demo waits for an accepting local worker.
+
+## ADR 029 · Prepare dependencies outside the build queue
+
+A cold Go compilation can consume the default three-minute budget before a worker publishes its first artifact. Keep network access under host operator control. Only explicit worker CLI commands can request module downloads or image pulls. Normal assignments retain the offline Go environment and Docker pull policy. The packaged images warm the bundled project during assembly. Remote hosts manage their own caches.
+
+The controller resolves an operator-configured timeout by source ID at assignment time and reuses the existing timeout field. The worker applies that budget to transfers and execution. Sequential and parallel containers use the remaining whole seconds rounded up as a fallback if the worker disappears. The worker context handles normal cancellation and reports deadline expiry. A longer timeout occupies a worker slot longer, so projects inherit 180 seconds unless individually configured.

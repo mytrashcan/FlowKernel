@@ -31,7 +31,7 @@ Invoke-RestMethod "$uri/$($result.id)" -WebSession $web
 
 | Request | Result |
 | --- | --- |
-| `GET /api/builds/sources` | Accessible IDs, branches, project directories and approved images. Writable sources include a `targets` array of permitted worker names and platforms. Origins stay private. |
+| `GET /api/builds/sources` | Accessible IDs, branches, project directories, approved images and effective `timeoutSeconds` (default 180). Writable sources include a `targets` array of permitted worker names and platforms. Origins stay private. |
 | `GET /api/builds/source?source=upstream` | Current branch revision. The default source is local `flowkernel`. |
 | `POST /api/builds/preflight` | Project write access and CSRF required. Supply JSON `source` and full `revision`. Returns the same revision and a file status. No job or pinned build ref is created. Malformed revision 400, read-only project 403, inaccessible project 404, moved branch 409, paused project 423, busy source 429, Git error 503. |
 | `POST /api/builds` | Send JSON fields `source` (default `flowkernel`) and `revision`. Send either `worker` for a named target or `platform` for an [automatic pool](remote-workers.md). Omit both for local execution. Optional `retryOnDisconnect: true` enables one retry on lease expiry for a platform build only. Invalid or disallowed target 400. Returns 202 and a run ID. Unknown source 404, moved branch 409, busy source 429, Git error 503. |

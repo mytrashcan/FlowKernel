@@ -73,6 +73,12 @@ Run `sh quickstart.sh stop` to stop the demo and keep your data. See [installati
 | Test a project in your own toolchain | [Choose an example](#inside-a-build) and run sequential or [parallel steps](#parallel-builds) in a preloaded Linux image. |
 | Operate a shared instance | [Grant project access](#operations), [manage secrets](#project-secrets) and [preview file cleanup](#build-retention). |
 
+## In development · Prepare a worker before the first build
+
+Check offline Go dependencies and Docker images on the machine that will run the job. Warm the Go compiler cache without running project tests, then compare cold and warm output hashes. Operators can set a timeout for each project with `FLOWKERNEL_BUILD_TIMEOUTS=flowkernel=420,web=240`. The Builds page shows the effective limit.
+
+[Worker commands and measurement method](docs/build-cache.md#prepare-a-worker) · [Controller setup](infra/arm64/DEPLOY.md#build-timeouts)
+
 ## What's new in v0.33.0
 
 **Check a project before you queue the first build.** Start with the bundled Go worker, connect a trusted repository or browse runnable examples. The guide shows which local workers can accept jobs and waits if they are all draining.
@@ -194,7 +200,7 @@ Choose **java-demo** in the Builds tab, review the displayed commit and start a 
 - **Source** — Use one lowercase ID per project directory and branch. Set `origin` to an absolute local Git path or public HTTPS URL. Use `.` for the repository root. Keep credentials out of URLs.
 - **Image** — The administrator registers an image and the workflow must name the same image. Preload it on the Docker host. Prefer a digest for reproducibility. The image needs `/bin/sh`, `tar`, `timeout`, `cat`, `mkdir` and your toolchain.
 - **Dependencies** — Containers run offline. Prepare dependencies in the image, vendor them in the repository or use a project that needs only the standard library. The examples require no package downloads during a build.
-- **Limits** — One CPU, 1.5 GiB RAM, 128 processes, 1 GiB temporary workspace, 180 seconds per job. Workflows support 1–24 steps and one optional, nonempty file up to 64 MiB. A directory can be archived by a build step. Source snapshots are limited to 32 MiB and exclude submodule checkout and symlinks.
+- **Limits** — One CPU, 1.5 GiB RAM, 128 processes, 1 GiB temporary workspace, 180 seconds per build by default. Workflows support 1–24 steps and one optional, nonempty file up to 64 MiB. A directory can be archived by a build step. Source snapshots are limited to 32 MiB and exclude submodule checkout and symlinks.
 - **Compatibility** — Entries without an image retain the v0.10 trusted host Go builder. A project with a workflow file requires an approved image. A Docker failure never retries the commands on the host.
 - **Access** — Set `FLOWKERNEL_SOURCES` to use a different configuration file. Admins grant access per source. Other accounts start with no project access, including the built-in project. Configure [GitHub automation](#github-automation) separately for each source.
 

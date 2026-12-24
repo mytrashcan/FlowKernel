@@ -18,6 +18,8 @@ sequenceDiagram
 
 ## 1. Prepare a worker
 
+On the development branch, follow [worker preparation](build-cache.md#prepare-a-worker) on each host before starting the service. Use its OS account, cache paths and Docker context. Preparing the controller does not populate a remote machine. Use matching binaries to apply project deadlines to Docker containers.
+
 Use matching v0.33.0 controller and worker binaries. Run the worker under a dedicated OS account. On a Linux worker with Go installed, build from the repository root.
 
 ```sh
@@ -109,7 +111,7 @@ Auto uses one concurrent slot per identity. Faster workers can claim more work a
 
 - Workers reconnect when the tunnel returns. A transient transport error can retry a snapshot or file chunk up to twice. An identical last chunk is acknowledged without appending duplicate bytes.
 - After assignment a worker renews an eight-second lease. An expired run becomes `INTERRUPTED`. With the default settings, check for side effects before submitting a new build.
-- The controller streams a Git archive of at most 40 MiB. The worker checks the 32 MiB extracted file limit. The 180-second build deadline includes transfers.
+- The controller streams a Git archive of at most 40 MiB. The worker checks the 32 MiB extracted file limit. The project deadline (180 seconds by default) includes transfers.
 - Logs arrive during execution. Docker step details arrive at completion. Artifacts are limited to 64 MiB. The controller rejects out-of-order writes and verifies size and digest before a successful download is available.
 - The host platform describes the worker. The built-in Go builder still targets Linux ARM64. GitHub deliveries use the local pool unless their controller hook specifies a platform. Schedules and submissions without a target stay local.
 
