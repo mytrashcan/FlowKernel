@@ -4,12 +4,19 @@ FlowKernel runs CI for trusted projects on a single host. Useful contributions i
 
 Read the [code of conduct](CODE_OF_CONDUCT.md). For a suspected vulnerability, use [private reporting](SECURITY.md). For other changes, [search existing issues](https://github.com/mytrashcan/FlowKernel/issues) before opening a report. For a new workflow format, storage change or public API, explain the use case and compatibility impact before investing in a large patch.
 
+## Branches
+
+Start from the latest upstream `dev`. Use `feature/*` for new features and `fix/*` for bug fixes. Open pull requests from either branch type against `dev`.
+
+Maintainers test the combined changes on `dev` and open a pull request from `dev` to `main` for review. Merge the pull request after review and successful checks. Keep `dev` after merging and synchronize it with `main` before the next cycle. Create version tags and release packages from a clean `main` checkout.
+
 ## Local setup
 
 Fork the repository and clone your fork. Follow the [Windows quick start](README.md#run-locally) for prerequisites. From the repository root, create a focused branch and run the checks.
 
 ```powershell
-git switch -c fix/describe-the-change
+git fetch https://github.com/mytrashcan/FlowKernel.git dev
+git switch -c feature/describe-the-change FETCH_HEAD
 ./scripts/dev.ps1
 ```
 
@@ -17,7 +24,7 @@ The script builds the React console, tests and builds the Go worker, and runs Ma
 
 ## Code quality
 
-The [quality workflow](.github/workflows/quality.yml) runs on pull requests and pushes to the main and feature branches. Use Node.js 22.13+ on the 22.x line or Node.js 24+, Python 3.10+, JDK 25 and Go 1.27.5. Run from the repository root. On Windows, open PowerShell 7 and run `. ./scripts/env.ps1` to load the local Java and Go toolchains.
+The [quality workflow](.github/workflows/quality.yml) runs on pull requests and pushes to `dev`, `main`, `feature/**` and `fix/**`. Use Node.js 22.13+ on the 22.x line or Node.js 24+, Python 3.10+, JDK 25 and Go 1.27.5. Run from the repository root. On Windows, open PowerShell 7 and run `. ./scripts/env.ps1` to load the local Java and Go toolchains.
 
 ```sh
 npm ci --prefix frontend --ignore-scripts
@@ -48,7 +55,7 @@ Keep API transport and React rendering separate. Put subscription cleanup in the
 1. Keep code, documentation and commit messages in English. Use a descriptive Conventional Commit such as `fix(queue): reject a late worker result`.
 2. Include a test for changed behavior. Update [API documentation](docs/requirements.md) and [design decisions](docs/architecture.md) when relevant. For performance claims include the environment, workload and reproduction steps.
 3. Review `git diff --cached` and run `git diff --cached --check`. Exclude credentials, private logs, local databases, tool installations and generated builds.
-4. Open a pull request against `main`. Describe the observed behavior, changes, test results and any migration steps. Distinguish cross-compilation from execution on ARM64 hardware.
+4. Open a pull request against `dev`. Describe the observed behavior, changes, test results and any migration steps. Distinguish cross-compilation from execution on ARM64 hardware.
 
 Contributions are accepted under the [Apache License 2.0](LICENSE).
 

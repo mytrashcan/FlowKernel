@@ -1,7 +1,7 @@
 name: Quick start and release
 on:
   push:
-    branches: [main, 'feature/**']
+    branches: [main, dev, 'feature/**', 'fix/**']
     tags: ['v*']
     paths: ['quickstart.sh', 'infra/quickstart/**', 'infra/arm64/init-db.sh', 'scripts/verify-quickstart.py', 'scripts/profile-demo.py', '.github/workflows/release.yml', 'frontend/**', 'examples/ci/**', 'server/**', 'worker/**']
   workflow_dispatch:
