@@ -63,6 +63,8 @@ The Docker builds workflow sets `FLOWKERNEL_TEST_RECOVERY=1` for the source inte
 
 ## ARM64 migration
 
+For an operator-led migration, follow [the cutover checks](../infra/arm64/DEPLOY.md#verify-a-planned-cutover). The [portable verifier](../infra/arm64/check-cutover.py) captures recent retained outputs on the source, checks private Git and downloads after restore, and verifies a new named-worker run at the captured commit. The two-runner workflow exercises these commands before and after a controller restart. A successful rehearsal on GitHub does not measure downtime on OCI.
+
 Run **Actions → ARM64 migration → Run workflow** on a trusted revision. The [workflow](../.github/workflows/migration.yml) uses two ephemeral Ubuntu ARM64 runners and the quick-start Compose stack. Each builds its own image from the same commit.
 
 1. The source checks a private HTTPS Git fixture and builds the bundled Go worker. The [deployment rehearsal](internal-pilot.md#automated-deployment-rehearsal) adds three builds, a healthy release and a completed rollback. Its requester submits the candidate again and leaves that request pending.

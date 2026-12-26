@@ -81,6 +81,30 @@ The command checks both archive digests, restores the dump into a disposable Pos
 
 This check can run while the application is online. It does not start a second controller, validate credentials or restore deployment targets. Checksums cannot authenticate an untrusted backup.
 
+## Verify a planned cutover
+
+Use the same version of `check-cutover.py` on both hosts. It contacts the loopback console and prompts for the administrator password. Put `--port 8787` or `--user admin` before the action to override a default. Do not put credentials on the command line.
+
+1. Freeze branch updates, pause triggers and drain work. Choose a build project with retained output and an enabled private Git project with stored credentials. They may be the same project. Record UTC time and the installed revision. Capture before stopping the source. Replace the example IDs with your registered IDs.
+
+```sh
+python3 check-cutover.py capture /secure/cutover.json --source reports --private internal
+```
+
+2. Keep the receipt private and transfer it alongside the trusted backup through an authenticated channel. Use the planned cutover backup mode above. Confirm the original controller stays stopped. Follow the empty-host restore below. Before admitting normal traffic, run the check on the destination.
+
+```sh
+python3 check-cutover.py check /secure/cutover.json
+```
+
+3. In Builds, select the captured project and commit, choose a named worker and run a new build. Use its actual ID and worker name below. Record the time when the proof succeeds and any operator intervention.
+
+```sh
+python3 check-cutover.py prove /secure/cutover.json --worker edge --run 123
+```
+
+All three commands check private Git and stream the selected downloads through SHA-256. The receipt stores project IDs, revisions, registration generation, run IDs, lengths and hashes. Capture covers retained downloads in the latest 50 project builds. Use `verify-backup.py` for full archive coverage. Proof requires a successful new run at the captured project head with matching target and actual worker. It verifies that run's download against its own recorded digest. The tool never submits a build. A failure leaves the decision to reopen traffic with the operator. Reconcile destination writes before returning to the original host.
+
 ## Restore to an empty host
 
 Use a trusted backup and the same package version. Stop the original instance to prevent duplicate scheduled work. Extract the archive on a clean host with no existing volumes. Enter `flowkernel-0.34.0` and replace the backup path below.
