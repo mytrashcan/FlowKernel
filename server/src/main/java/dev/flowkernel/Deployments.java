@@ -186,7 +186,7 @@ class Deployments {
                         id)
                 != 1) throw error(HttpStatus.CONFLICT);
         try {
-            destination.publish(id);
+            destination.publish(id, release.sha, previous == null ? null : previous.sha);
             destination.check(release.sha);
         } catch (IOException | RuntimeException e) {
             return rollback(release, destination, actor);
@@ -212,7 +212,7 @@ class Deployments {
                         String.class,
                         release.id);
         try {
-            target.restore(release.id, prior.isEmpty() ? null : prior.getFirst());
+            target.restore(release.id, release.sha, prior.isEmpty() ? null : prior.getFirst());
         } catch (IOException | RuntimeException e) {
             return finish(release.id, actor, "ROLLBACK_FAILED", "RECOVERY_REQUIRED");
         }
