@@ -74,9 +74,18 @@ check_service() {
     fi
 }
 
+cutover() {
+    FK_PASSWORD="$CONSOLE_PASSWORD" python3 infra/arm64/check-cutover.py "$@"
+}
+
 start_origin
+if [[ $1 == restore ]]; then
+    cutover check .data/restore/cutover.json
+fi
 check_service "$1"
 if [[ $1 == restore ]]; then
+    completed=$(python3 -c 'import json; print(json.load(open(".data/checkpoint.json"))["completed"])')
+    cutover prove .data/restore/cutover.json --worker edge --run "$completed"
     verified=$(date +%s)
     docker stats --no-stream --format '{{.Name}} {{.CPUPerc}} {{.MemUsage}}' edge "$(docker compose ps -q app)"
     # The mock Git server shares the controller's network namespace. Replace it too.
@@ -92,6 +101,8 @@ if [[ $1 == restore ]]; then
     start_origin
     export MIGRATION_PHASE=restart
     check_service restore
+    resumed=$(python3 -c 'import json; print(json.load(open(".data/checkpoint.json"))["pending"])')
+    cutover prove .data/restore/cutover.json --worker edge --run "$resumed"
     test "$(docker inspect -f '{{.State.StartedAt}}' edge)" = "$edge_started"
     restart_verified=$(date +%s)
     python3 scripts/migration-pilot.py | tee -a "$GITHUB_STEP_SUMMARY"
@@ -107,10 +118,11 @@ if [[ $1 == restore ]]; then
         echo "Controller kill to verified queued build: $((restart_verified - restart_at)) s"
     } | tee -a "$GITHUB_STEP_SUMMARY"
     docker stop edge
-fi
-docker stop mock-origin
-if [[ $1 == source ]]; then
+    docker stop mock-origin
+else
     python3 scripts/migration-pilot.py | tee -a "$GITHUB_STEP_SUMMARY"
+    cutover capture .data/cutover.json --source flowkernel --private private
+    docker stop mock-origin
     echo "stopped_at=$(date +%s)" >> "$GITHUB_OUTPUT"
     sh infra/arm64/backup.sh --keep-stopped
     running=$(docker compose ps --status running --services)
@@ -119,6 +131,6 @@ if [[ $1 == source ]]; then
     test "${#backups[@]}" = 1
     python3 infra/arm64/verify-backup.py "${backups[0]}"
     docker compose run --rm --no-deps -T --entrypoint cat app /pilot/worker > .data/installed-worker
-    tar -cf transfer.tar -C "$PWD/.data" receipt.json pilot.json installed-worker -C "$PWD/${backups[0]}" database.dump builds.tar.gz SHA256SUMS
+    tar -cf transfer.tar -C "$PWD/.data" receipt.json cutover.json pilot.json installed-worker -C "$PWD/${backups[0]}" database.dump builds.tar.gz SHA256SUMS
     echo "digest=$(sha256sum transfer.tar | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 fi

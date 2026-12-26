@@ -83,6 +83,10 @@ Run `sh quickstart.sh stop` to stop the demo and keep your data. See [installati
 
 [Prepare a Docker project before the first build](docs/offline-dependencies.md). Import approved packages or explicitly fetch npm, pip, Go, Maven or Gradle dependencies on a dedicated network. Verify resolution in a separate offline container. Inspect project storage on each worker and compare per-worker cache hits in Builds.
 
+## In development · Recovery
+
+[Verify a planned ARM64 cutover](infra/arm64/DEPLOY.md#verify-a-planned-cutover). Compare private Git access and retained downloads on both sides of a restore, then verify a new build on a named worker.
+
 ## What's new in v0.34.0
 
 **Prepare a worker before the first build.**
