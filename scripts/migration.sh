@@ -118,11 +118,11 @@ if [[ $1 == restore ]]; then
         echo "Controller kill to verified queued build: $((restart_verified - restart_at)) s"
     } | tee -a "$GITHUB_STEP_SUMMARY"
     docker stop edge
-fi
-docker stop mock-origin
-if [[ $1 == source ]]; then
+    docker stop mock-origin
+else
     python3 scripts/migration-pilot.py | tee -a "$GITHUB_STEP_SUMMARY"
     cutover capture .data/cutover.json --source flowkernel --private private
+    docker stop mock-origin
     echo "stopped_at=$(date +%s)" >> "$GITHUB_OUTPUT"
     sh infra/arm64/backup.sh --keep-stopped
     running=$(docker compose ps --status running --services)
