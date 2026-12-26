@@ -12,7 +12,13 @@ import (
 // These commands are deliberately outside serve. Only a host operator chooses
 // a networked preparation step. Never accept a pull request from an assignment.
 func environmentCommand(args []string, out io.Writer) error {
-	const usage = "usage: worker doctor|prepare image REF, worker doctor|prepare|benchmark go DIR [--download for prepare only]"
+	if len(args) > 0 && args[0] == "cache" {
+		return manageCache(args[1:], out)
+	}
+	if len(args) > 1 && args[1] == "deps" {
+		return dependencies(args, out)
+	}
+	const usage = "usage: worker doctor|prepare image REF, worker doctor|prepare|benchmark go DIR [--download for prepare only], worker doctor|prepare deps, worker cache list|clear PROJECT"
 	if len(args) < 3 {
 		return errors.New(usage)
 	}

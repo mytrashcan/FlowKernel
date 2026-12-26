@@ -13,6 +13,29 @@ on:
 permissions:
   contents: read
 jobs:
+  offline-packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: worker/go.sum
+      - name: Prepare public fixtures and verify first builds without a network
+        working-directory: worker
+        env:
+          FLOWKERNEL_TEST_PACKAGES: '1'
+          FLOWKERNEL_PREP_NETWORK: fk-public-fixtures
+        run: |
+          docker network create "$FLOWKERNEL_PREP_NETWORK"
+          trap 'docker network rm "$FLOWKERNEL_PREP_NETWORK"' EXIT
+          for image in node:22-bookworm-slim python:3.13-slim golang:1.27.5-bookworm maven:3.9-eclipse-temurin-21 gradle:8-jdk21; do
+            docker pull "$image"
+          done
+          go test -timeout 12m -count=1 -v -run '^TestDockerPreparedDependencies$' .
   isolated-builds:
     runs-on: ubuntu-latest
     timeout-minutes: 20

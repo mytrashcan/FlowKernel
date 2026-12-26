@@ -49,6 +49,12 @@ export async function fixture(root, temp, git, { port = 0, password } = {}) {
   )
   await mkdir(join(work.origin, 'web'))
   await mkdir(join(work.origin, 'lib'))
+  await mkdir(join(work.origin, 'py'))
+  await writeFile(join(work.origin, 'py', 'requirements.txt'), '# No external dependencies\n')
+  await writeFile(
+    join(work.origin, 'py', 'test_demo.py'),
+    'import unittest\nclass Demo(unittest.TestCase):\n    def test_ok(self): self.assertEqual(2 + 2, 4)\n',
+  )
   await writeFile(join(work.origin, 'lib', 'go.mod'), 'module example.org/demo\n\ngo 1.25.0\n')
   await writeFile(
     join(work.origin, 'web', 'package.json'),
@@ -173,11 +179,12 @@ export async function fixture(root, temp, git, { port = 0, password } = {}) {
       const report = await json(inspect, 200, scan)
       assert.equal(report.revision, revision)
       assert.deepEqual(report.existing, ['.'])
-      assert.equal(report.drafts.length, 2)
+      assert.equal(report.drafts.length, 3)
       const draft = report.drafts.find((d) => d.module === 'web')
       assert.equal(draft.image, 'node:22-bookworm-slim')
       assert(draft.yaml.includes('npm run test'))
       assert(draft.yaml.includes('npm ci --offline'))
+      assert(draft.yaml.includes('cache: npm\n'))
       assert.equal(report.drafts.find((d) => d.module === 'lib').image, 'golang:1.25-bookworm')
       assert(!JSON.stringify(report).includes(token))
       const scoped = await json(inspect, 200, { ...scan, module: 'web' })
@@ -226,11 +233,10 @@ export async function fixture(root, temp, git, { port = 0, password } = {}) {
       for (const value of [token, next, basic(token), basic(next)])
         assert(!output.includes(value), 'credential exposed')
       if (docker) {
-        await writeFile(
-          join(work.origin, 'web', '.flowkernel.yml'),
-          draft.yaml.trimEnd() + '\ncache: npm\n',
-        )
-        git(work, 'add', 'web/.flowkernel.yml')
+        await writeFile(join(work.origin, 'web', '.flowkernel.yml'), draft.yaml)
+        const python = report.drafts.find((d) => d.module === 'py')
+        await writeFile(join(work.origin, 'py', '.flowkernel.yml'), python.yaml)
+        git(work, 'add', 'web/.flowkernel.yml', 'py/.flowkernel.yml')
         git(work, 'commit', '-qm', 'Review generated workflow')
         git(work, 'push', '-q', join(temp, 'project.git'), 'HEAD:refs/heads/generated')
         const project = {
@@ -250,6 +256,17 @@ export async function fixture(root, temp, git, { port = 0, password } = {}) {
           assert.equal(row.output, 'Docker workflow passed · cache ' + outcome)
           console.log('Generated Node.js workflow', outcome, row.elapsed_ms, 'ms')
         }
+        const wheels = { ...project, id: 'wheels', module: python.module, image: python.image }
+        const registered = await json(api, 201, { source: wheels })
+        const pyRun = await json('builds', 202, {
+          source: wheels.id,
+          revision: registered.revision,
+        })
+        assert.match(
+          await (await request('builds/' + pyRun.id + '/events')).text(),
+          /^data: ?SUCCEEDED$/m,
+        )
+        console.log('Verified generated Python requirements workflow in an offline container.')
       }
       await github.pr(work, git, docker, request)
       await request(action + 'forget', 200, { generation: 4 })

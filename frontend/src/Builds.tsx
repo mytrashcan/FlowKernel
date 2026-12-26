@@ -1,3 +1,4 @@
+import { workerCacheHistory } from './dependencyChecks'
 import { BuildChecks } from './BuildChecks'
 import { buildAdvice } from './readiness'
 import { poolSummary } from './pool'
@@ -79,6 +80,24 @@ function CacheSummary({ items }: { items: Build[] }) {
         Mean duration · Cold {mean(runs.filter((b) => b.output.endsWith(' miss')))} · Warm{' '}
         {mean(hits)}
       </span>
+      <details className="cacheHistory">
+        <summary>Cache history by worker</summary>
+        <p>
+          Successful cache builds in this list. A previous hit does not guarantee the next build
+          will find an entry.
+        </p>
+        {workerCacheHistory(runs).map(([name, row]) => (
+          <div key={name}>
+            <strong>{name}</strong>
+            <span>
+              {row.hits}/{row.runs} hits
+            </span>
+            <span>
+              #{row.latest} · {row.hit ? 'Hit' : 'Miss'}
+            </span>
+          </div>
+        ))}
+      </details>
     </section>
   )
 }
@@ -162,7 +181,6 @@ function BuildPanel({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const active = items.find((item) => item.run_id === selected) ?? items[0]
-  const advice = active ? buildAdvice(active.status, active.output ?? '') : ''
   const id = active?.run_id
   const replacement = id ? items.find((item) => item.retry_of === id) : undefined
   const expired = active?.log_expired_at
@@ -206,6 +224,7 @@ function BuildPanel({
     }
   }, [query, refresh])
   const { log, reconnecting } = useBuildLog(id, expired)
+  const advice = active ? buildAdvice(active.status, active.output ?? '', log) : ''
   async function submit() {
     setBusy(true)
     setError('')
@@ -344,6 +363,10 @@ function BuildPanel({
           revision={revision}
           workers={workers}
           image={current.image}
+          targets={current.targets}
+          latest={items.find((b) => b.revision === revision)}
+          branch={current.branch}
+          moduleDir={current.module}
           worker={worker}
           demo={demo}
           disabled={busy || loading}

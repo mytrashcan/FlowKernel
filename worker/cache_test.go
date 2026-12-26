@@ -23,7 +23,7 @@ func writeFixture(t *testing.T, dir, name, data string) {
 
 func TestCacheInputs(t *testing.T) {
 	dir := t.TempDir()
-	for profile, lock := range map[string]string{"npm": "package-lock.json", "go": "go.sum", "gradle": "gradle.lockfile", "maven": "pom.xml", "cargo": "Cargo.lock"} {
+	for profile, lock := range map[string]string{"npm": "package-lock.json", "go": "go.sum", "pip": "requirements-dev.txt", "gradle": "gradle.lockfile", "maven": "pom.xml", "cargo": "Cargo.lock"} {
 		t.Run(profile, func(t *testing.T) {
 			a := &rpc.Assignment{Source: "one", Branch: "main", ModuleDir: ".", Image: "demo:1"}
 			key := func(id string) [32]byte {

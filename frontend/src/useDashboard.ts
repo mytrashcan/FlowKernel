@@ -5,6 +5,9 @@ export interface Worker {
   platform: string
   online: boolean
   draining: boolean
+  go_installed?: boolean | null
+  docker_reachable?: boolean | null
+  cache_configured?: boolean | null
   go_max_procs: number | null
   heap_bytes: number | null
   goroutines: number | null

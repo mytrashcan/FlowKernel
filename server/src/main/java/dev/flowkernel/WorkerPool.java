@@ -52,12 +52,18 @@ class WorkerPool {
                        CASE WHEN ? THEN w.go_max_procs END AS go_max_procs,
                        CASE WHEN ? THEN w.heap_bytes END AS heap_bytes,
                        CASE WHEN ? THEN w.goroutines END AS goroutines,
+                       CASE WHEN ? AND w.last_seen > now()-interval '6 seconds' THEN w.go_installed END AS go_installed,
+                       CASE WHEN ? AND w.last_seen > now()-interval '6 seconds' THEN w.docker_reachable END AS docker_reachable,
+                       CASE WHEN ? AND w.last_seen > now()-interval '6 seconds' THEN w.cache_configured END AS cache_configured,
                        CASE WHEN r.job<>'worker-ci' OR ? OR b.source_id=ANY(?::text[]) THEN r.id END AS active_id,
                        w.last_seen > now()-interval '6 seconds' AS online
                 FROM worker_node w LEFT JOIN job_run r ON w.name=r.worker_name AND r.status='RUNNING'
                 LEFT JOIN ci_build b ON b.run_id=r.id
                 ORDER BY w.name
                 """,
+                scope.admin(),
+                scope.admin(),
+                scope.admin(),
                 scope.admin(),
                 scope.admin(),
                 scope.admin(),
@@ -92,10 +98,13 @@ class WorkerPool {
                 Boolean.TRUE.equals(
                         db.queryForObject(
                                 """
-                                INSERT INTO worker_node(name,platform,go_max_procs,heap_bytes,goroutines) VALUES (?,?,?,?,?)
+                                INSERT INTO worker_node(name,platform,go_max_procs,heap_bytes,goroutines,
+                                    go_installed,docker_reachable,cache_configured)
+                                VALUES (?,?,?,?,?,?,?,?)
                                 ON CONFLICT(name) DO UPDATE SET last_seen=now(),platform=excluded.platform,
                                     go_max_procs=excluded.go_max_procs, heap_bytes=excluded.heap_bytes,
-                                    goroutines=excluded.goroutines
+                                    goroutines=excluded.goroutines,go_installed=excluded.go_installed,
+                                    docker_reachable=excluded.docker_reachable,cache_configured=excluded.cache_configured
                                 RETURNING draining
                                 """,
                                 Boolean.class,
@@ -103,7 +112,16 @@ class WorkerPool {
                                 node.getPlatform(),
                                 validStats ? stats.getGoMaxProcs() : null,
                                 validStats ? stats.getHeapBytes() : null,
-                                validStats ? stats.getGoroutines() : null));
+                                validStats ? stats.getGoroutines() : null,
+                                node.hasEnvironment()
+                                        ? node.getEnvironment().getGoInstalled()
+                                        : null,
+                                node.hasEnvironment()
+                                        ? node.getEnvironment().getDockerReachable()
+                                        : null,
+                                node.hasEnvironment()
+                                        ? node.getEnvironment().getCacheConfigured()
+                                        : null));
         if (draining) return Assignment.getDefaultInstance();
         if (Boolean.TRUE.equals(
                 db.queryForObject(

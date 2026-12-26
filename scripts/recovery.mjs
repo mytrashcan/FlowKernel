@@ -96,7 +96,7 @@ function fingerprint(db) {
       // Worker heartbeats continue while taking an online backup.
       const col =
         name === 'worker_node'
-          ? "to_jsonb(t)-'last_seen'-'go_max_procs'-'heap_bytes'-'goroutines'"
+          ? "to_jsonb(t)-'last_seen'-'go_max_procs'-'heap_bytes'-'goroutines'-'go_installed'-'docker_reachable'-'cache_configured'"
           : 'to_jsonb(t)'
       const rows = sql(db, `SELECT md5((${col})::text) FROM flowkernel.${name} t ORDER BY 1`)
       return [

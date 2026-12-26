@@ -9,7 +9,59 @@ import java.util.function.Function;
 /** Recognize files in a Git tree. Only built-in literals can become workflow commands. */
 final class WorkflowDiscovery {
     record Draft(
-            String module, String stack, String marker, String image, String yaml, String note) {}
+            String module,
+            String stack,
+            String marker,
+            String image,
+            String yaml,
+            String note,
+            String cache,
+            List<String> commands,
+            List<String> inputs) {
+
+        Draft explain(Map<String, Map<String, String>> hints) {
+            var paths = new LinkedHashSet<String>();
+            paths.add(path(module, marker));
+            switch (stack) {
+                case "Node.js" -> {
+                    paths.addAll(
+                            nearest(module, hints, ".nvmrc", ".node-version").stream()
+                                    .limit(1)
+                                    .toList());
+                    paths.addAll(
+                            nearest(
+                                    module,
+                                    hints,
+                                    "package-lock.json",
+                                    "npm-shrinkwrap.json",
+                                    "pnpm-lock.yaml",
+                                    "yarn.lock"));
+                }
+                case "Maven", "Gradle" -> paths.addAll(nearest(module, hints, ".java-version"));
+                case "Python" -> {
+                    paths.addAll(nearest(module, hints, ".python-version"));
+                    if (cache.equals("pip")) paths.add(path(module, "requirements.txt"));
+                }
+                default -> {}
+            }
+            return new Draft(
+                    module, stack, marker, image, yaml, note, cache, commands, List.copyOf(paths));
+        }
+    }
+
+    private static String path(String module, String file) {
+        return module.equals(".") ? file : module + "/" + file;
+    }
+
+    private static List<String> nearest(
+            String module, Map<String, Map<String, String>> hints, String... names) {
+        for (String dir = module; ; dir = parent(dir)) {
+            var files = hints.getOrDefault(dir, Map.of());
+            List<String> paths = new ArrayList<>();
+            for (String name : names) if (files.containsKey(name)) paths.add(path(dir, name));
+            if (!paths.isEmpty() || dir.equals(".")) return paths;
+        }
+    }
 
     record Report(String revision, List<Draft> drafts, List<String> existing) {}
 
@@ -72,7 +124,7 @@ final class WorkflowDiscovery {
                     if (files.containsKey(".flowkernel.yml")) existing.add(module);
                     else suggest(module, files, hints, readBlob, drafts);
                 });
-        return new Report(revision, drafts, existing);
+        return new Report(revision, drafts.stream().map(d -> d.explain(hints)).toList(), existing);
     }
 
     private static ResponseStatusException tooLarge() {
@@ -100,8 +152,8 @@ final class WorkflowDiscovery {
                                                                 hints,
                                                                 readBlob,
                                                                 ".java-version")),
-                                        "Use the project JDK and seed the offline Maven repository"
-                                                + " in the image.",
+                                        "Use the project JDK and prepare the offline Maven"
+                                                + " repository on each worker.",
                                         "mvn -B -o verify"));
                 case "build.gradle", "build.gradle.kts" -> {
                     if (marker.equals("build.gradle.kts") && files.containsKey("build.gradle"))
@@ -146,6 +198,7 @@ final class WorkflowDiscovery {
                     if (marker.equals("requirements.txt") && files.containsKey("pyproject.toml"))
                         continue;
 
+                    boolean requirements = files.containsKey("requirements.txt");
                     drafts.add(
                             draft(
                                     module,
@@ -153,9 +206,20 @@ final class WorkflowDiscovery {
                                     marker,
                                     RuntimeHints.pythonImage(
                                             pin(module, hints, readBlob, ".python-version")),
-                                    "Preinstall dependencies. Confirm unittest discovers your tests"
-                                            + " or change the runner.",
-                                    "python -m unittest discover -v"));
+                                    requirements
+                                            ? "Prepare an offline wheel directory for"
+                                                    + " requirements.txt. Confirm test discovery."
+                                            : "Preinstall dependencies. Confirm unittest discovers"
+                                                    + " your tests or change the runner.",
+                                    requirements
+                                            ? new String[] {
+                                                "python -m pip install --no-index"
+                                                    + " --only-binary=:all: --target"
+                                                    + " /tmp/work/.fk-python -r requirements.txt",
+                                                "PYTHONPATH=/tmp/work/.fk-python python -m unittest"
+                                                        + " discover -v"
+                                            }
+                                            : new String[] {"python -m unittest discover -v"}));
                 }
                 case "CMakeLists.txt" ->
                         drafts.add(
@@ -243,14 +307,41 @@ final class WorkflowDiscovery {
             String image,
             String note,
             String... commands) {
-        var yaml = new StringBuilder("version: 1\nimage: ").append(image).append("\nsteps:\n");
+        String cache =
+                switch (stack) {
+                    case "Go" -> "go";
+                    case "Maven" -> "maven";
+                    case "Gradle" -> "gradle";
+                    case "Node.js" -> commands[0].startsWith("npm ci ") ? "npm" : "";
+                    case "Python" -> commands[0].startsWith("python -m pip install ") ? "pip" : "";
+                    default -> "";
+                };
+        var yaml = new StringBuilder("version: 1\nimage: ").append(image).append("\n");
+        if (!cache.isEmpty()) yaml.append("cache: ").append(cache).append("\n");
+        yaml.append("steps:\n");
         for (String command : commands) {
-            yaml.append("  - name: ")
-                    .append(command)
-                    .append("\n    run: ")
-                    .append(command)
-                    .append("\n");
+            // The worker caps names at 80 bytes even when the command is longer.
+            String name =
+                    command.startsWith("python -m pip install ")
+                            ? "Install offline wheels"
+                            : command;
+            // Colons followed by whitespace (pip's :all: option) introduce
+            // mappings in plain YAML scalars. Quote every literal uniformly.
+            yaml.append("  - name: '")
+                    .append(name.replace("'", "''"))
+                    .append("'\n    run: '")
+                    .append(command.replace("'", "''"))
+                    .append("'\n");
         }
-        return new Draft(module, stack, marker, image, yaml.toString(), note);
+        return new Draft(
+                module,
+                stack,
+                marker,
+                image,
+                yaml.toString(),
+                note,
+                cache,
+                List.of(commands),
+                List.of());
     }
 }

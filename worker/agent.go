@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"runtime"
 	"runtime/metrics"
+	"sync/atomic"
 	"time"
 
 	"flowkernel/worker/rpc"
@@ -28,6 +29,25 @@ func heartbeatLease(lease *rpc.Lease) *rpc.Lease {
 	return &rpc.Lease{Worker: lease.Worker, Id: lease.Id, Token: lease.Token, Stats: workerStats()}
 }
 
+// Sample outside the poll loop. A slow Docker daemon must not delay leases.
+func monitorEnvironment(ctx context.Context, sample *atomic.Pointer[rpc.BuildEnvironment]) {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		_, goErr := exec.LookPath("go")
+		_, cacheErr := cacheRoot()
+		probe, cancel := context.WithTimeout(ctx, 2*time.Second)
+		dockerErr := dockerCLI(probe, "version", "--format", "{{.Server.Version}}").Run()
+		cancel()
+		sample.Store(&rpc.BuildEnvironment{GoInstalled: goErr == nil, DockerReachable: dockerErr == nil, CacheConfigured: cacheErr == nil})
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
 func agent(name string) error {
 	token := os.Getenv("FLOWKERNEL_TOKEN")
 	if len(token) < 32 {
@@ -40,12 +60,17 @@ func agent(name string) error {
 	defer conn.Close()
 	client := rpc.NewControlPlaneClient(conn)
 	ctx := metadata.AppendToOutgoingContext(context.Background(), "authorization", "Bearer "+token)
+	monitor, stopMonitor := context.WithCancel(context.Background())
+	defer stopMonitor()
+	var sample atomic.Pointer[rpc.BuildEnvironment]
+	go monitorEnvironment(monitor, &sample)
 	lastContact := time.Now()
 	idle := 500 * time.Millisecond
 	node := &rpc.Node{Name: name, Platform: runtime.GOOS + "/" + runtime.GOARCH}
 	for {
 		req, cancel := context.WithTimeout(ctx, 2*time.Second)
 		node.Stats = workerStats()
+		node.Environment = sample.Load()
 		a, err := client.Poll(req, node, grpc.WaitForReady(true))
 		cancel()
 		if err != nil {

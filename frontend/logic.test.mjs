@@ -1,4 +1,11 @@
-import { localReadiness, manifestProblem, buildAdvice } from './src/readiness.ts'
+import { workerCacheHistory, dependencyCommand } from './src/dependencyChecks.ts'
+import { buildDraft } from './src/workflowDraft.ts'
+import {
+  environmentSummary,
+  localReadiness,
+  manifestProblem,
+  buildAdvice,
+} from './src/readiness.ts'
 import { poolSummary } from './src/pool.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -102,4 +109,61 @@ test('preflight distinguishes missing inputs and never claims unknown results ar
   )
   assert.match(buildAdvice('INTERRUPTED', ''), /replacement/)
   assert.equal(buildAdvice('SUCCEEDED', ''), '')
+})
+
+test('worker cache history excludes failures and finds the latest observation per worker', () => {
+  const run = (worker_name, run_id, cache, status = 'SUCCEEDED') => ({
+    worker_name,
+    run_id,
+    status,
+    output: 'Docker workflow passed ' + String.fromCharCode(183) + ' cache ' + cache,
+  })
+  assert.deepEqual(
+    workerCacheHistory([
+      run('b', 8, 'hit'),
+      run('a', 5, 'miss'),
+      run('a', 3, 'hit'),
+      run('a', 6, 'hit', 'FAILED'),
+      run('a', 2, 'disabled'),
+      run(null, 9, 'hit'),
+    ]),
+    [
+      ['a', { runs: 2, hits: 1, latest: 5, hit: false }],
+      ['b', { runs: 1, hits: 1, latest: 8, hit: true }],
+    ],
+  )
+})
+test('worker commands quote shell arguments and never opt in to fetching packages', () => {
+  const command = dependencyCommand('app', "fix/o'neil$(id)", 'web', 'node:22')
+  assert.ok(command.includes("--branch='fix/o'\\''neil$(id)'"))
+  assert.ok(command.startsWith('worker doctor deps ./snapshot '))
+  assert.ok(!command.includes('--download'))
+  assert.equal(dependencyCommand('app', 'main\nother', '.', 'node:22'), '')
+})
+
+test('drafts preserve script boundaries and enforce encoded byte limits', () => {
+  const script = 'echo "a: b" # note\nsteps: []'
+  const draft = { image: 'node:22', yaml: 'original', cache: 'npm', commands: [script] }
+  const edit = (commands) => buildDraft(draft, { ...draft, commands })
+  const result = edit([script])
+  assert.equal(result.issue, '')
+  assert.equal(JSON.parse(result.yaml.split('    run: ')[1]), script)
+  assert.match(edit(['\u754c'.repeat(4000)]).issue, /UTF-8/)
+  assert.match(edit(['"'.repeat(9000)]).issue, /16 KiB/)
+  assert.equal(edit(Array(25).fill('true')).yaml, '')
+  assert.equal(buildDraft(draft).yaml, 'original')
+})
+
+test('worker evidence requires an active grant and matching platform', () => {
+  const node = { name: 'remote', platform: 'linux/arm64', online: true, draining: false }
+  const check = (worker, target = node, name = node.name) =>
+    environmentSummary([worker], [target], name, true)
+  assert.equal(check(node).confirmed, 0)
+  assert.match(check(node).notices[0], /unknown/)
+  assert.equal(check({ ...node, docker_reachable: true }, node, node.platform).confirmed, 1)
+  assert.equal(check(node, { ...node, platform: 'linux/amd64' }).count, 0)
+  assert.equal(check({ ...node, draining: true }).count, 0)
+  assert.equal(check({ ...node, online: false }).count, 0)
+  assert.match(buildAdvice('FAILED', '', 'npm ERR! code ENOTCACHED'), /doctor deps/)
+  assert.equal(buildAdvice('SUCCESS', '', 'npm ERR! code ENOTCACHED'), '')
 })

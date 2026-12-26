@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"flowkernel/worker/rpc"
 )
@@ -24,14 +25,17 @@ var profiles = map[string]cacheProfile{
 	"go":     {[]string{"GOMODCACHE=/tmp/fk-cache/mod", "GOCACHE=/tmp/fk-cache/build"}, []string{"go.mod", "go.sum", "go.work", "go.work.sum"}},
 	"maven":  {[]string{"MAVEN_OPTS=-Dmaven.repo.local=/tmp/fk-cache/repository"}, []string{"pom.xml", "maven.config", "extensions.xml"}},
 	"gradle": {[]string{"GRADLE_USER_HOME=/tmp/fk-cache/gradle"}, []string{"build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "gradle.properties", "gradle.lockfile", "libs.versions.toml", "gradle-wrapper.properties"}},
+	"pip":    {[]string{"PIP_NO_INDEX=1", "PIP_FIND_LINKS=/tmp/fk-cache/wheels", "PIP_DISABLE_PIP_VERSION_CHECK=1", "PIP_NO_CACHE_DIR=1"}, []string{"requirements.txt", "requirements.lock", "constraints.txt", "pyproject.toml", "poetry.lock", "uv.lock"}},
 	"cargo":  {[]string{"CARGO_HOME=/tmp/fk-cache/cargo"}, []string{"Cargo.toml", "Cargo.lock", "config.toml"}},
 }
 var imageDigest = regexp.MustCompile("^sha256:[a-f0-9]{64}$")
 
 type buildCache struct {
-	slot   cacheSlot
-	image  string
-	result string
+	slot       cacheSlot
+	prepared   cacheSlot
+	image      string
+	result     string
+	requireHit bool
 }
 
 func cacheKey(work string, a *rpc.Assignment, profile, image string) ([32]byte, error) {
@@ -45,8 +49,21 @@ func cacheKey(work string, a *rpc.Assignment, profile, image string) ([32]byte, 
 		if err != nil {
 			return err
 		}
-		if d.IsDir() || !inputs[d.Name()] {
+		if d.Type()&os.ModeSymlink != 0 {
+			return errors.New("dependency inputs must not contain links")
+		}
+		match := inputs[d.Name()]
+		if profile == "pip" && (strings.HasSuffix(d.Name(), ".txt") || strings.HasSuffix(d.Name(), ".in")) {
+			match = true
+		}
+		if profile == "gradle" && (strings.HasSuffix(d.Name(), ".gradle") || strings.HasSuffix(d.Name(), ".gradle.kts") || strings.HasSuffix(d.Name(), ".lockfile") || strings.HasSuffix(d.Name(), ".toml")) {
+			match = true
+		}
+		if d.IsDir() || !match {
 			return nil
+		}
+		if !d.Type().IsRegular() {
+			return errors.New("dependency input must be a regular file")
 		}
 		data, err := os.ReadFile(filepath.Join(work, name))
 		if err != nil {
@@ -78,18 +95,41 @@ func (w *workflow) prepareCache(ctx context.Context, work string, a *rpc.Assignm
 	if err != nil {
 		return err
 	}
-	w.cache = &buildCache{slot: cacheSlot{root, key}, image: id}
+	if !sourcePattern.MatchString(a.Source) {
+		return errors.New("invalid cache project")
+	}
+	w.cache = newBuildCache(root, a.Source, key, id)
 	return nil
+}
+
+func newBuildCache(root, project string, key [32]byte, image string) *buildCache {
+	return &buildCache{slot: cacheSlot{root: root, key: key, project: project}, prepared: cacheSlot{root: root, key: key, project: project, pinned: true}, image: image}
+}
+
+// Only the operator CLI can write prepared entries. Regular builds cannot
+// replace one with a cache produced by workflow steps.
+func (c *buildCache) open() (*os.File, string) {
+	if f := c.prepared.open(); f != nil {
+		return f, "prepared"
+	}
+	if f := c.slot.open(); f != nil {
+		return f, "build"
+	}
+	return nil, "missing"
 }
 
 func (c *buildCache) restore(ctx context.Context, name string, log io.Writer) error {
 	cmd := dockerCLI(ctx, "exec", "-i", name, "/bin/sh", "-ec", "mkdir /tmp/fk-cache")
 	c.result = "miss"
-	if f := c.slot.open(); f != nil {
+	if f, origin := c.open(); f != nil {
+		fmt.Fprintln(log, "[cache] source", origin)
 		defer f.Close()
 		cmd.Stdin = f
 		c.result = "hit"
 		cmd.Args[len(cmd.Args)-1] += " && cd /tmp/fk-cache && tar -xf -"
+	}
+	if c.requireHit && c.result != "hit" {
+		return errors.New("cache entry changed during dependency check")
 	}
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("prepare cache: %w", err)
@@ -124,5 +164,5 @@ func (c *buildCache) save(ctx context.Context, name string) error {
 	if err = errors.Join(err, cmd.Wait(), file.Close(), ctx.Err()); err != nil {
 		return err
 	}
-	return os.Rename(file.Name(), c.slot.file())
+	return c.slot.publish(file.Name())
 }

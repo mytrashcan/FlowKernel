@@ -1,10 +1,15 @@
+import { dependencyCommand } from './dependencyChecks'
 import { useState } from 'react'
 import { FileSearch } from 'lucide-react'
 import { checkManifest } from './buildApi'
-import { localReadiness } from './readiness'
+import { localReadiness, environmentSummary } from './readiness'
 import type { Worker } from './useDashboard'
 
 type Props = {
+  targets: { name: string; platform: string }[]
+  latest?: { run_id: number; status: string }
+  branch: string
+  moduleDir: string
   source: string
   revision: string
   image: string
@@ -14,7 +19,20 @@ type Props = {
   disabled: boolean
 }
 
-export function BuildChecks({ source, revision, image, worker, workers, demo, disabled }: Props) {
+export function BuildChecks({
+  source,
+  latest,
+  targets,
+  branch,
+  moduleDir,
+  revision,
+  image,
+  worker,
+  workers,
+  demo,
+  disabled,
+}: Props) {
+  const command = dependencyCommand(source, branch, moduleDir, image)
   const [checking, setChecking] = useState(false)
   const [result, setResult] = useState<string>()
   async function check() {
@@ -30,6 +48,7 @@ export function BuildChecks({ source, revision, image, worker, workers, demo, di
     }
   }
   const { accepting } = localReadiness(workers)
+  const env = environmentSummary(workers, targets, worker, !!image)
   const localDemo = demo && !worker && image
   const named = workers.find((w) => w.name === worker)
   return (
@@ -39,6 +58,36 @@ export function BuildChecks({ source, revision, image, worker, workers, demo, di
         {checking ? 'Checking files…' : 'Check setup'}
       </button>
       <div aria-live="polite">
+        <ol className="firstBuildPath" aria-label="Build progress">
+          <li>Repository connected</li>
+          <li>
+            {!revision
+              ? 'Awaiting commit'
+              : result === undefined
+                ? 'Files unchecked'
+                : result
+                  ? 'Check files'
+                  : 'Files found'}
+          </li>
+          <li>
+            {env.count
+              ? env.engine +
+                ' confirmed on ' +
+                env.confirmed +
+                '/' +
+                env.count +
+                ' available workers'
+              : 'No accepting worker'}
+          </li>
+          <li>
+            {latest ? '#' + latest.run_id + ' ' + latest.status : 'No recent build at this commit'}
+          </li>
+        </ol>
+        {env.notices.map((note) => (
+          <span key={note} className="setupIssue">
+            {note}
+          </span>
+        ))}
         {result === undefined ? (
           <span>Check tracked files at this commit without running code.</span>
         ) : result ? (
@@ -63,10 +112,27 @@ export function BuildChecks({ source, revision, image, worker, workers, demo, di
           </span>
         ) : null}
         {image && (
-          <span>
-            Review the YAML, preload <code>{image}</code> and prepare dependencies offline. This
-            check cannot inspect the worker’s images.
-          </span>
+          <details className="dependencyGuide">
+            <summary>Check offline dependencies on the worker</summary>
+            <p>
+              Preload <code>{image}</code> on every eligible worker. The controller checks tracked
+              files only.
+            </p>
+            {command && (
+              <>
+                <p>
+                  For a workflow with <code>cache</code>, extract the reviewed module at{' '}
+                  <code>{revision.slice(0, 10)}</code> into <code>./snapshot</code>. Run this as the
+                  worker account.
+                </p>
+                <code className="dependencyCommand">{command}</code>
+                <p>
+                  A missing entry needs <code>worker prepare deps</code>. Add <code>--verify</code>{' '}
+                  to the doctor command to resolve dependencies offline for a trusted snapshot.
+                </p>
+              </>
+            )}
+          </details>
         )}
       </div>
     </section>

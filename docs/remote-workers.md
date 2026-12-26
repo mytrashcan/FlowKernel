@@ -152,3 +152,9 @@ An admin can open **Operations → Worker maintenance** and select **Drain**. Th
 Wait until the worker is online and idle before stopping its process. An offline worker may still have an outstanding lease. Check the run history before retrying anything. Replace the certificate, token or host as needed, reconnect the same registered worker and select **Resume** after checking its platform and heartbeat. Draining persists across reconnects and controller restarts. A restored database also preserves this setting.
 
 The panel shows the latest self-reported Go heap, goroutine count and GOMAXPROCS (the maximum number of CPUs executing Go code concurrently). These describe the agent process. They cannot measure container memory, host CPU utilization or the resource needs of a pending job. Older workers and offline workers show no live sample. Resource fields are visible to administrators only.
+
+## Worker environment checks
+
+In **Builds**, choose a project and target. The checklist considers online workers accepting jobs and matches remote targets by grant and platform. An administrator can see whether Go is on PATH, Docker responds within two seconds and a cache path is configured. Workers sample at startup and every minute and report on the next poll. Busy workers may show older results. Offline workers, older agents and accounts without administrator access have unknown readings.
+
+These checks do not test image availability, cache contents or write permissions. Verify the image and [offline dependencies](offline-dependencies.md) on each candidate host. A failed build may show a suggestion based on the final status and log text. Confirm the error in the step log before making changes.
