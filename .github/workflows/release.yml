@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, dev, 'feature/**', 'fix/**']
     tags: ['v*']
-    paths: ['quickstart.sh', 'infra/quickstart/**', 'infra/arm64/init-db.sh', 'scripts/verify-quickstart.py', 'scripts/profile-demo.py', '.github/workflows/release.yml', 'frontend/**', 'examples/ci/**', 'server/**', 'worker/**']
+    paths: ['scripts/release-evidence.py', 'scripts/test-release-evidence.py', 'quickstart.sh', 'infra/quickstart/**', 'infra/arm64/init-db.sh', 'scripts/verify-quickstart.py', 'scripts/profile-demo.py', '.github/workflows/release.yml', 'frontend/**', 'examples/ci/**', 'server/**', 'worker/**']
   workflow_dispatch:
     inputs:
       resume_tag:
@@ -15,7 +15,34 @@ env:
 permissions:
   contents: read
 jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      revision: ${{ steps.gate.outputs.revision }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: python3 scripts/test-release-evidence.py
+      - id: gate
+        if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || inputs.resume_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$VERSION_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            test "$GITHUB_REF" = refs/heads/main
+          fi
+          revision=$(git rev-parse --verify "refs/tags/$VERSION_TAG^{commit}")
+          python3 scripts/release-evidence.py "$revision" --repo "$GITHUB_REPOSITORY"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
   native:
+    needs: evidence
     strategy:
       fail-fast: false
       matrix:
@@ -46,6 +73,11 @@ jobs:
             exit 1
           fi
           git switch --detach "refs/tags/$VERSION_TAG"
+      - name: Match the verified release commit
+        if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || inputs.resume_tag != ''
+        env:
+          VERIFIED_REVISION: ${{ needs.evidence.outputs.revision }}
+        run: test "$(git rev-parse HEAD)" = "$VERIFIED_REVISION"
       - name: Build and exercise the native image
         run: |
           # A manual run starts on main. Verify the demo against the requested tag commit.
@@ -92,7 +124,7 @@ jobs:
           docker buildx imagetools inspect "$image"
   release:
     if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || inputs.resume_tag != ''
-    needs: native
+    needs: [evidence, native]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -117,6 +149,11 @@ jobs:
             exit 1
           fi
           git switch --detach "refs/tags/$VERSION_TAG"
+      - name: Match the verified release commit
+        if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || inputs.resume_tag != ''
+        env:
+          VERIFIED_REVISION: ${{ needs.evidence.outputs.revision }}
+        run: test "$(git rev-parse HEAD)" = "$VERIFIED_REVISION"
       - name: Publish image index and checksummed downloads
         env:
           GH_TOKEN: ${{ github.token }}

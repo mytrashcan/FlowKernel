@@ -43,5 +43,10 @@ jobs:
             exit 1
           fi
           go vet ./...
+      - name: Check release evidence rules
+        run: python3 scripts/test-release-evidence.py
+      - name: Check worker concurrency with the race detector
+        working-directory: worker
+        run: go test -race -count=1 -shuffle=on ./...
       - name: Check Java formatting
         run: python3 scripts/format-java.py
