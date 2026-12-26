@@ -2,7 +2,8 @@
 # Dedicated, disposable Linux CI runner only. Both services read the digest once at startup.
 set -euo pipefail
 python3 -B infra/remote/test_receive.py
-dir=$(mktemp -d)
+# OpenSSH checks every parent of AuthorizedKeysFile under StrictModes.
+dir=$(mktemp -d "$HOME/fk-ssh.XXXXXXXX")
 export FLOWKERNEL_REMOTE_FIXTURE="$dir"
 export FLOWKERNEL_REMOTE_USER="$(id -un)"
 cleanup() {
@@ -63,4 +64,11 @@ UsePAM yes
 EOF
 sudo mkdir -p /run/sshd
 sudo /usr/sbin/sshd -f "$dir/sshd_config"
+# Prove key restrictions and transport before starting the longer API drill.
+for slot in staging production; do
+  result=$(ssh -F /dev/null -T -oBatchMode=yes -oIdentitiesOnly=yes \
+    -oStrictHostKeyChecking=yes -oUserKnownHostsFile="$dir/known_hosts" \
+    -i "$dir/$slot.key" -p 19222 "$FLOWKERNEL_REMOTE_USER@127.0.0.1" invalid 2>&1) && exit 1
+  if [[ $result != *"deployment rejected"* ]]; then echo "$result"; exit 1; fi
+done
 node scripts/verify-sources.mjs

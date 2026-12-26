@@ -394,14 +394,17 @@ try {
     PATH: windows ? join(tools, 'go/bin') + ';' + process.env.PATH : process.env.PATH,
   }
   const remoteDir = process.env.FLOWKERNEL_REMOTE_FIXTURE
-  const remote = (slot) => remoteDir ? {
-    host: '127.0.0.1',
-    port: 19222,
-    user: process.env.FLOWKERNEL_REMOTE_USER,
-    slot,
-    identity: join(remoteDir, slot + '.key'),
-    knownHosts: join(remoteDir, 'known_hosts'),
-  } : undefined
+  const remote = (slot) =>
+    remoteDir
+      ? {
+          host: '127.0.0.1',
+          port: 19222,
+          user: process.env.FLOWKERNEL_REMOTE_USER,
+          slot,
+          identity: join(remoteDir, slot + '.key'),
+          knownHosts: join(remoteDir, 'known_hosts'),
+        }
+      : undefined
   const stage = join(temp, 'reports-stage')
   const production = join(temp, 'reports-production')
   let unhealthy = '',
@@ -417,11 +420,15 @@ try {
       }
       if (remoteDir && ['/production', '/staging'].includes(req.url)) {
         const port = req.url === '/production' ? 19192 : 19191
-        const response = await fetch('http://127.0.0.1:' + port, {signal: AbortSignal.timeout(1500)})
+        const response = await fetch('http://127.0.0.1:' + port, {
+          signal: AbortSignal.timeout(1500),
+        })
         const digest = response.headers.get('X-FlowKernel-SHA256')
-        return res.writeHead(offline || unhealthy === digest ? 503 : 200, {
-          'X-FlowKernel-SHA256': digest,
-        }).end()
+        return res
+          .writeHead(offline || unhealthy === digest ? 503 : 200, {
+            'X-FlowKernel-SHA256': digest,
+          })
+          .end()
       }
       const bytes = await readFile(req.url === '/production' ? production : stage)
       const digest = createHash('sha256').update(bytes).digest('hex')
@@ -443,7 +450,13 @@ try {
   await writeFile(
     env.FLOWKERNEL_DEPLOY_TARGETS,
     JSON.stringify([
-      { source: 'reports', environment: 'staging', file: stage, health: check + '/staging', remote: remote('staging') },
+      {
+        source: 'reports',
+        environment: 'staging',
+        file: stage,
+        health: check + '/staging',
+        remote: remote('staging'),
+      },
       {
         source: 'reports',
         environment: 'production',
