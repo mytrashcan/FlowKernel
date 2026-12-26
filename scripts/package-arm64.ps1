@@ -13,7 +13,7 @@ try {
     $stage = "$parent/$name"
     New-Item -ItemType Directory "$stage/image" | Out-Null
     Copy-Item LICENSE "$stage/LICENSE"
-    foreach ($item in 'compose.yaml','compose.workers.yaml','init-db.sh','init.sh','start.sh','backup.sh','verify-backup.py','DEPLOY.md','image/Dockerfile','image/.dockerignore') {
+    foreach ($item in 'compose.yaml','compose.workers.yaml','init-db.sh','init.sh','start.sh','backup.sh','verify-backup.py','check-cutover.py','DEPLOY.md','image/Dockerfile','image/.dockerignore') {
         Copy-Item -LiteralPath "infra/arm64/$item" "$stage/$item"
     }
     foreach ($item in (git ls-files infra/prometheus infra/grafana)) {
