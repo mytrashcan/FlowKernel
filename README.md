@@ -73,7 +73,9 @@ Run `sh quickstart.sh stop` to stop the demo and keep your data. See [installati
 | Test a project in your own toolchain | [Choose an example](#inside-a-build) and run sequential or [parallel steps](#parallel-builds) in a preloaded Linux image. |
 | Operate a shared instance | [Grant project access](#operations), [manage secrets](#project-secrets) and [preview file cleanup](#build-retention). |
 
-## In development · Offline dependencies
+## In development · First build
+
+[Review the detected project files](docs/discovery.md), edit the suggested image, cache and commands, then download the workflow for your branch. In Builds, check the selected commit, worker readiness and latest run. Administrators can see which workers report Go or Docker availability.
 
 [Prepare a Docker project before the first build](docs/offline-dependencies.md). Import approved packages or explicitly fetch npm, pip, Go, Maven or Gradle dependencies on a dedicated network. Verify resolution in a separate offline container. Inspect project storage on each worker and compare per-worker cache hits in Builds.
 

@@ -4,9 +4,11 @@ Use **Administration → Repository management → Add repository** as an admini
 
 1. Enter the final HTTPS clone URL and branch. Start with `.` for the build directory or enter a subdirectory to narrow the scan. For a private repository choose **Read token** and supply a repository-scoped username and token.
 2. Select **Analyze repository**. Check the commit and choose the project directory and toolchain under **Detected project**. A monorepo can have several drafts. Directories with an existing `.flowkernel.yml` are listed separately.
-3. Read the commands and image notes. Select **Download ZIP & fill settings**. Extract `flowkernel-workflow.zip` at the repository root. For example, choosing `web/package.json` creates `web/.flowkernel.yml` and fills in `web` as the build directory. Check hidden files before staging.
+3. Review the detected input paths, commands and image notes. Edit the image, cache profile or steps for the selected project. Reset restores the generated draft. Edits stay in the browser and are lost on reanalysis or reload. Select **Download ZIP & fill settings**. Extract `flowkernel-workflow.zip` at the repository root. For example, choosing `web/package.json` creates `web/.flowkernel.yml` and fills in `web` as the build directory. Check hidden files before staging.
 4. Review the Git diff. If the branch has changed, analyze it again before applying the draft. Adjust the toolchain, test runner and artifact path to match the project. Commit the reviewed workflow on your branch.
 5. Preload the image on a trusted Docker worker and enter the same image in the registration form. Choose a permanent project ID and select **Verify and register**. Open **Builds**, review the new commit, then select **Test & build**.
+
+The ZIP contains the previewed YAML. An edited draft supports 1 to 24 commands, up to 12,000 UTF-8 bytes across names and scripts and 16 KiB for the whole file. A multiline command remains one step. Preview validation cannot confirm that an image is available or a command will succeed. Editing a draft does not run it.
 
 ![Project selector, workflow preview and image preparation instructions](discovery.png)
 

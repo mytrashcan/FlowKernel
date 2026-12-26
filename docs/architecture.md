@@ -296,3 +296,9 @@ A cache that is saved only after success cannot serve the first offline build of
 Match the same project, branch, module, image reference, local image ID, manifests and workflow used at execution. Give prepared entries a separate bounded namespace. Prefer the exact prepared key over automatic entries. Publish only after the archive passes validation and its producer exits successfully. Preserve old reads and label new files with the project so an operator can account for local storage and clear one project's entries.
 
 Inspecting a checksum alone cannot establish dependency completeness. An optional probe resolves packages in a fresh offline container using fixed commands. Package tools may evaluate project configuration, so both downloading and probing require reviewed code. Per-worker dashboard totals are historical observations. Current readiness requires running the probe on the selected host.
+
+## ADR 031 · Keep first-build guidance advisory
+
+Expose detected paths and the generated steps together so reviewers can compare the recommendation with the repository. Keep edits in browser memory and export only the reviewed module. Registration continues to use the committed workflow. Discovery needs no write token or execution privileges.
+
+Workers sample runtime availability independently of scheduling. An optional protobuf message distinguishes older workers from a negative probe. Store nullable readings and show them only to administrators for online workers. A successful probe cannot guarantee the next build will succeed. Grants, scheduling, image verification and workflow validation remain authoritative. Log hints guide investigation and cannot trigger remediation.

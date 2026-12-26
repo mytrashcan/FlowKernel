@@ -62,7 +62,7 @@ export function BuildChecks({
           <li>Repository connected</li>
           <li>
             {!revision
-              ? 'Loading commit'
+              ? 'Awaiting commit'
               : result === undefined
                 ? 'Files unchecked'
                 : result
@@ -71,7 +71,12 @@ export function BuildChecks({
           </li>
           <li>
             {env.count
-              ? env.engine + ' confirmed on ' + env.confirmed + '/' + env.count + ' accepting'
+              ? env.engine +
+                ' confirmed on ' +
+                env.confirmed +
+                '/' +
+                env.count +
+                ' available workers'
               : 'No accepting worker'}
           </li>
           <li>

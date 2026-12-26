@@ -1,5 +1,11 @@
 import { workerCacheHistory, dependencyCommand } from './src/dependencyChecks.ts'
-import { localReadiness, manifestProblem, buildAdvice } from './src/readiness.ts'
+import { buildDraft } from './src/workflowDraft.ts'
+import {
+  environmentSummary,
+  localReadiness,
+  manifestProblem,
+  buildAdvice,
+} from './src/readiness.ts'
 import { poolSummary } from './src/pool.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -133,4 +139,31 @@ test('worker commands quote shell arguments and never opt in to fetching package
   assert.ok(command.startsWith('worker doctor deps ./snapshot '))
   assert.ok(!command.includes('--download'))
   assert.equal(dependencyCommand('app', 'main\nother', '.', 'node:22'), '')
+})
+
+test('drafts preserve script boundaries and enforce encoded byte limits', () => {
+  const script = 'echo "a: b" # note\nsteps: []'
+  const draft = { image: 'node:22', yaml: 'original', cache: 'npm', commands: [script] }
+  const edit = (commands) => buildDraft(draft, { ...draft, commands })
+  const result = edit([script])
+  assert.equal(result.issue, '')
+  assert.equal(JSON.parse(result.yaml.split('    run: ')[1]), script)
+  assert.match(edit(['\u754c'.repeat(4000)]).issue, /UTF-8/)
+  assert.match(edit(['"'.repeat(9000)]).issue, /16 KiB/)
+  assert.equal(edit(Array(25).fill('true')).yaml, '')
+  assert.equal(buildDraft(draft).yaml, 'original')
+})
+
+test('worker evidence requires an active grant and matching platform', () => {
+  const node = { name: 'remote', platform: 'linux/arm64', online: true, draining: false }
+  const check = (worker, target = node, name = node.name) =>
+    environmentSummary([worker], [target], name, true)
+  assert.equal(check(node).confirmed, 0)
+  assert.match(check(node).notices[0], /unknown/)
+  assert.equal(check({ ...node, docker_reachable: true }, node, node.platform).confirmed, 1)
+  assert.equal(check(node, { ...node, platform: 'linux/amd64' }).count, 0)
+  assert.equal(check({ ...node, draining: true }).count, 0)
+  assert.equal(check({ ...node, online: false }).count, 0)
+  assert.match(buildAdvice('FAILED', '', 'npm ERR! code ENOTCACHED'), /doctor deps/)
+  assert.equal(buildAdvice('SUCCESS', '', 'npm ERR! code ENOTCACHED'), '')
 })

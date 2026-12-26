@@ -78,10 +78,8 @@ export function environmentSummary(
         (w) =>
           w.online &&
           !w.draining &&
-          (pool
-            ? w.platform === worker &&
-              targets.some((t) => t.name === w.name && t.platform === w.platform)
-            : w.name === worker),
+          (pool ? w.platform === worker : w.name === worker) &&
+          targets.some((t) => t.name === w.name && t.platform === w.platform),
       )
     : localReadiness(workers).accepting
   const engine = docker ? 'Docker' : 'Go'
@@ -92,7 +90,10 @@ export function environmentSummary(
   const notices: string[] = []
   if (missing.length)
     notices.push(engine + ' unavailable on ' + missing.map((w) => w.name).join(', ') + '.')
-  if (unknown) notices.push(engine + ' status unknown on ' + unknown + ' worker(s).')
+  if (unknown)
+    notices.push(
+      engine + ' status unknown on ' + unknown + (unknown === 1 ? ' worker.' : ' workers.'),
+    )
   if (disabled.length)
     notices.push('Persistent cache disabled on ' + disabled.map((w) => w.name).join(', ') + '.')
   return {
