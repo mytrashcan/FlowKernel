@@ -3,7 +3,7 @@ on:
   push:
     tags: ['v*']
     branches: [main, dev, 'feature/**', 'fix/**']
-    paths: ['infra/arm64/**', 'scripts/test-backup.py', 'scripts/recovery.mjs', 'worker/**', 'server/**', 'frontend/**', 'scripts/verify-sources.mjs', 'scripts/verify-managed.mjs', 'scripts/verify-mtls.mjs', 'scripts/verify-github.mjs', 'scripts/*transfers*.mjs', 'scripts/transfer-load.mjs', 'scripts/fixtures/transfer.yml', 'examples/ci/**', '.github/workflows/docker.yml']
+    paths: ['infra/remote/**', 'scripts/verify-remote-deploy.sh', 'infra/arm64/**', 'scripts/test-backup.py', 'scripts/recovery.mjs', 'worker/**', 'server/**', 'frontend/**', 'scripts/verify-sources.mjs', 'scripts/verify-managed.mjs', 'scripts/verify-mtls.mjs', 'scripts/verify-github.mjs', 'scripts/*transfers*.mjs', 'scripts/transfer-load.mjs', 'scripts/fixtures/transfer.yml', 'examples/ci/**', '.github/workflows/docker.yml']
   workflow_dispatch:
     inputs:
       compare_uploads:
@@ -113,4 +113,4 @@ jobs:
             (cd .tools/previous/worker && go build -o ../../previous-worker .)
             export FLOWKERNEL_PREVIOUS_WORKER="$PWD/.tools/previous-worker"
           fi
-          node scripts/verify-sources.mjs
+          bash scripts/verify-remote-deploy.sh
