@@ -181,3 +181,25 @@ func TestRejectLinksInImport(t *testing.T) {
 		t.Fatal("symlink imported")
 	}
 }
+
+func TestCacheClearBeforeFirstSave(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "missing")
+	t.Setenv("FLOWKERNEL_CACHE_DIR", root)
+	var out bytes.Buffer
+	args := []string{"clear", "shop", "--confirm"}
+	if err := manageCache(args, &out); err != nil || out.String() != "project=shop entries=0 bytes=0 cleared=true\n" {
+		t.Fatalf("clear: %v %q", err, out.String())
+	}
+	if _, err := os.Stat(root); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("unexpected cache creation")
+	}
+	if err := withCacheLock(root, func() error { return nil }); !errors.Is(err, os.ErrNotExist) || strings.Contains(err.Error(), "busy") {
+		t.Fatalf("missing root: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, ".fk-publish"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := manageCache(args, io.Discard); !errors.Is(err, os.ErrExist) || !strings.Contains(err.Error(), "cache busy") {
+		t.Fatalf("held lock: %v", err)
+	}
+}
