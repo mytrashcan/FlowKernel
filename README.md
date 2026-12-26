@@ -73,11 +73,19 @@ Run `sh quickstart.sh stop` to stop the demo and keep your data. See [installati
 | Test a project in your own toolchain | [Choose an example](#inside-a-build) and run sequential or [parallel steps](#parallel-builds) in a preloaded Linux image. |
 | Operate a shared instance | [Grant project access](#operations), [manage secrets](#project-secrets) and [preview file cleanup](#build-retention). |
 
+## In development · Remote deployments
+
+[Publish an approved file to a remote Docker container or Compose service](docs/remote-deployment.md). A restricted SSH key selects a preconfigured service. FlowKernel checks the digest reported by the restarted service and restores the previous file on failure.
+
 ## In development · First build
 
 [Review the detected project files](docs/discovery.md), edit the suggested image, cache and commands, then download the workflow for your branch. In Builds, check the selected commit, worker readiness and latest run. Administrators can see which workers report Go or Docker availability.
 
 [Prepare a Docker project before the first build](docs/offline-dependencies.md). Import approved packages or explicitly fetch npm, pip, Go, Maven or Gradle dependencies on a dedicated network. Verify resolution in a separate offline container. Inspect project storage on each worker and compare per-worker cache hits in Builds.
+
+## In development · Recovery
+
+[Verify a planned ARM64 cutover](infra/arm64/DEPLOY.md#verify-a-planned-cutover). Compare private Git access and retained downloads on both sides of a restore, then verify a new build on a named worker.
 
 ## What's new in v0.34.0
 

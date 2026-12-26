@@ -26,7 +26,10 @@ func cacheRoot() (string, error) {
 func withCacheLock(root string, fn func() error) error {
 	lock := filepath.Join(root, ".fk-publish")
 	if err := os.Mkdir(lock, 0700); err != nil {
-		return fmt.Errorf("cache busy or unavailable: %w", err)
+		if errors.Is(err, os.ErrExist) {
+			return fmt.Errorf("cache busy: %w", err)
+		}
+		return fmt.Errorf("cannot lock cache: %w", err)
 	}
 	defer os.Remove(lock)
 	return fn()
@@ -121,7 +124,10 @@ func manageCache(args []string, out io.Writer) error {
 		})
 	}
 	if clear {
-		err = withCacheLock(root, scan)
+		// A fresh worker has no entries and needs no lock directory.
+		if _, statErr := os.Stat(root); !errors.Is(statErr, os.ErrNotExist) {
+			err = withCacheLock(root, scan)
+		}
 	} else {
 		err = scan()
 	}

@@ -16,9 +16,10 @@ import java.util.*;
 
 /** Deployment destinations are host configuration. No request can supply a path or a URL. */
 final class DeploymentTargets {
-    record Config(String source, String environment, String file, String health) {}
+    record Config(
+            String source, String environment, String file, String health, RemoteTarget remote) {}
 
-    record Target(String source, String environment, Path file, URI health) {
+    record Target(String source, String environment, Path file, URI health, RemoteTarget remote) {
         String hash() {
             return HexFormat.of()
                     .formatHex(
@@ -29,7 +30,8 @@ final class DeploymentTargets {
                                                             + "\0"
                                                             + file
                                                             + "\0"
-                                                            + health)
+                                                            + health
+                                                            + (remote == null ? "" : "\0" + remote))
                                                     .getBytes(StandardCharsets.UTF_8)));
         }
 
@@ -60,12 +62,33 @@ final class DeploymentTargets {
             verify(candidate(id), sha);
         }
 
-        void publish(long id) throws IOException {
+        void publish(long id, String sha, String previous) throws IOException {
             Files.move(candidate(id), file, ATOMIC_MOVE, REPLACE_EXISTING);
+            if (remote != null) {
+                verify(file, sha);
+                remote.send(id, false, sha, previous, file);
+            }
         }
 
         void check(String sha) throws IOException {
             verify(file, sha);
+            for (int attempt = 0; ; attempt++) {
+                try {
+                    probe(sha);
+                    return;
+                } catch (IOException failure) {
+                    if (remote == null || attempt >= 9) throw failure;
+                    try {
+                        Thread.sleep(500);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IOException(interrupted);
+                    }
+                }
+            }
+        }
+
+        private void probe(String sha) throws IOException {
             try {
                 var request =
                         HttpRequest.newBuilder(health)
@@ -77,7 +100,7 @@ final class DeploymentTargets {
                 if (result.statusCode() / 100 != 2
                         || !result.headers()
                                 .firstValue("X-FlowKernel-SHA256")
-                                .orElse(sha)
+                                .orElse(remote == null ? sha : "")
                                 .equals(sha)) throw new IOException("Health check failed");
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -85,14 +108,19 @@ final class DeploymentTargets {
             }
         }
 
-        void restore(long id, String previous) throws IOException {
+        void restore(long id, String sha, String previous) throws IOException {
             verifyParent();
             if (previous == null) {
+                if (remote != null) remote.send(id, true, sha, null, file);
                 Files.deleteIfExists(file);
             } else {
                 if (Files.exists(backup(id), NOFOLLOW_LINKS)) {
                     verify(backup(id), previous);
                     Files.move(backup(id), file, ATOMIC_MOVE, REPLACE_EXISTING);
+                }
+                if (remote != null) {
+                    verify(file, previous);
+                    remote.send(id, true, sha, previous, file);
                 }
                 check(previous);
             }
@@ -121,6 +149,7 @@ final class DeploymentTargets {
 
     DeploymentTargets(String config) throws IOException {
         if (config.isBlank()) return;
+        var slots = new HashSet<String>();
         var files = new HashSet<Path>();
         for (var c :
                 JsonMapper.builder()
@@ -140,7 +169,13 @@ final class DeploymentTargets {
                     || uri.getFragment() != null
                     || !Set.of("http", "https").contains(uri.getScheme()))
                 throw new IllegalArgumentException("Invalid deployment target");
-            var target = new Target(c.source(), c.environment(), path, uri);
+            var remote = c.remote();
+            if (remote != null) {
+                remote.validate();
+                if (!slots.add(remote.host() + ":" + remote.port() + "/" + remote.slot()))
+                    throw new IllegalArgumentException("Duplicate remote slot");
+            }
+            var target = new Target(c.source(), c.environment(), path, uri, remote);
             target.verifyParent();
             entries.add(target);
         }

@@ -181,6 +181,8 @@ All signed-in roles can read `GET /api/operations`. The response includes `recor
 - `POST /api/deployments` requires project write access. Send `run`, `sha256` and `environment` for a successful, unexpired output. Returns 201 with the request ID. Conflicting requests return 409.
 - `POST /api/admin/deployments/{id}` accepts `sha256` and an `action` of `approve`, `reject` or `retry` (failed recovery only). Production self-approval returns 403. Inspect the returned status even on HTTP 200. Possible outcomes include SUCCEEDED, FAILED, REJECTED, ROLLED_BACK and ROLLBACK_FAILED.
 
+The same API supports [registered remote services](remote-deployment.md). Only host configuration can select a remote slot. Remote health checks require the served digest. Approval is synchronous and can include SSH transfer, restart, health retries and rollback. After a client timeout, read deployment history before taking further action.
+
 ## GitHub events
 
 Configure [per-project hooks](../README.md#github-automation) independently of the legacy endpoint. POST JSON to `/api/github/{source}` with `X-GitHub-Event`, a UUID in `X-GitHub-Delivery` and `X-Hub-Signature-256` containing `sha256=` plus the lowercase hexadecimal HMAC of the raw body. This route does not use session authentication.
