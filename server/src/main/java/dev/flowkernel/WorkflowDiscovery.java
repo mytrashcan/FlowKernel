@@ -268,8 +268,13 @@ final class WorkflowDiscovery {
         if (!cache.isEmpty()) yaml.append("cache: ").append(cache).append("\n");
         yaml.append("steps:\n");
         for (String command : commands) {
+            // The worker caps names at 80 bytes even when the command is longer.
+            String name =
+                    command.startsWith("python -m pip install ")
+                            ? "Install offline wheels"
+                            : command;
             yaml.append("  - name: ")
-                    .append(command)
+                    .append(name)
                     .append("\n    run: ")
                     .append(command)
                     .append("\n");

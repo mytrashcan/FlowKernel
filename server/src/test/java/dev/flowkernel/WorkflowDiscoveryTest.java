@@ -82,6 +82,21 @@ class WorkflowDiscoveryTest {
                         + entry("g/package.json");
         var drafts = WorkflowDiscovery.analyze("rev", ".", tree, id -> "{}").drafts();
         assertThat(drafts).hasSize(7);
+        assertThat(drafts.get(1).yaml()).contains("  - name: Install offline wheels");
+        for (var draft : drafts) {
+            draft.yaml()
+                    .lines()
+                    .filter(line -> line.startsWith("  - name: "))
+                    .forEach(
+                            line ->
+                                    assertThat(
+                                                    line.substring(10)
+                                                            .getBytes(
+                                                                    java.nio.charset
+                                                                            .StandardCharsets.UTF_8)
+                                                            .length)
+                                            .isLessThanOrEqualTo(80));
+        }
         for (int i = 0; i < 5; i++)
             assertThat(drafts.get(i).yaml())
                     .contains(
