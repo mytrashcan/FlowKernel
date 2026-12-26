@@ -273,11 +273,13 @@ final class WorkflowDiscovery {
                     command.startsWith("python -m pip install ")
                             ? "Install offline wheels"
                             : command;
-            yaml.append("  - name: ")
-                    .append(name)
-                    .append("\n    run: ")
-                    .append(command)
-                    .append("\n");
+            // Colons followed by whitespace (pip's :all: option) introduce
+            // mappings in plain YAML scalars. Quote every literal uniformly.
+            yaml.append("  - name: '")
+                    .append(name.replace("'", "''"))
+                    .append("'\n    run: '")
+                    .append(command.replace("'", "''"))
+                    .append("'\n");
         }
         return new Draft(module, stack, marker, image, yaml.toString(), note);
     }

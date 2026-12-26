@@ -82,7 +82,11 @@ class WorkflowDiscoveryTest {
                         + entry("g/package.json");
         var drafts = WorkflowDiscovery.analyze("rev", ".", tree, id -> "{}").drafts();
         assertThat(drafts).hasSize(7);
-        assertThat(drafts.get(1).yaml()).contains("  - name: Install offline wheels");
+        assertThat(drafts.get(1).yaml())
+                .contains(
+                        "  - name: 'Install offline wheels'",
+                        "    run: 'python -m pip install --no-index --only-binary=:all: --target"
+                            + " /tmp/work/.fk-python -r requirements.txt'");
         for (var draft : drafts) {
             draft.yaml()
                     .lines()
@@ -90,7 +94,7 @@ class WorkflowDiscoveryTest {
                     .forEach(
                             line ->
                                     assertThat(
-                                                    line.substring(10)
+                                                    line.substring(11, line.length() - 1)
                                                             .getBytes(
                                                                     java.nio.charset
                                                                             .StandardCharsets.UTF_8)
