@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 )
 
 var cacheFile = regexp.MustCompile(`^fk-(0[0-9]|1[0-5]|prepared-[a-f0-9]{64})\.tar$`)
@@ -86,7 +87,7 @@ func visitCache(root, project string, visit func(string, int64, bool) error) err
 		if readErr != nil || !bytes.Equal(header[:], ownerRecord(project)) {
 			continue
 		}
-		if err := visit(path, info.Size(), len(entry.Name()) > len("fk-00.tar")); err != nil {
+		if err := visit(path, info.Size(), strings.HasPrefix(entry.Name(), "fk-prepared-")); err != nil {
 			return err
 		}
 	}

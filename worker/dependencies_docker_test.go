@@ -57,10 +57,28 @@ dependencies { implementation 'junit:junit:4.13.2' }`,
 			if doctor() == nil {
 				t.Fatal("unexpected hit")
 			}
+			if tc.profile == "pip" {
+				mirror := t.TempDir()
+				t.Setenv("FLOWKERNEL_DEPENDENCY_ROOT", mirror)
+				wheels := filepath.Join(mirror, "sample", "pip")
+				if err := os.MkdirAll(wheels, 0700); err != nil {
+					t.Fatal(err)
+				}
+				writeFixture(t, wheels, "unrelated-1.0-py3-none-any.whl", "unused")
+				if err := environmentCommand(append([]string{"prepare"}, args...), io.Discard); err != nil {
+					t.Fatal(err)
+				}
+				if doctor() != nil {
+					t.Fatal("checksum should be valid")
+				}
+				if err := environmentCommand(append(append([]string{"doctor"}, args...), "--verify"), io.Discard); err == nil {
+					t.Fatal("missing dependency was not detected")
+				}
+			}
 			if err := environmentCommand(append(append([]string{"prepare"}, args...), "--download"), os.Stdout); err != nil {
 				t.Fatal(err)
 			}
-			if err := doctor(); err != nil {
+			if err := environmentCommand(append(append([]string{"doctor"}, args...), "--verify"), os.Stdout); err != nil {
 				t.Fatal(err)
 			}
 			w, err := loadWorkflow(dir, tc.image)

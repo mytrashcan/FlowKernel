@@ -31,10 +31,11 @@ var profiles = map[string]cacheProfile{
 var imageDigest = regexp.MustCompile("^sha256:[a-f0-9]{64}$")
 
 type buildCache struct {
-	slot     cacheSlot
-	prepared cacheSlot
-	image    string
-	result   string
+	slot       cacheSlot
+	prepared   cacheSlot
+	image      string
+	result     string
+	requireHit bool
 }
 
 func cacheKey(work string, a *rpc.Assignment, profile, image string) ([32]byte, error) {
@@ -126,6 +127,9 @@ func (c *buildCache) restore(ctx context.Context, name string, log io.Writer) er
 		cmd.Stdin = f
 		c.result = "hit"
 		cmd.Args[len(cmd.Args)-1] += " && cd /tmp/fk-cache && tar -xf -"
+	}
+	if c.requireHit && c.result != "hit" {
+		return errors.New("cache entry changed during dependency check")
 	}
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("prepare cache: %w", err)

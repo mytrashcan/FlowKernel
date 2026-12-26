@@ -16,6 +16,14 @@ import (
 
 // This opt-in path is only for reviewed projects and an operator-managed
 // Docker network with egress policies. Build tools can evaluate project code.
+const gradleResolution = `allprojects {
+    tasks.register("flowkernelResolve") {
+        doLast {
+            configurations.findAll { it.canBeResolved }.each { it.resolve() }
+        }
+    }
+}`
+
 var packageFetch = map[string]string{
 	"npm": `test -f package-lock.json || test -f npm-shrinkwrap.json
 npm ci --registry="$FK_REPO" --ignore-scripts --no-audit --no-fund
@@ -34,12 +42,8 @@ beforeSettings { settings ->
 }
 allprojects {
     repositories { maven { url = approved } }
-    tasks.register("flowkernelResolve") {
-        doLast {
-            configurations.findAll { it.canBeResolved }.each { it.resolve() }
-        }
-    }
 }
+` + gradleResolution + `
 GRADLE
 gradle --no-daemon -I /tmp/repos.gradle flowkernelResolve
 cd /tmp/fk-cache/gradle

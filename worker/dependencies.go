@@ -25,7 +25,7 @@ type dependencyPlan struct {
 }
 
 func dependencies(args []string, out io.Writer) error {
-	const usage = "usage: worker doctor|prepare deps DIR --project ID --branch REF --image REF [--module PATH] [--download for prepare only]"
+	const usage = "usage: worker doctor|prepare deps DIR --project ID --branch REF --image REF [--module PATH] [--download for prepare | --verify for doctor]"
 	if len(args) < 3 || args[2] == "" || (args[0] != "doctor" && args[0] != "prepare") {
 		return errors.New(usage)
 	}
@@ -36,6 +36,10 @@ func dependencies(args []string, out io.Writer) error {
 	f.StringVar(&p.job.Branch, "branch", "", "")
 	f.StringVar(&p.job.Image, "image", "", "")
 	f.StringVar(&p.job.ModuleDir, "module", ".", "")
+	var verify bool
+	if args[0] == "doctor" {
+		f.BoolVar(&verify, "verify", false, "")
+	}
 	if args[0] == "prepare" {
 		f.BoolVar(&p.download, "download", false, "")
 	}
@@ -69,8 +73,11 @@ func dependencies(args []string, out io.Writer) error {
 		if file == nil {
 			return errors.New("no intact matching dependency cache; run worker prepare deps on this worker")
 		}
-		defer file.Close()
+		file.Close()
 		fmt.Fprintln(out, "Verified cache checksum and scope:", origin)
+		if verify {
+			return verifyPackages(ctx, p.work, w, out)
+		}
 		return nil
 	}
 	if p.download {
@@ -169,7 +176,7 @@ func importPackages(slot cacheSlot, profile string) error {
 		writer.CloseWithError(err)
 		done <- err
 	}()
-	return slot.receive(reader, func() error { reader.Close(); return <-done })
+	return slot.receive(reader, func() error { return <-done })
 }
 
 // The producer must finish successfully before a staged tar can replace a

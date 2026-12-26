@@ -101,7 +101,7 @@ final class WorkflowDiscovery {
                                                                 readBlob,
                                                                 ".java-version")),
                                         "Use the project JDK and prepare the offline Maven"
-                                            + " repository on each worker.",
+                                                + " repository on each worker.",
                                         "mvn -B -o verify"));
                 case "build.gradle", "build.gradle.kts" -> {
                     if (marker.equals("build.gradle.kts") && files.containsKey("build.gradle"))
@@ -156,16 +156,16 @@ final class WorkflowDiscovery {
                                             pin(module, hints, readBlob, ".python-version")),
                                     requirements
                                             ? "Prepare an offline wheel directory for"
-                                                  + " requirements.txt. Confirm test discovery."
+                                                    + " requirements.txt. Confirm test discovery."
                                             : "Preinstall dependencies. Confirm unittest discovers"
-                                                  + " your tests or change the runner.",
+                                                    + " your tests or change the runner.",
                                     requirements
                                             ? new String[] {
                                                 "python -m pip install --no-index"
                                                     + " --only-binary=:all: --target"
                                                     + " /tmp/work/.fk-python -r requirements.txt",
                                                 "PYTHONPATH=/tmp/work/.fk-python python -m unittest"
-                                                    + " discover -v"
+                                                        + " discover -v"
                                             }
                                             : new String[] {"python -m unittest discover -v"}));
                 }
