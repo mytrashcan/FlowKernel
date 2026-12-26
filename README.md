@@ -73,6 +73,10 @@ Run `sh quickstart.sh stop` to stop the demo and keep your data. See [installati
 | Test a project in your own toolchain | [Choose an example](#inside-a-build) and run sequential or [parallel steps](#parallel-builds) in a preloaded Linux image. |
 | Operate a shared instance | [Grant project access](#operations), [manage secrets](#project-secrets) and [preview file cleanup](#build-retention). |
 
+## In development · Remote deployments
+
+[Publish an approved file to a remote Docker container or Compose service](docs/remote-deployment.md). A restricted SSH key selects a preconfigured service. FlowKernel checks the digest reported by the restarted service and restores the previous file on failure.
+
 ## In development · First build
 
 [Review the detected project files](docs/discovery.md), edit the suggested image, cache and commands, then download the workflow for your branch. In Builds, check the selected commit, worker readiness and latest run. Administrators can see which workers report Go or Docker availability.

@@ -1,3 +1,4 @@
+import { soak, summarizeSoak, compareSoaks } from './soak-transfers.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createHash } from 'node:crypto'
@@ -100,4 +101,64 @@ test('reject truncated, oversized or silently corrupted downloads', async () => 
   await assert.rejects(verifyDownload({ body: [payload.subarray(1)] }), /Incomplete/)
   await assert.rejects(verifyDownload({ body: [payload, Buffer.of(1)] }), /Oversized/)
   await assert.rejects(verifyDownload({ body: [Buffer.alloc(payload.length, 1)] }), /checksum/)
+})
+
+test('a simulated 24-hour transfer run requires 1000 distinct verified jobs', async () => {
+  const rows = []
+  let clock = 0
+  let count = 0
+  const run = async ({ source, revision, platform }) => ({
+    source,
+    revision,
+    platform,
+    bytes: payload.length,
+    digest: sha256,
+    batches: [
+      {
+        ids: Array.from({ length: 8 }, () => ++count),
+        split: { east: 3, west: 5 },
+        buildMs: 100,
+        downloadMs: 40,
+      },
+    ],
+  })
+  const plan = { ...options, hours: 24, topology: 'local', password: 'omit-this' }
+  await soak(
+    plan,
+    (r) => rows.push(r),
+    run,
+    () => clock,
+    (ms) => {
+      clock += ms
+    },
+  )
+  assert.equal(clock, 86400000)
+  assert.ok(!JSON.stringify(rows).includes(plan.password))
+  const second = structuredClone(rows)
+  second[0].plan.topology = 'separate'
+  const report = compareSoaks(rows, second)
+  assert.equal(report.local.jobs, 1000)
+  assert.equal(report.separate.p95BatchMs, 140)
+  assert.deepEqual(report.local.split, { east: 375, west: 625 })
+  assert.throws(() => summarizeSoak(rows.slice(0, -1)), /Incomplete/)
+  second[0].plan.hours = 72
+  assert.throws(() => compareSoaks(rows, second))
+  rows[2].offsetMs = 0
+  assert.throws(() => summarizeSoak(rows), /schedule/)
+  rows[2].offsetMs = second[2].offsetMs
+  rows[2].result.batches[0].ids[0] = 1
+  assert.throws(() => summarizeSoak(rows), /Duplicate/)
+  await assert.rejects(soak({ ...plan, hours: 23 }, () => {}, run))
+  await assert.rejects(
+    soak(
+      plan,
+      () => {},
+      run,
+      () => clock,
+      () => {
+        clock += 86400000
+      },
+    ),
+    /Missed/,
+  )
 })

@@ -302,3 +302,9 @@ Inspecting a checksum alone cannot establish dependency completeness. An optiona
 Expose detected paths and the generated steps together so reviewers can compare the recommendation with the repository. Keep edits in browser memory and export only the reviewed module. Registration continues to use the committed workflow. Discovery needs no write token or execution privileges.
 
 Workers sample runtime availability independently of scheduling. An optional protobuf message distinguishes older workers from a negative probe. Store nullable readings and show them only to administrators for online workers. A successful probe cannot guarantee the next build will succeed. Grants, scheduling, image verification and workflow validation remain authoritative. Log hints guide investigation and cannot trigger remediation.
+
+## ADR 032 · Publish to pre-registered services over restricted SSH
+
+Reuse the approval record, local verified artifact and recovery intent for remote publication. A separate SSH key per slot selects a forced receiver command. Only a fixed protocol header and the artifact cross the connection. The operator owns the container image, bind mount, Compose configuration and startup policy.
+
+A file replacement on the controller does not establish which content the remote process loaded. Require a matching digest from service health after restart. Persist a per-slot operation fence before replacing remote content so a delayed apply cannot overwrite a completed restore. Retrying recovery is safe with the same deployment ID and digest pair. Restore failures remain visible and require reconciliation. This design accepts restart downtime and requires coordinated recovery of local and remote state.

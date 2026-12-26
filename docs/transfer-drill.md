@@ -96,3 +96,19 @@ Two GitHub Actions runs tested [9fc8f2d](https://github.com/mytrashcan/FlowKerne
 The delayed batches consistently benefited from fewer acknowledgement waits. Direct differences were small relative to the 250 ms polling interval, especially in trial 2. Download verification changed by at most 16 ms in either direction. Across all phases the highest sampled RSS for any single worker rose from 28.8 MiB to 36.2 MiB. Samples include runtime memory and are not a measure of the buffer alone.
 
 All 256 paired builds passed size and digest checks (4 GiB total). Each run also recovered from a separate interrupted upload and verified 148 stored artifacts after restore. [Phase data, batch times and resource samples](benchmarks/upload-comparison.json)
+
+## Scheduled 1,000-job soak
+
+Use an isolated installation with the same fixture, revision, operator, loopback port and two-worker grants described above. Schedule **125 batches of eight jobs** per topology over 24 to 72 whole hours. Reserve at least 16,000 MiB for retained payloads per trial plus headroom for logs, snapshots, images, database growth and temporary files. Each trial also downloads 16,000 MiB. Check retention and any host quotas before starting. Keep the client running for the entire trial.
+
+Run the first command on the baseline. After replacing the local workers with workers on separate hosts, run the second command with their registered names. Use the same controller and project. Supply FK_USER and FK_PASSWORD through the process environment. Do not put credentials in the command line or journal.
+
+```sh
+node scripts/soak-transfers.mjs run local.jsonl local 24 transfer-test "$REVISION" linux/arm64 alpha-west beta-east
+node scripts/soak-transfers.mjs run remote.jsonl separate 24 transfer-test "$REVISION" linux/arm64 west east
+node scripts/soak-transfers.mjs compare local.jsonl remote.jsonl
+```
+
+Each batch uses a fresh session. The client verifies the pool and revision, waits for success and streams each download through length and checksum checks. It syncs one JSON line after each complete batch. It refuses to overwrite a journal. A missed window, failed build or uncertain response stops the trial. Inspect the remaining queue before starting a new trial with a new file. Incomplete journals cannot establish a passing result.
+
+Compare the job count, worker split and median, p95 and maximum elapsed time for each eight-job batch including downloads. Record host placement, CPU and memory observations separately. The schedule includes idle time between batches. The client cannot independently verify physical placement. The unit test simulates elapsed time and does not count as an infrastructure run.

@@ -393,6 +393,18 @@ try {
     GOPATH: join(tools, 'gopath'),
     PATH: windows ? join(tools, 'go/bin') + ';' + process.env.PATH : process.env.PATH,
   }
+  const remoteDir = process.env.FLOWKERNEL_REMOTE_FIXTURE
+  const remote = (slot) =>
+    remoteDir
+      ? {
+          host: '127.0.0.1',
+          port: 19222,
+          user: process.env.FLOWKERNEL_REMOTE_USER,
+          slot,
+          identity: join(remoteDir, slot + '.key'),
+          knownHosts: join(remoteDir, 'known_hosts'),
+        }
+      : undefined
   const stage = join(temp, 'reports-stage')
   const production = join(temp, 'reports-production')
   let unhealthy = '',
@@ -405,6 +417,18 @@ try {
         for await (const chunk of req) data += chunk
         notifications.push(JSON.parse(data))
         return res.writeHead(204).end()
+      }
+      if (remoteDir && ['/production', '/staging'].includes(req.url)) {
+        const port = req.url === '/production' ? 19192 : 19191
+        const response = await fetch('http://127.0.0.1:' + port, {
+          signal: AbortSignal.timeout(1500),
+        })
+        const digest = response.headers.get('X-FlowKernel-SHA256')
+        return res
+          .writeHead(offline || unhealthy === digest ? 503 : 200, {
+            'X-FlowKernel-SHA256': digest,
+          })
+          .end()
       }
       const bytes = await readFile(req.url === '/production' ? production : stage)
       const digest = createHash('sha256').update(bytes).digest('hex')
@@ -426,11 +450,18 @@ try {
   await writeFile(
     env.FLOWKERNEL_DEPLOY_TARGETS,
     JSON.stringify([
-      { source: 'reports', environment: 'staging', file: stage, health: check + '/staging' },
+      {
+        source: 'reports',
+        environment: 'staging',
+        file: stage,
+        health: check + '/staging',
+        remote: remote('staging'),
+      },
       {
         source: 'reports',
         environment: 'production',
         file: production,
+        remote: remote('production'),
         health: check + '/production',
       },
       {
@@ -667,6 +698,11 @@ try {
   offline = false
   assert.equal((await decide(another.id, next, 'retry')).status, 'ROLLED_BACK')
   assert.deepEqual(await readFile(stage), installed)
+  if (remoteDir) {
+    for (const slot of ['production', 'staging'])
+      assert.deepEqual(await readFile(join(remoteDir, slot, 'release')), installed)
+    console.log('Verified SSH publication to Docker and Compose, rollback and recovery retry.')
+  }
   const history = await json('deployments?source=reports')
   assert.equal(history.items[0].previous_id, first.id)
   assert.equal(history.items[0].decided_by, 'admin')
