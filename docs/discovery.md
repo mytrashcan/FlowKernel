@@ -18,10 +18,12 @@ Use **Administration → Repository management → Add repository** as an admini
 | `build.gradle` or `build.gradle.kts` | Gradle offline build on JDK 21 |
 | `package.json` | Choose npm, pnpm or Yarn. Run declared test and build scripts in that order, or use `node --test` if neither exists. |
 | `go.mod` | Test and build all packages with the local Go toolchain |
-| `pyproject.toml` or `requirements.txt` | Python unittest discovery |
+| `pyproject.toml` or `requirements.txt` | When requirements.txt is present, install wheels offline into the workspace before unittest discovery. Otherwise use the installed environment. |
 | `Cargo.toml` | Cargo offline test and release build |
 | `CMakeLists.txt` | Configure, build and run CTest. Supply an image with CMake, CTest and your compiler. |
 | `main.c` or `main.cpp` | Compile a single file with GCC or G++ when no CMake project is present |
+
+Maven, Gradle and Go drafts select the corresponding dependency cache. A local npm lockfile with an unambiguous npm manager adds `cache: npm`. A Python directory with `requirements.txt` uses `cache: pip`. [Prepare the selected cache](offline-dependencies.md) before the first build. Remove the cache field if your image intentionally supplies dependencies at the default package manager path. A cached workflow cannot request step secrets.
 
 ### Runtime and workspace hints
 

@@ -1,3 +1,4 @@
+import { workerCacheHistory } from './dependencyChecks'
 import { BuildChecks } from './BuildChecks'
 import { buildAdvice } from './readiness'
 import { poolSummary } from './pool'
@@ -79,6 +80,24 @@ function CacheSummary({ items }: { items: Build[] }) {
         Mean duration · Cold {mean(runs.filter((b) => b.output.endsWith(' miss')))} · Warm{' '}
         {mean(hits)}
       </span>
+      <details className="cacheHistory">
+        <summary>Cache history by worker</summary>
+        <p>
+          Successful cache builds in this list. A previous hit does not guarantee the next build
+          will find an entry.
+        </p>
+        {workerCacheHistory(runs).map(([name, row]) => (
+          <div key={name}>
+            <strong>{name}</strong>
+            <span>
+              {row.hits}/{row.runs} hits
+            </span>
+            <span>
+              #{row.latest} · {row.hit ? 'Hit' : 'Miss'}
+            </span>
+          </div>
+        ))}
+      </details>
     </section>
   )
 }
@@ -344,6 +363,8 @@ function BuildPanel({
           revision={revision}
           workers={workers}
           image={current.image}
+          branch={current.branch}
+          moduleDir={current.module}
           worker={worker}
           demo={demo}
           disabled={busy || loading}

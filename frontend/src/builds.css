@@ -16,6 +16,37 @@
   display: grid;
   gap: 3px;
 }
+.dependencyGuide summary,
+.cacheHistory summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #116454;
+}
+.dependencyGuide p,
+.cacheHistory p {
+  margin: 6px 0;
+}
+.dependencyCommand {
+  display: block;
+  padding: 10px;
+  border-radius: 6px;
+  background: #edf3f8;
+  color: #183750;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.cacheHistory {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.cacheSummary .cacheHistory div {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+  padding: 6px 0;
+  border-top: 1px solid #dce8ee;
+  overflow-wrap: anywhere;
+}
 .buildChecks strong {
   color: #156453;
 }

@@ -73,6 +73,10 @@ Run `sh quickstart.sh stop` to stop the demo and keep your data. See [installati
 | Test a project in your own toolchain | [Choose an example](#inside-a-build) and run sequential or [parallel steps](#parallel-builds) in a preloaded Linux image. |
 | Operate a shared instance | [Grant project access](#operations), [manage secrets](#project-secrets) and [preview file cleanup](#build-retention). |
 
+## In development · Offline dependencies
+
+[Prepare a Docker project before the first build](docs/offline-dependencies.md). Import approved packages or explicitly fetch npm, pip, Go, Maven or Gradle dependencies on a dedicated network. Verify resolution in a separate offline container. Inspect project storage on each worker and compare per-worker cache hits in Builds.
+
 ## What's new in v0.34.0
 
 **Prepare a worker before the first build.**
@@ -214,7 +218,7 @@ Send a terminal build status to Slack, Discord or an SMTP inbox. Select projects
 
 ## Dependency cache
 
-Add `cache: npm`, `go`, `maven`, `gradle` or `cargo` to a Docker workflow and set `FLOWKERNEL_CACHE_DIR` on a trusted worker. The worker restores a private copy for the project, branch, module, image and dependency inputs. The build history compares cold and warm runs. Networking stays disabled, so prepare dependencies for a cold build first. See [cache setup, isolation and limits](docs/build-cache.md).
+Add `cache: npm`, `go`, `maven`, `gradle`, `pip` or `cargo` to a Docker workflow and set `FLOWKERNEL_CACHE_DIR` on a trusted worker. The worker restores a private copy for the project, branch, module, image and dependency inputs. The build history compares cold and warm runs. Networking stays disabled, so prepare dependencies for a cold build first. See [cache setup, isolation and limits](docs/build-cache.md).
 
 ## Parallel builds
 
@@ -508,7 +512,7 @@ Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the depl
 
 ## Roadmap
 
-The next milestone is a pilot on separate hosts with independent operators. The [ARM64 deployment rehearsal](docs/internal-pilot.md#automated-deployment-rehearsal) builds FlowKernel's own Go worker from two releases, rolls back an unhealthy deployment and checks the restored file against the original download.
+Two OCI ARM64 hosts have completed local, named remote and automatic pool builds with matching worker artifacts. The next steps are to simplify dependency setup for new projects, sustain concurrent transfers across hosts and run a pilot with independent operators. The [ARM64 deployment rehearsal](docs/internal-pilot.md#automated-deployment-rehearsal) builds FlowKernel's own Go worker from two releases, rolls back an unhealthy deployment and checks the restored file against the original download.
 
 Two workers on a single Linux runner now recover from an interrupted upload and complete [repeated direct and delayed transfers](docs/transfer-drill.md#github-linux-delay-test). The [ARM64 migration drill](docs/recovery.md#arm64-migration) moves a pending approval to a second runner, interrupts publication and checks both the queued build and the restored deployment after controller replacement.
 

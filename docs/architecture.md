@@ -288,3 +288,11 @@ Keep the worker responsible for workflow parsing, image enforcement and executio
 A cold Go compilation can consume the default three-minute budget before a worker publishes its first artifact. Keep network access under host operator control. Only explicit worker CLI commands can request module downloads or image pulls. Normal assignments retain the offline Go environment and Docker pull policy. The packaged images warm the bundled project during assembly. Remote hosts manage their own caches.
 
 The controller resolves an operator-configured timeout by source ID at assignment time and reuses the existing timeout field. The worker applies that budget to transfers and execution. Sequential and parallel containers use the remaining whole seconds rounded up as a fallback if the worker disappears. The worker context handles normal cancellation and reports deadline expiry. A longer timeout occupies a worker slot longer, so projects inherit 180 seconds unless individually configured.
+
+## ADR 030 · Prepare dependency snapshots outside workflow execution
+
+A cache that is saved only after success cannot serve the first offline build of a project with external dependencies. Let a host operator import reviewed packages or explicitly use a separate package network. Only operator commands can select a network or repository. Workflow YAML supplies a cache profile. Build assignments retain their original isolation limits and cannot change the preparation policy.
+
+Match the same project, branch, module, image reference, local image ID, manifests and workflow used at execution. Give prepared entries a separate bounded namespace. Prefer the exact prepared key over automatic entries. Publish only after the archive passes validation and its producer exits successfully. Preserve old reads and label new files with the project so an operator can account for local storage and clear one project's entries.
+
+Inspecting a checksum alone cannot establish dependency completeness. An optional probe resolves packages in a fresh offline container using fixed commands. Package tools may evaluate project configuration, so both downloading and probing require reviewed code. Per-worker dashboard totals are historical observations. Current readiness requires running the probe on the selected host.

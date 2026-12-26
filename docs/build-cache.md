@@ -2,6 +2,8 @@
 
 Enable this for trusted Docker builds that repeatedly prepare the same dependencies. Each worker needs a private, writable directory. Keep it outside build artifacts and backups, on a local filesystem with atomic rename. Never share it across controllers or reuse a project ID for an unrelated repository.
 
+Before a first build that needs packages, see [offline preparation and diagnostics](offline-dependencies.md). Builds prefer an operator-prepared snapshot for the exact key. An automatic save cannot replace a prepared entry.
+
 ## Try it
 
 1. Set `FLOWKERNEL_CACHE_DIR` to an absolute directory on the worker. For local workers set this on the controller process. For example, in the ARM64 Compose app environment set `FLOWKERNEL_CACHE_DIR: /var/lib/flowkernel/dependency-cache` and recreate only the app. The existing application volume persists the files. On a remote worker set the variable before starting the worker.
@@ -28,7 +30,8 @@ This checks persistence. For real dependencies, ensure a cold run can succeed wi
 | `npm` | `npm_config_cache=/tmp/fk-cache/npm` | package.json, package-lock.json, npm-shrinkwrap.json, .npmrc |
 | `go` | `GOMODCACHE=/tmp/fk-cache/mod`, `GOCACHE=/tmp/fk-cache/build` | go.mod, go.sum, go.work, go.work.sum |
 | `maven` | `MAVEN_OPTS=-Dmaven.repo.local=/tmp/fk-cache/repository` | pom.xml, maven.config, extensions.xml |
-| `gradle` | `GRADLE_USER_HOME=/tmp/fk-cache/gradle` | build and settings Gradle scripts (Groovy or Kotlin), gradle.properties, gradle.lockfile, libs.versions.toml, gradle-wrapper.properties |
+| `gradle` | `GRADLE_USER_HOME=/tmp/fk-cache/gradle` | *.gradle, *.gradle.kts, *.lockfile, *.toml, gradle.properties, gradle-wrapper.properties |
+| `pip` | `PIP_NO_INDEX=1`, `PIP_FIND_LINKS=/tmp/fk-cache/wheels`, pip cache disabled | *.txt, *.in, requirements.lock, pyproject.toml, poetry.lock, uv.lock |
 | `cargo` | `CARGO_HOME=/tmp/fk-cache/cargo` | Cargo.toml, Cargo.lock, config.toml |
 
 The worker scans these names recursively inside the selected module. Keys also include the workflow, project ID, branch, module, registered image and resolved Docker image ID. Editing the workflow forces a new key. A hit is read-only from the worker's perspective. Each run gets its own writable copy. A successful cold workflow can publish a snapshot after artifact collection. Concurrent cold runs can replace each other's snapshot.
@@ -37,7 +40,7 @@ The worker scans these names recursively inside the selected module. Keys also i
 
 - Only enable caching where all writers to the branch are trusted. Later builds can execute files prepared by earlier ones. Never store credentials under `/tmp/fk-cache`. Workflows requesting step secrets cannot opt in.
 - The Docker sandbox still uses its original network, memory and tmpfs limits. Cache content counts toward tmpfs usage. No host directory is mounted into a build. A damaged checksum or a key mismatch results in a miss.
-- A worker keeps 16 slots of up to 128 MiB of tar data each, plus headers and transient staging files. A key maps to one slot. A different key may evict that slot before it fills. Staging files older than one hour are reaped on subsequent saves. To clear all entries, stop the workers and replace the dedicated directory with an empty private one.
+- Automatic snapshots use 16 shared slots of up to 128 MiB of tar data each, plus headers and transient staging files. A key maps to one slot. A different key may evict that slot before it fills. Prepared entries have a [separate per-project limit](offline-dependencies.md#maintenance). Staging files older than one hour are reaped on subsequent saves. To clear all entries, stop the workers and replace the dedicated directory with an empty private one.
 - Empty snapshots, links, special files, unsafe paths, over 32,768 regular files and oversized snapshots skip publication. A save failure is logged. Steps must be able to start cold. The cache does not store build artifacts or restore a previous workspace.
 - The console summarizes successful, cache-enabled runs among the latest 50 builds of the selected project. The cold and warm means include the entire reported build duration. Compare the same revision, image and worker with repeated runs before drawing performance conclusions. Transferring files can cost more than regenerating them.
 

@@ -1,3 +1,4 @@
+import { dependencyCommand } from './dependencyChecks'
 import { useState } from 'react'
 import { FileSearch } from 'lucide-react'
 import { checkManifest } from './buildApi'
@@ -5,6 +6,8 @@ import { localReadiness } from './readiness'
 import type { Worker } from './useDashboard'
 
 type Props = {
+  branch: string
+  moduleDir: string
   source: string
   revision: string
   image: string
@@ -14,7 +17,18 @@ type Props = {
   disabled: boolean
 }
 
-export function BuildChecks({ source, revision, image, worker, workers, demo, disabled }: Props) {
+export function BuildChecks({
+  source,
+  branch,
+  moduleDir,
+  revision,
+  image,
+  worker,
+  workers,
+  demo,
+  disabled,
+}: Props) {
+  const command = dependencyCommand(source, branch, moduleDir, image)
   const [checking, setChecking] = useState(false)
   const [result, setResult] = useState<string>()
   async function check() {
@@ -63,10 +77,27 @@ export function BuildChecks({ source, revision, image, worker, workers, demo, di
           </span>
         ) : null}
         {image && (
-          <span>
-            Review the YAML, preload <code>{image}</code> and prepare dependencies offline. This
-            check cannot inspect the worker’s images.
-          </span>
+          <details className="dependencyGuide">
+            <summary>Check offline dependencies on the worker</summary>
+            <p>
+              Preload <code>{image}</code> on every eligible worker. The controller checks tracked
+              files only.
+            </p>
+            {command && (
+              <>
+                <p>
+                  For a workflow with <code>cache</code>, extract the reviewed module at{' '}
+                  <code>{revision.slice(0, 10)}</code> into <code>./snapshot</code>. Run this as the
+                  worker account.
+                </p>
+                <code className="dependencyCommand">{command}</code>
+                <p>
+                  A missing entry needs <code>worker prepare deps</code>. Add <code>--verify</code>{' '}
+                  to the doctor command to resolve dependencies offline for a trusted snapshot.
+                </p>
+              </>
+            )}
+          </details>
         )}
       </div>
     </section>

@@ -1,3 +1,4 @@
+import { workerCacheHistory, dependencyCommand } from './src/dependencyChecks.ts'
 import { localReadiness, manifestProblem, buildAdvice } from './src/readiness.ts'
 import { poolSummary } from './src/pool.ts'
 import { test } from 'node:test'
@@ -102,4 +103,34 @@ test('preflight distinguishes missing inputs and never claims unknown results ar
   )
   assert.match(buildAdvice('INTERRUPTED', ''), /replacement/)
   assert.equal(buildAdvice('SUCCEEDED', ''), '')
+})
+
+test('worker cache history excludes failures and finds the latest observation per worker', () => {
+  const run = (worker_name, run_id, cache, status = 'SUCCEEDED') => ({
+    worker_name,
+    run_id,
+    status,
+    output: 'Docker workflow passed ' + String.fromCharCode(183) + ' cache ' + cache,
+  })
+  assert.deepEqual(
+    workerCacheHistory([
+      run('b', 8, 'hit'),
+      run('a', 5, 'miss'),
+      run('a', 3, 'hit'),
+      run('a', 6, 'hit', 'FAILED'),
+      run('a', 2, 'disabled'),
+      run(null, 9, 'hit'),
+    ]),
+    [
+      ['a', { runs: 2, hits: 1, latest: 5, hit: false }],
+      ['b', { runs: 1, hits: 1, latest: 8, hit: true }],
+    ],
+  )
+})
+test('worker commands quote shell arguments and never opt in to fetching packages', () => {
+  const command = dependencyCommand('app', "fix/o'neil$(id)", 'web', 'node:22')
+  assert.ok(command.includes("--branch='fix/o'\\''neil$(id)'"))
+  assert.ok(command.startsWith('worker doctor deps ./snapshot '))
+  assert.ok(!command.includes('--download'))
+  assert.equal(dependencyCommand('app', 'main\nother', '.', 'node:22'), '')
 })
