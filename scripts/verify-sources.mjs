@@ -865,7 +865,15 @@ try {
       workers: ['satellite', 'wing'],
       rounds: process.env.FLOWKERNEL_EXTENDED_TRANSFERS === '1' ? 8 : 3,
     }
-    if (process.platform === 'linux') {
+    if (process.env.FLOWKERNEL_ARM64_ENDURANCE === '1') {
+      const { endurance } = await import('./arm64-endurance.mjs')
+      await endurance({
+        options,
+        request,
+        directory: env.FLOWKERNEL_BUILDS,
+        processes: [child, satellite, secondWorker],
+      })
+    } else if (process.platform === 'linux') {
       const { verifyLatency, benchmarkUploads } = await import('./delay-transfers.mjs')
       const previous = process.env.FLOWKERNEL_PREVIOUS_WORKER
       const verify = previous ? benchmarkUploads : verifyLatency
