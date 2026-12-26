@@ -61,11 +61,18 @@ class RuntimeHintsTest {
                                 });
         assertThat(report.drafts()).hasSize(2);
         var nested = report.drafts().getFirst();
+        assertThat(nested.inputs())
+                .containsExactly("packages/app/package.json", ".nvmrc", "pnpm-lock.yaml");
         assertThat(nested.note()).contains("Parent workspace");
         assertThat(nested.yaml())
                 .contains("node:24-bookworm-slim", "pnpm run build")
                 .doesNotContain("install", "private");
         var local = report.drafts().getLast();
+        assertThat(local.inputs())
+                .containsExactly(
+                        "services/api/package.json",
+                        "services/api/.node-version",
+                        "services/api/pnpm-lock.yaml");
         assertThat(local.yaml())
                 .contains("node:20-bookworm-slim", "pnpm install --offline --frozen-lockfile");
     }

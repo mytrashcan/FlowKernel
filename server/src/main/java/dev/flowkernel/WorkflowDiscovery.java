@@ -9,7 +9,59 @@ import java.util.function.Function;
 /** Recognize files in a Git tree. Only built-in literals can become workflow commands. */
 final class WorkflowDiscovery {
     record Draft(
-            String module, String stack, String marker, String image, String yaml, String note) {}
+            String module,
+            String stack,
+            String marker,
+            String image,
+            String yaml,
+            String note,
+            String cache,
+            List<String> commands,
+            List<String> inputs) {
+
+        Draft explain(Map<String, Map<String, String>> hints) {
+            var paths = new LinkedHashSet<String>();
+            paths.add(path(module, marker));
+            switch (stack) {
+                case "Node.js" -> {
+                    paths.addAll(
+                            nearest(module, hints, ".nvmrc", ".node-version").stream()
+                                    .limit(1)
+                                    .toList());
+                    paths.addAll(
+                            nearest(
+                                    module,
+                                    hints,
+                                    "package-lock.json",
+                                    "npm-shrinkwrap.json",
+                                    "pnpm-lock.yaml",
+                                    "yarn.lock"));
+                }
+                case "Maven", "Gradle" -> paths.addAll(nearest(module, hints, ".java-version"));
+                case "Python" -> {
+                    paths.addAll(nearest(module, hints, ".python-version"));
+                    if (cache.equals("pip")) paths.add(path(module, "requirements.txt"));
+                }
+                default -> {}
+            }
+            return new Draft(
+                    module, stack, marker, image, yaml, note, cache, commands, List.copyOf(paths));
+        }
+    }
+
+    private static String path(String module, String file) {
+        return module.equals(".") ? file : module + "/" + file;
+    }
+
+    private static List<String> nearest(
+            String module, Map<String, Map<String, String>> hints, String... names) {
+        for (String dir = module; ; dir = parent(dir)) {
+            var files = hints.getOrDefault(dir, Map.of());
+            List<String> paths = new ArrayList<>();
+            for (String name : names) if (files.containsKey(name)) paths.add(path(dir, name));
+            if (!paths.isEmpty() || dir.equals(".")) return paths;
+        }
+    }
 
     record Report(String revision, List<Draft> drafts, List<String> existing) {}
 
@@ -72,7 +124,7 @@ final class WorkflowDiscovery {
                     if (files.containsKey(".flowkernel.yml")) existing.add(module);
                     else suggest(module, files, hints, readBlob, drafts);
                 });
-        return new Report(revision, drafts, existing);
+        return new Report(revision, drafts.stream().map(d -> d.explain(hints)).toList(), existing);
     }
 
     private static ResponseStatusException tooLarge() {
@@ -281,6 +333,15 @@ final class WorkflowDiscovery {
                     .append(command.replace("'", "''"))
                     .append("'\n");
         }
-        return new Draft(module, stack, marker, image, yaml.toString(), note);
+        return new Draft(
+                module,
+                stack,
+                marker,
+                image,
+                yaml.toString(),
+                note,
+                cache,
+                List.of(commands),
+                List.of());
     }
 }

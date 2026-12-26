@@ -47,6 +47,20 @@
   border-top: 1px solid #dce8ee;
   overflow-wrap: anywhere;
 }
+.firstBuildPath {
+  padding: 0;
+  margin: 0 0 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-weight: 600;
+  list-style: none;
+}
+.firstBuildPath li:not(:last-child)::after {
+  content: '→';
+  padding-left: 12px;
+  color: #73849a;
+}
 .buildChecks strong {
   color: #156453;
 }

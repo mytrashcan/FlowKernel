@@ -2,10 +2,12 @@ import { dependencyCommand } from './dependencyChecks'
 import { useState } from 'react'
 import { FileSearch } from 'lucide-react'
 import { checkManifest } from './buildApi'
-import { localReadiness } from './readiness'
+import { localReadiness, environmentSummary } from './readiness'
 import type { Worker } from './useDashboard'
 
 type Props = {
+  targets: { name: string; platform: string }[]
+  latest?: { run_id: number; status: string }
   branch: string
   moduleDir: string
   source: string
@@ -19,6 +21,8 @@ type Props = {
 
 export function BuildChecks({
   source,
+  latest,
+  targets,
   branch,
   moduleDir,
   revision,
@@ -44,6 +48,7 @@ export function BuildChecks({
     }
   }
   const { accepting } = localReadiness(workers)
+  const env = environmentSummary(workers, targets, worker, !!image)
   const localDemo = demo && !worker && image
   const named = workers.find((w) => w.name === worker)
   return (
@@ -53,6 +58,31 @@ export function BuildChecks({
         {checking ? 'Checking files…' : 'Check setup'}
       </button>
       <div aria-live="polite">
+        <ol className="firstBuildPath" aria-label="Build progress">
+          <li>Repository connected</li>
+          <li>
+            {!revision
+              ? 'Loading commit'
+              : result === undefined
+                ? 'Files unchecked'
+                : result
+                  ? 'Check files'
+                  : 'Files found'}
+          </li>
+          <li>
+            {env.count
+              ? env.engine + ' confirmed on ' + env.confirmed + '/' + env.count + ' accepting'
+              : 'No accepting worker'}
+          </li>
+          <li>
+            {latest ? '#' + latest.run_id + ' ' + latest.status : 'No recent build at this commit'}
+          </li>
+        </ol>
+        {env.notices.map((note) => (
+          <span key={note} className="setupIssue">
+            {note}
+          </span>
+        ))}
         {result === undefined ? (
           <span>Check tracked files at this commit without running code.</span>
         ) : result ? (

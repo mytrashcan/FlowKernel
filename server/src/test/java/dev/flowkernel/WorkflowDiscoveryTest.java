@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -88,19 +89,17 @@ class WorkflowDiscoveryTest {
                         "    run: 'python -m pip install --no-index --only-binary=:all: --target"
                                 + " /tmp/work/.fk-python -r requirements.txt'");
         for (var draft : drafts) {
-            draft.yaml()
-                    .lines()
-                    .filter(line -> line.startsWith("  - name: "))
-                    .forEach(
-                            line ->
-                                    assertThat(
-                                                    line.substring(11, line.length() - 1)
-                                                            .getBytes(
-                                                                    java.nio.charset
-                                                                            .StandardCharsets.UTF_8)
-                                                            .length)
-                                            .isLessThanOrEqualTo(80));
+            var names = draft.yaml().lines().filter(line -> line.startsWith("  - name: ")).toList();
+            for (String name : names)
+                assertThat(name.substring(11, name.length() - 1).getBytes(StandardCharsets.UTF_8))
+                        .hasSizeLessThanOrEqualTo(80);
         }
+        assertThat(drafts.getFirst().inputs())
+                .containsExactly("a/package.json", "a/package-lock.json");
+        assertThat(drafts.getFirst().commands())
+                .containsExactly("npm ci --offline --no-audit --no-fund", "node --test");
+        assertThat(drafts.get(1).inputs()).containsExactly("b/requirements.txt");
+        assertThat(drafts.get(1).cache()).isEqualTo("pip");
         for (int i = 0; i < 5; i++)
             assertThat(drafts.get(i).yaml())
                     .contains(

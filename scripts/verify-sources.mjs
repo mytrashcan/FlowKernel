@@ -573,7 +573,13 @@ try {
   await request('admin/workers/satellite/drain', 403, {})
   assert.ok(
     (await json('workers')).every(
-      (w) => w.heap_bytes === null && w.goroutines === null && w.go_max_procs === null,
+      (w) =>
+        w.heap_bytes === null &&
+        w.goroutines === null &&
+        w.go_max_procs === null &&
+        w.go_installed === null &&
+        w.docker_reachable === null &&
+        w.cache_configured === null,
     ),
   )
   await request('builds/preflight', 403, { source: 'reports', revision: allowed.revision })
@@ -851,7 +857,10 @@ try {
     drained.draining &&
       drained.heap_bytes > 0 &&
       drained.go_max_procs > 0 &&
-      drained.goroutines > 0,
+      drained.goroutines > 0 &&
+      drained.go_installed === true &&
+      typeof drained.cache_configured === 'boolean' &&
+      typeof drained.docker_reachable === 'boolean',
   )
   // Roll back the same identity to the original loopback endpoint after draining.
   await stop()

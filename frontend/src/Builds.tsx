@@ -181,7 +181,6 @@ function BuildPanel({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const active = items.find((item) => item.run_id === selected) ?? items[0]
-  const advice = active ? buildAdvice(active.status, active.output ?? '') : ''
   const id = active?.run_id
   const replacement = id ? items.find((item) => item.retry_of === id) : undefined
   const expired = active?.log_expired_at
@@ -225,6 +224,7 @@ function BuildPanel({
     }
   }, [query, refresh])
   const { log, reconnecting } = useBuildLog(id, expired)
+  const advice = active ? buildAdvice(active.status, active.output ?? '', log) : ''
   async function submit() {
     setBusy(true)
     setError('')
@@ -363,6 +363,8 @@ function BuildPanel({
           revision={revision}
           workers={workers}
           image={current.image}
+          targets={current.targets}
+          latest={items.find((b) => b.revision === revision)}
           branch={current.branch}
           moduleDir={current.module}
           worker={worker}
