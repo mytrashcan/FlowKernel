@@ -24,6 +24,12 @@ class EvidenceTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 gate['evidence']([dict(self.runs[0], **change), *self.runs[1:]], revision)
 
+    def test_supplementary_arm_run_does_not_replace_docker_evidence(self):
+        runs = [dict(row, event='workflow_dispatch', display_title='ARM64 transfer endurance')
+                if row['path'].endswith('/docker.yml') else row for row in self.runs]
+        with self.assertRaisesRegex(ValueError, 'docker.yml'):
+            gate['evidence'](runs, revision)
+
     def test_new_failure_overrides_old_pass_until_manual_recheck(self):
         failed = dict(self.runs[0], id=30, conclusion='failure')
         with self.assertRaises(ValueError):

@@ -75,7 +75,9 @@ check_service() {
 }
 
 cutover() {
-    FK_PASSWORD="$CONSOLE_PASSWORD" python3 infra/arm64/check-cutover.py "$@"
+    # Read a new copy from the live mount on each host and after the restart.
+    docker compose exec -T app cat /pilot/worker > .data/observed-worker
+    FK_PASSWORD="$CONSOLE_PASSWORD" python3 infra/arm64/check-cutover.py "$@" --installed .data/observed-worker
 }
 
 start_origin
@@ -102,10 +104,10 @@ if [[ $1 == restore ]]; then
     export MIGRATION_PHASE=restart
     check_service restore
     resumed=$(python3 -c 'import json; print(json.load(open(".data/checkpoint.json"))["pending"])')
-    cutover prove .data/restore/cutover.json --worker edge --run "$resumed"
     test "$(docker inspect -f '{{.State.StartedAt}}' edge)" = "$edge_started"
     restart_verified=$(date +%s)
     python3 scripts/migration-pilot.py | tee -a "$GITHUB_STEP_SUMMARY"
+    cutover prove .data/restore/cutover.json --worker edge --run "$resumed"
     recovered=$(date +%s)
     {
         echo
@@ -121,7 +123,8 @@ if [[ $1 == restore ]]; then
     docker stop mock-origin
 else
     python3 scripts/migration-pilot.py | tee -a "$GITHUB_STEP_SUMMARY"
-    cutover capture .data/cutover.json --source flowkernel --private private
+    read -r good repeat rollback < <(python3 -c 'import json; p=json.load(open(".data/pilot.json")); print(p["good"], p["runs"][1]["run_id"], p["bad"])')
+    cutover capture .data/cutover.json --source flowkernel --private private --pilot pilot "$good" "$repeat" "$rollback"
     docker stop mock-origin
     echo "stopped_at=$(date +%s)" >> "$GITHUB_OUTPUT"
     sh infra/arm64/backup.sh --keep-stopped

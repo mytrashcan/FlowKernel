@@ -93,6 +93,55 @@ def download(api, item):
             f'Download mismatch for run {run}')
 
 
+def pilot_observation(api, source, good_id, repeat_id, rollback_id, installed):
+    source = project(source)
+    require(all(type(n) is int and n > 0 for n in (good_id, repeat_id, rollback_id))
+            and good_id < rollback_id, 'Invalid pilot IDs')
+    history = api.read('deployments?source=' + source)['items']
+    builds = api.read('builds?source=' + source)
+
+    def row(items, field, number):
+        matches = [r for r in items if r[field] == number]
+        require(len(matches) == 1, f'Missing or duplicate pilot record {number}')
+        return matches[0]
+
+    good = row(history, 'id', good_id)
+    bad = row(history, 'id', rollback_id)
+    require(good['environment'] == bad['environment'] == 'production',
+            'Expected a disposable production environment')
+    require((good['status'], good['detail']) == ('SUCCEEDED', 'HEALTHY')
+            and (bad['status'], bad['detail']) == ('ROLLED_BACK', 'PREVIOUS_HEALTHY')
+            and bad['previous_id'] == good_id, 'Rollback did not restore the approved baseline')
+    require(not any(d['environment'] == 'production' and d['id'] > good_id
+                    and d['status'] == 'SUCCEEDED' for d in history),
+            'Baseline has been superseded')
+    for decision in (good, bad):
+        require(decision['requested_by'] and decision['decided_by']
+                and decision['requested_by'] != decision['decided_by'],
+                'Expected a separate requester and approver')
+    require(good['run_id'] < repeat_id < bad['run_id'], 'Expected distinct ordered builds')
+    runs = [row(builds, 'run_id', n) for n in (good['run_id'], repeat_id, bad['run_id'])]
+    require(all(r['source_id'] == source for r in runs), 'Wrong pilot project')
+    baseline, repeat, candidate = [artifact(r) for r in runs]
+    for decision, item in ((good, baseline), (bad, candidate)):
+        require(all(decision[k] == item[k] for k in ('revision', 'sha256')),
+                'Deployment does not match its build')
+    require(all(baseline[k] == repeat[k] for k in ('revision', 'sha256', 'artifact_size')),
+            'Repeat build differs from baseline')
+    require(baseline['revision'] != candidate['revision']
+            and baseline['sha256'] != candidate['sha256'], 'Expected a distinct candidate')
+    require(installed and not installed.is_symlink() and installed.is_file(),
+            'Provide the current installed file with --installed')
+    with installed.open('rb') as stream:
+        require(os.fstat(stream.fileno()).st_size == baseline['artifact_size']
+                and hashlib.file_digest(stream, 'sha256').hexdigest() == baseline['sha256'],
+                'Installed file differs from the approved baseline')
+    for item in (baseline, repeat, candidate):
+        download(api, item)
+    return dict(source=source, good=good_id, rollback=rollback_id,
+                runs=[baseline, repeat, candidate])
+
+
 def capture(api, source, private):
     snapshot = observation(api, source, private)
     rows = api.read('builds?source=' + source)
@@ -106,8 +155,8 @@ def capture(api, source, private):
                 latest=max(row['run_id'] for row in rows))
 
 
-def verify(api, receipt, new_run=None, worker=None):
-    require(receipt['version'] == 1 and receipt['retained'], 'Invalid receipt')
+def verify(api, receipt, new_run=None, worker=None, installed=None):
+    require(receipt['version'] == (2 if 'pilot' in receipt else 1) and receipt['retained'], 'Invalid receipt')
     expected = receipt['snapshot']
     source = expected['source']
     require(observation(api, source, expected['private']) == expected,
@@ -118,6 +167,13 @@ def verify(api, receipt, new_run=None, worker=None):
                 'Invalid retained run ID')
         download(api, item)
         seen.add(item['run_id'])
+    if 'pilot' in receipt:
+        pilot = receipt['pilot']
+        actual = pilot_observation(api, pilot['source'], pilot['good'], pilot['runs'][1]['run_id'],
+                                   pilot['rollback'], installed)
+        require(actual == pilot, 'Pilot history changed across restore')
+    elif installed is not None:
+        raise ValueError('No pilot evidence in this receipt')
     if new_run is None:
         return
     require(new_run > receipt['latest'], 'Expected a new run after capture')
@@ -138,9 +194,11 @@ def main():
     for action in ('capture', 'check', 'prove'):
         command = actions.add_parser(action)
         command.add_argument('receipt', type=Path)
+        command.add_argument('--installed', type=Path)
         if action == 'capture':
             command.add_argument('--source', required=True)
             command.add_argument('--private', required=True)
+            command.add_argument('--pilot', nargs=4, metavar=('PROJECT', 'GOOD', 'REPEAT', 'ROLLBACK'))
         elif action == 'prove':
             command.add_argument('--run', type=int, required=True)
             command.add_argument('--worker', required=True)
@@ -150,16 +208,25 @@ def main():
     try:
         if args.action == 'capture':
             receipt = capture(api, args.source, args.private)
+            if args.pilot:
+                source, good, repeat, rollback = args.pilot
+                receipt['pilot'] = pilot_observation(api, source, int(good), int(repeat),
+                                                     int(rollback), args.installed)
+                receipt['version'] = 2
+            else:
+                require(args.installed is None, '--installed requires --pilot')
             with os.fdopen(os.open(args.receipt, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as out:
                 json.dump(receipt, out)
                 out.flush()
                 os.fsync(out.fileno())
         else:
             receipt = json.loads(args.receipt.read_text())
-            verify(api, receipt, getattr(args, 'run', None), getattr(args, 'worker', None))
+            verify(api, receipt, getattr(args, 'run', None), getattr(args, 'worker', None), args.installed)
     finally:
         api.open('logout', b'').close()
     print(f"{args.action}: authenticated Git and {len(receipt['retained'])} retained downloads verified")
+    if 'pilot' in receipt:
+        print('Pilot verified: repeat build, separate approvals, rollback and installed baseline')
     if args.action == 'prove':
         print(f'New named-worker build {args.run} verified')
 
