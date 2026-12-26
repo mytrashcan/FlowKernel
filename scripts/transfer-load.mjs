@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 const bytes = 16 * 1024 * 1024
 const digest = createHash('sha256').update(Buffer.alloc(bytes)).digest('hex')
+export { digest as fixtureDigest }
 const batch = 8
 
 export async function verifyDownload(response) {

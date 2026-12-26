@@ -8,7 +8,7 @@ function median(values) {
   return (sorted[mid] + sorted[sorted.length - 1 - mid]) / 2
 }
 
-function summarize({ batches, bytes }) {
+export function summarize({ batches, bytes }) {
   const seen = new Set()
   const workers = Object.keys(batches[0].split).sort()
   assert.equal(workers.length, 2)
