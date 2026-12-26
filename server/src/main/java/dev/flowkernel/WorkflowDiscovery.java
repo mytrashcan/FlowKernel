@@ -100,8 +100,8 @@ final class WorkflowDiscovery {
                                                                 hints,
                                                                 readBlob,
                                                                 ".java-version")),
-                                        "Use the project JDK and seed the offline Maven repository"
-                                                + " in the image.",
+                                        "Use the project JDK and prepare the offline Maven"
+                                            + " repository on each worker.",
                                         "mvn -B -o verify"));
                 case "build.gradle", "build.gradle.kts" -> {
                     if (marker.equals("build.gradle.kts") && files.containsKey("build.gradle"))
@@ -146,6 +146,7 @@ final class WorkflowDiscovery {
                     if (marker.equals("requirements.txt") && files.containsKey("pyproject.toml"))
                         continue;
 
+                    boolean requirements = files.containsKey("requirements.txt");
                     drafts.add(
                             draft(
                                     module,
@@ -153,9 +154,20 @@ final class WorkflowDiscovery {
                                     marker,
                                     RuntimeHints.pythonImage(
                                             pin(module, hints, readBlob, ".python-version")),
-                                    "Preinstall dependencies. Confirm unittest discovers your tests"
-                                            + " or change the runner.",
-                                    "python -m unittest discover -v"));
+                                    requirements
+                                            ? "Prepare an offline wheel directory for"
+                                                  + " requirements.txt. Confirm test discovery."
+                                            : "Preinstall dependencies. Confirm unittest discovers"
+                                                  + " your tests or change the runner.",
+                                    requirements
+                                            ? new String[] {
+                                                "python -m pip install --no-index"
+                                                    + " --only-binary=:all: --target"
+                                                    + " /tmp/work/.fk-python -r requirements.txt",
+                                                "PYTHONPATH=/tmp/work/.fk-python python -m unittest"
+                                                    + " discover -v"
+                                            }
+                                            : new String[] {"python -m unittest discover -v"}));
                 }
                 case "CMakeLists.txt" ->
                         drafts.add(
@@ -243,7 +255,18 @@ final class WorkflowDiscovery {
             String image,
             String note,
             String... commands) {
-        var yaml = new StringBuilder("version: 1\nimage: ").append(image).append("\nsteps:\n");
+        String cache =
+                switch (stack) {
+                    case "Go" -> "go";
+                    case "Maven" -> "maven";
+                    case "Gradle" -> "gradle";
+                    case "Node.js" -> commands[0].startsWith("npm ci ") ? "npm" : "";
+                    case "Python" -> commands[0].startsWith("python -m pip install ") ? "pip" : "";
+                    default -> "";
+                };
+        var yaml = new StringBuilder("version: 1\nimage: ").append(image).append("\n");
+        if (!cache.isEmpty()) yaml.append("cache: ").append(cache).append("\n");
+        yaml.append("steps:\n");
         for (String command : commands) {
             yaml.append("  - name: ")
                     .append(command)

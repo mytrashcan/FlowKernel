@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -60,11 +61,37 @@ class WorkflowDiscoveryTest {
                 .containsExactly("Gradle", "Python", "CMake", "Rust", "C", "C++", "Node.js");
         for (var draft : report.drafts()) {
             assertThat(draft.yaml())
-                    .startsWith("version: 1\nimage: " + draft.image() + "\nsteps:\n")
+                    .startsWith("version: 1\nimage: " + draft.image() + "\n")
+                    .contains("\nsteps:\n")
                     .contains("    run: ");
             assertThat(draft.yaml().length()).isLessThan(16384);
         }
         assertThat(report.drafts().getLast().note()).contains("Could not parse");
+    }
+
+    @Test
+    void selectsStandaloneOfflineProfiles() {
+        var tree =
+                entry("a/package.json")
+                        + entry("a/package-lock.json")
+                        + entry("b/requirements.txt")
+                        + entry("c/pom.xml")
+                        + entry("d/build.gradle")
+                        + entry("e/go.mod")
+                        + entry("f/pyproject.toml")
+                        + entry("g/package.json");
+        var drafts = WorkflowDiscovery.analyze("rev", ".", tree, id -> "{}").drafts();
+        assertThat(drafts).hasSize(7);
+        for (int i = 0; i < 5; i++)
+            assertThat(drafts.get(i).yaml())
+                    .contains(
+                            "cache: "
+                                    + List.of("npm", "pip", "maven", "gradle", "go").get(i)
+                                    + "\nsteps:");
+        assertThat(drafts.get(1).yaml())
+                .contains("--no-index --only-binary=:all:", "PYTHONPATH=/tmp/work/.fk-python");
+        assertThat(drafts.get(5).yaml()).doesNotContain("cache:", "pip install");
+        assertThat(drafts.get(6).yaml()).doesNotContain("cache:", "npm ci");
     }
 
     @Test

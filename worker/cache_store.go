@@ -20,15 +20,32 @@ const cacheLimit = 128 << 20
 const cacheSlots = 16
 
 type cacheSlot struct {
-	root string
-	key  [32]byte
+	root    string
+	key     [32]byte
+	project string
+	pinned  bool
 }
 
 func (s cacheSlot) file() string {
+	if s.pinned {
+		return filepath.Join(s.root, fmt.Sprintf("fk-prepared-%x.tar", s.key))
+	}
 	return filepath.Join(s.root, fmt.Sprintf("fk-%02d.tar", int(s.key[0])%cacheSlots))
 }
 
-// Each file starts with its key and a checksum covering the payload.
+// New entries start with a fixed-width owner record so maintenance can
+// attribute a slot without reading the payload. A legacy key still matches
+// only the project, branch, workflow, dependencies and image that created it.
+const ownerMagic = "FKCACHE2"
+const ownerSize = len(ownerMagic) + 40
+
+func ownerRecord(project string) []byte {
+	b := make([]byte, ownerSize)
+	copy(b, ownerMagic)
+	copy(b[len(ownerMagic):], project)
+	return b
+}
+
 func (s cacheSlot) open() *os.File {
 	f, err := os.Open(s.file())
 	if err != nil {
@@ -36,10 +53,23 @@ func (s cacheSlot) open() *os.File {
 	}
 	var header [64]byte
 	hash := sha256.New()
+	var owner [ownerSize]byte
+	offset := int64(64)
+	if _, err = io.ReadFull(f, owner[:]); err == nil && bytes.HasPrefix(owner[:], []byte(ownerMagic)) {
+		if !bytes.Equal(owner[:], ownerRecord(s.project)) {
+			f.Close()
+			return nil
+		}
+		offset += int64(ownerSize)
+		hash.Write(owner[:])
+	} else if _, err = f.Seek(0, io.SeekStart); err != nil {
+		f.Close()
+		return nil
+	}
 	if _, err = io.ReadFull(f, header[:]); err == nil && bytes.Equal(header[:32], s.key[:]) {
 		n, err := io.Copy(hash, io.LimitReader(f, cacheLimit+1))
 		if err == nil && n <= cacheLimit && bytes.Equal(hash.Sum(nil), header[32:]) {
-			if _, err = f.Seek(64, io.SeekStart); err == nil {
+			if _, err = f.Seek(offset, io.SeekStart); err == nil {
 				return f
 			}
 		}
@@ -68,10 +98,15 @@ func (s cacheSlot) stage() (*os.File, error) {
 // Never extract container-controlled files on the host. Canonicalize paths,
 // modes and types before passing an archive to a future container.
 func (s cacheSlot) encode(dst *os.File, src io.Reader) error {
+	owner := ownerRecord(s.project)
+	if _, err := dst.Write(owner); err != nil {
+		return err
+	}
 	if _, err := dst.Write(make([]byte, 64)); err != nil {
 		return err
 	}
 	hash := sha256.New()
+	hash.Write(owner)
 	out := tar.NewWriter(&cacheWriter{dst: io.MultiWriter(dst, hash), left: cacheLimit})
 	in := tar.NewReader(io.LimitReader(src, cacheLimit+1))
 	count := 0
@@ -106,7 +141,7 @@ func (s cacheSlot) encode(dst *os.File, src io.Reader) error {
 	if err := out.Close(); err != nil {
 		return err
 	}
-	_, err := dst.WriteAt(append(s.key[:], hash.Sum(nil)...), 0)
+	_, err := dst.WriteAt(append(s.key[:], hash.Sum(nil)...), int64(ownerSize))
 	return err
 }
 

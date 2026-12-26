@@ -71,7 +71,7 @@ func loadWorkflow(work, allowed string) (workflow, error) {
 	}
 	if w.Cache != "" {
 		if _, ok := profiles[w.Cache]; !ok {
-			return w, errors.New("expected cache: npm, go, maven, gradle or cargo")
+			return w, errors.New("expected cache: npm, go, maven, gradle, pip or cargo")
 		}
 		if len(names) > 0 {
 			return w, errors.New("cache cannot be combined with step secrets")

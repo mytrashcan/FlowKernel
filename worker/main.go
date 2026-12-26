@@ -31,7 +31,7 @@ func run(args []string) int {
 }
 
 func main() {
-	if len(os.Args) > 1 && (os.Args[1] == "doctor" || os.Args[1] == "prepare" || os.Args[1] == "benchmark") {
+	if len(os.Args) > 1 && (os.Args[1] == "doctor" || os.Args[1] == "prepare" || os.Args[1] == "benchmark" || os.Args[1] == "cache") {
 		if err := environmentCommand(os.Args[1:], os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)

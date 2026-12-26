@@ -178,6 +178,7 @@ export async function fixture(root, temp, git, { port = 0, password } = {}) {
       assert.equal(draft.image, 'node:22-bookworm-slim')
       assert(draft.yaml.includes('npm run test'))
       assert(draft.yaml.includes('npm ci --offline'))
+      assert(draft.yaml.includes('cache: npm\n'))
       assert.equal(report.drafts.find((d) => d.module === 'lib').image, 'golang:1.25-bookworm')
       assert(!JSON.stringify(report).includes(token))
       const scoped = await json(inspect, 200, { ...scan, module: 'web' })
@@ -226,10 +227,7 @@ export async function fixture(root, temp, git, { port = 0, password } = {}) {
       for (const value of [token, next, basic(token), basic(next)])
         assert(!output.includes(value), 'credential exposed')
       if (docker) {
-        await writeFile(
-          join(work.origin, 'web', '.flowkernel.yml'),
-          draft.yaml.trimEnd() + '\ncache: npm\n',
-        )
+        await writeFile(join(work.origin, 'web', '.flowkernel.yml'), draft.yaml)
         git(work, 'add', 'web/.flowkernel.yml')
         git(work, 'commit', '-qm', 'Review generated workflow')
         git(work, 'push', '-q', join(temp, 'project.git'), 'HEAD:refs/heads/generated')
