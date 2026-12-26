@@ -86,7 +86,7 @@ class WorkflowDiscoveryTest {
                 .contains(
                         "  - name: 'Install offline wheels'",
                         "    run: 'python -m pip install --no-index --only-binary=:all: --target"
-                            + " /tmp/work/.fk-python -r requirements.txt'");
+                                + " /tmp/work/.fk-python -r requirements.txt'");
         for (var draft : drafts) {
             draft.yaml()
                     .lines()
