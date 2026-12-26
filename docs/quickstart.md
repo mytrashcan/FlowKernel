@@ -91,6 +91,15 @@ For a dedicated server, review the [ARM64 operations guide](../infra/arm64/DEPLO
 
 ## Release automation
 
-The [workflow](../.github/workflows/release.yml) builds and tests each image on a native runner. A manual workflow dispatch builds and tests only. A matching version tag push enables the publishing steps. Maintainers should verify version fields, the tagged commit and the quality, Docker, native quick-start and ARM64 migration checks before tagging.
+The [workflow](../.github/workflows/release.yml) builds and tests each image on a native runner. A manual workflow dispatch builds and tests only. A matching version tag push enables the publishing steps. For a version tag or a resumed release, publication requires completed, successful main runs of Code quality, Docker builds, ARM64 migration and ARM64 deployment pilot for the exact commit. The latest qualifying run of each workflow wins. Pull request results and runs on feature branches do not count. Both native builds and the final publisher verify the checked-out commit against the preflight result.
+
+Before tagging, fetch main and inspect the evidence from a checkout with authenticated GitHub CLI access.
+
+```sh
+git fetch origin main
+python3 scripts/release-evidence.py "$(git rev-parse origin/main)" --repo mytrashcan/FlowKernel
+```
+
+If path filters skipped a workflow, dispatch that workflow on main while it points at the intended commit. Wait for completion and rerun the preflight. For a previous main commit, rerun its original check if available. An incomplete history, a failed check or an unavailable GitHub API stops publication. Confirm the application version and the native quick-start checks before tagging. The quality workflow exercises Go worker tests with the race detector on Linux.
 
 The publishing jobs upload the tested AMD64 and ARM64 images to GHCR, create the tagged multi-platform index and attach the installer, native workers and SHA-256 manifest to a GitHub Release. The repository needs permission to write packages and releases. Check package visibility and try an anonymous pull before advertising a public installer.
