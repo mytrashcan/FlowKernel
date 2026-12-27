@@ -7,7 +7,7 @@
 
 <p align="center">
   <a href="#why-flowkernel">Why FlowKernel?</a> &nbsp; · &nbsp;
-  <a href="#whats-new-in-v0340">What’s new</a> &nbsp; · &nbsp;
+  <a href="#release-highlights">What’s new</a> &nbsp; · &nbsp;
   <a href="#quick-start"><strong>Quick start</strong></a> &nbsp; · &nbsp;
   <a href="#add-a-repository">Add a repository</a> &nbsp; · &nbsp;
   <a href="#github-automation">GitHub</a> &nbsp; · &nbsp;
@@ -46,9 +46,9 @@ Start with trusted repositories. The demo builds the Go worker. Container workfl
 
 Use Linux AMD64 or ARM64 with Docker Compose v2, or WSL with Docker integration. The demo starts PostgreSQL, the console and two local workers.
 
-**[Try the v0.34.0 demo](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.34.0)** · Download `FlowKernel-v0.34.0.tar.gz` and `SHA256SUMS`, then [verify and start the release](docs/quickstart.md#start-from-a-published-release). The installer includes the Git history for the demo.
+**[Try the latest demo](https://github.com/mytrashcan/FlowKernel/releases/latest)** · Download `FlowKernel-v0.42.0.tar.gz` and `SHA256SUMS`, then [verify and start the release](docs/quickstart.md#start-from-a-published-release). The installer includes the Git history for the demo.
 
-**[Deploy on Linux ARM64](infra/arm64/DEPLOY.md#first-start)** · For backup scripts and monitoring, download `FlowKernel-0.34.0-linux-arm64.tar.gz` and its `.sha256` file from the [release](https://github.com/mytrashcan/FlowKernel/releases/tag/v0.34.0). This package includes the cutover backup script.
+**[Deploy on Linux ARM64](infra/arm64/DEPLOY.md#first-start)** · For backup scripts and monitoring, download `FlowKernel-0.42.0-linux-arm64.tar.gz` and its `.sha256` file from the [release](https://github.com/mytrashcan/FlowKernel/releases/latest). This package includes the cutover backup script.
 
 To build the demo from the current source instead, run the following in a terminal with Git installed.
 
@@ -73,31 +73,16 @@ Run `sh quickstart.sh stop` to stop the demo and keep your data. See [installati
 | Test a project in your own toolchain | [Choose an example](#inside-a-build) and run sequential or [parallel steps](#parallel-builds) in a preloaded Linux image. |
 | Operate a shared instance | [Grant project access](#operations), [manage secrets](#project-secrets) and [preview file cleanup](#build-retention). |
 
-## v0.42.0 stabilization · Unreleased
+## Release highlights
 
-The development build validates pilot records before replay, checks the installed file through the same descriptor used to hash it, and reports interrupted console responses without a traceback. The ARM64 transfer trial identifies missing worker samples by process and checks free space before each batch. See the [upgrade checklist](docs/releases/v0.42.0.md).
+**v0.42.0** · [Upgrade checklist](docs/releases/v0.42.0.md) · [Downloads](https://github.com/mytrashcan/FlowKernel/releases/latest)
 
-## In development · Remote deployments
-
-[Publish an approved file to a remote Docker container or Compose service](docs/remote-deployment.md). A restricted SSH key selects a preconfigured service. FlowKernel checks the digest reported by the restarted service and restores the previous file on failure.
-
-## In development · First build
-
-[Review the detected project files](docs/discovery.md), edit the suggested image, cache and commands, then download the workflow for your branch. In Builds, check the selected commit, worker readiness and latest run. Administrators can see which workers report Go or Docker availability.
-
-[Prepare a Docker project before the first build](docs/offline-dependencies.md). Import approved packages or explicitly fetch npm, pip, Go, Maven or Gradle dependencies on a dedicated network. Verify resolution in a separate offline container. Inspect project storage on each worker and compare per-worker cache hits in Builds.
-
-## In development · Recovery
-
-[Verify a planned ARM64 cutover](infra/arm64/DEPLOY.md#verify-a-planned-cutover). Compare private Git access and retained downloads on both sides of a restore, then verify a new build on a named worker.
-
-## What's new in v0.34.0
-
-**Prepare a worker before the first build.**
-
-Check offline Go dependencies and Docker images on the machine that will run the job. Warm the Go compiler cache without running project tests, then compare cold and warm output hashes. Operators can set a timeout for each project with `FLOWKERNEL_BUILD_TIMEOUTS=flowkernel=420,web=240`. The Builds page shows the effective limit.
-
-[Worker commands and measurement method](docs/build-cache.md#prepare-a-worker) · [Controller setup](infra/arm64/DEPLOY.md#build-timeouts)
+| Task | What you can do |
+| --- | --- |
+| [Draft a workflow](docs/discovery.md) | Inspect the files behind each suggestion. Edit the image, cache and commands before exporting YAML. |
+| [Prepare an offline build](docs/offline-dependencies.md) | Import dependencies or fetch them on a dedicated network. Verify resolution offline and compare cache hits by worker. |
+| [Deploy an approved artifact](docs/remote-deployment.md) | Target a registered Docker or Compose service over SSH. If the restarted service reports the wrong digest, FlowKernel restores the previous file. |
+| [Verify a restore](infra/arm64/DEPLOY.md#verify-a-planned-cutover) | Compare private Git access and retained downloads, then run a fresh build on a named worker and verify the installed file. |
 
 ## First build guide
 
@@ -111,7 +96,7 @@ Check offline Go dependencies and Docker images on the machine that will run the
 
 For Docker projects, select a Docker-capable worker with the image and dependencies ready offline. The file check does not parse YAML or inspect worker images.
 
-[First-build troubleshooting](docs/quickstart.md#troubleshooting-the-first-build) · [Release notes and upgrade checklist](docs/releases/v0.34.0.md) · [Previous release](docs/releases/v0.33.0.md)
+[First-build troubleshooting](docs/quickstart.md#troubleshooting-the-first-build) · [Release notes and upgrade checklist](docs/releases/v0.42.0.md) · [Previous release](docs/releases/v0.34.0.md)
 
 ## Starter projects
 
@@ -439,6 +424,12 @@ flowchart TB
 | How do scheduled jobs work? | [Cron schedules](server/src/main/java/dev/flowkernel/Schedules.java) use the controller timezone. Operators can pause, resume and configure retries with exponential backoff. |
 
 ## Benchmark
+
+### ARM64 build and download trial
+
+Two workers on **one ARM64 runner** completed **1,000 builds and 1,000 verified downloads** in 876.855 seconds. Each batch of eight builds and downloads took 6.938 seconds at the median and 7.253 seconds at p95. The trial used a repeated compressible payload totaling 16,000 MiB. It does not measure cross-host latency or day-long reliability.
+
+[GitHub run](https://github.com/mytrashcan/FlowKernel/actions/runs/51939795386) · [Method and limitations](docs/transfer-drill.md#single-runner-result) · [125 batch records](docs/benchmarks/arm64-transfers-51939795386.json)
 
 ### First demo build
 
