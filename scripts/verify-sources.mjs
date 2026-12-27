@@ -270,7 +270,7 @@ async function start(env) {
     windows ? join(tools, 'jdk/bin/java.exe') : 'java',
     [
       '-jar',
-      join(root, 'server/target/server-0.42.0.jar'),
+      join(root, 'server/target/server-0.43.0.jar'),
       '--spring.datasource.url=jdbc:postgresql://127.0.0.1:55432/' + db,
       '--server.address=127.0.0.1',
       '--server.port=0',
@@ -864,6 +864,23 @@ try {
       platform,
       workers: ['satellite', 'wing'],
       rounds: process.env.FLOWKERNEL_EXTENDED_TRANSFERS === '1' ? 8 : 3,
+    }
+    if (process.platform === 'linux') {
+      const { attachStatus } = await import('./soak-monitor.mjs')
+      const samples = [satellite, secondWorker].map((child, i) =>
+        JSON.parse(
+          execFileSync(
+            'python3',
+            [join(root, 'scripts/soak-probe.py'), String(child.pid), options.workers[i]],
+            { encoding: 'utf8' },
+          ),
+        ),
+      )
+      const hosts = attachStatus(samples, await json('workers'), platform)
+      assert.equal(hosts[0].boot, hosts[1].boot)
+      assert.notEqual(hosts[0].process, hosts[1].process)
+      assert.ok(hosts.every((host) => host.online && !host.draining && host.rssKiB > 0))
+      console.log('Verified the local soak baseline against two live worker processes.')
     }
     if (process.env.FLOWKERNEL_ARM64_ENDURANCE === '1') {
       const { endurance } = await import('./arm64-endurance.mjs')

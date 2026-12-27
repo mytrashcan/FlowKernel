@@ -3,6 +3,12 @@ import { pathToFileURL } from 'node:url'
 import { exercise } from './transfer-load.mjs'
 
 export async function runTransfers({ port, username, password, ...options }) {
+  return withController({ port, username, password }, (request) =>
+    exercise({ ...options, request }),
+  )
+}
+
+export async function withController({ port, username, password }, work) {
   assert.ok(Number.isInteger(port) && port > 0 && port <= 65535, 'Invalid controller port')
   assert.ok(username && password, 'Set FK_USER and FK_PASSWORD')
   let cookie = ''
@@ -35,7 +41,7 @@ export async function runTransfers({ port, username, password, ...options }) {
   await request('login', 204, new URLSearchParams({ username, password }))
   try {
     assert.equal(await session(), username)
-    return await exercise({ ...options, request })
+    return await work(request)
   } finally {
     await request('logout', 204, new URLSearchParams())
   }

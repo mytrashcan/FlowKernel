@@ -94,6 +94,11 @@ if [[ $1 == restore ]]; then
     docker rm -f mock-origin
     mv .data/trust/ca.crt .data/previous-ca.crt
     original=$(docker compose ps -q app)
+    worker_identity() {
+        python3 scripts/soak-probe.py "$(docker inspect -f '{{.State.Pid}}' edge)" edge |
+            python3 -c 'import json,sys; row=json.load(sys.stdin); assert row["arch"]=="aarch64" and row["rssKiB"]>0; print(row["process"])'
+    }
+    observed_worker=$(worker_identity)
     edge_started=$(docker inspect -f '{{.State.StartedAt}}' edge)
     python3 scripts/migration-pilot.py
     restart_at=$(cat .data/killed-at)
@@ -105,6 +110,7 @@ if [[ $1 == restore ]]; then
     check_service restore
     resumed=$(python3 -c 'import json; print(json.load(open(".data/checkpoint.json"))["pending"])')
     test "$(docker inspect -f '{{.State.StartedAt}}' edge)" = "$edge_started"
+    test "$(worker_identity)" = "$observed_worker"
     restart_verified=$(date +%s)
     python3 scripts/migration-pilot.py | tee -a "$GITHUB_STEP_SUMMARY"
     cutover prove .data/restore/cutover.json --worker edge --run "$resumed"
