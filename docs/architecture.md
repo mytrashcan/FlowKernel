@@ -308,3 +308,9 @@ Workers sample runtime availability independently of scheduling. An optional pro
 Reuse the approval record, local verified artifact and recovery intent for remote publication. A separate SSH key per slot selects a forced receiver command. Only a fixed protocol header and the artifact cross the connection. The operator owns the container image, bind mount, Compose configuration and startup policy.
 
 A file replacement on the controller does not establish which content the remote process loaded. Require a matching digest from service health after restart. Persist a per-slot operation fence before replacing remote content so a delayed apply cannot overwrite a completed restore. Retrying recovery is safe with the same deployment ID and digest pair. Restore failures remain visible and require reconciliation. This design accepts restart downtime and requires coordinated recovery of local and remote state.
+
+## ADR 033 · Observe scheduled transfers outside the worker protocol
+
+Worker names alone cannot distinguish a two-host trial from two processes on one host. Keep observation optional and separate from the build protocol. An operator binds each restricted SSH command to one worker PID and name. The controller-side client joins the observations with worker readiness from the console. A Linux boot fingerprint identifies the operating system instance. A second fingerprint includes the PID and process start time to detect replacements.
+
+Use the same evidence checks during collection and offline replay. Stop on a missed observation or uncertain build response. Resuming after a gap would hide downtime and replaying a submission could duplicate work. Keep older unmonitored reports comparable only with each other. This design depends on trusted observers, requires no new worker credentials in the controller database and makes no claim about physical hardware placement.

@@ -75,6 +75,8 @@ Run `sh quickstart.sh stop` to stop the demo and keep your data. See [installati
 
 ## Release highlights
 
+**In development · v0.43.0** · [Monitor a 24-hour trial across two Linux workers](docs/transfer-drill.md#monitor-two-linux-workers). Check placement before starting, track process restarts and replay the journal offline. The full two-host trial is still pending.
+
 **v0.42.0** · [Upgrade checklist](docs/releases/v0.42.0.md) · [Downloads](https://github.com/mytrashcan/FlowKernel/releases/latest)
 
 | Task | What you can do |
@@ -523,7 +525,7 @@ The [ARM64 migration drill](docs/recovery.md#arm64-migration) moves a pending ap
 
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |
-| **Worker reliability** | Extend the [interrupted upload drill](docs/remote-workers.md#interrupted-uploads) to sustained workloads on separate hosts. | Compare [1,000 verified transfers per topology](docs/transfer-drill.md#scheduled-1000-job-soak) over 24–72 hours with the same fixture and two workers. |
+| **Worker reliability** | Extend the [interrupted upload drill](docs/remote-workers.md#interrupted-uploads) to sustained workloads on separate hosts. | Compare [1,000 verified transfers per topology](docs/transfer-drill.md#monitor-two-linux-workers) over 24–72 hours with the same fixture and two workers. |
 | **Disaster recovery** | Repeat the [ARM64 migration drill](docs/recovery.md#arm64-migration) on the target infrastructure. | Record downtime and [verify private Git, retained downloads and a new named-worker build](infra/arm64/DEPLOY.md#verify-a-planned-cutover). |
 | **v1.0 target · Internal pilot** | Run the [internal pilot](docs/internal-pilot.md) with a trusted project and a disposable deployment target. | Have separate operators reproduce a deployment, a rollback and a backup restore from the published instructions. |
 
