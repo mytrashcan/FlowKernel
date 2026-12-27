@@ -522,14 +522,14 @@ Run `./scripts/package-arm64.ps1` from a clean `main` checkout to build the depl
 
 ## Roadmap
 
-Two OCI ARM64 hosts have completed local, named remote and automatic pool builds with matching worker artifacts. The next steps are to simplify dependency setup for new projects, sustain concurrent transfers across hosts and run a pilot with independent operators. The [ARM64 deployment rehearsal](docs/internal-pilot.md#automated-deployment-rehearsal) builds FlowKernel's own Go worker from two releases, rolls back an unhealthy deployment and checks the restored file against the original download.
+Two OCI ARM64 hosts have completed local, named remote and automatic pool builds with matching worker artifacts. On GitHub, two workers on one Linux runner recovered from an interrupted upload and completed [repeated direct and delayed transfers](docs/transfer-drill.md#github-linux-delay-test).
 
-Two workers on a single Linux runner now recover from an interrupted upload and complete [repeated direct and delayed transfers](docs/transfer-drill.md#github-linux-delay-test). The [ARM64 migration drill](docs/recovery.md#arm64-migration) moves a pending approval to a second runner, interrupts publication and checks both the queued build and the restored deployment after controller replacement.
+The [ARM64 migration drill](docs/recovery.md#arm64-migration) moves a pending approval to a second runner, interrupts publication and checks both the queued build and the restored deployment after controller replacement. Operators can [verify installed bytes, separate approvals and rollback history](docs/internal-pilot.md#capture-and-replay-the-pilot-evidence) on their own installation.
 
 | Milestone | Scope | How we’ll verify it |
 | --- | --- | --- |
-| **Worker reliability** | Extend the [interrupted upload drill](docs/remote-workers.md#interrupted-uploads) to sustained workloads on separate hosts. | Compare [repeated 16 MiB transfers](docs/transfer-drill.md) against a matched single-host baseline. |
-| **Disaster recovery** | Repeat the [ARM64 migration drill](docs/recovery.md#arm64-migration) on the target infrastructure. | Record downtime and verify private Git access, retained downloads and a new build after cutover. |
+| **Worker reliability** | Extend the [interrupted upload drill](docs/remote-workers.md#interrupted-uploads) to sustained workloads on separate hosts. | Compare [1,000 verified transfers per topology](docs/transfer-drill.md#scheduled-1000-job-soak) over 24–72 hours with the same fixture and two workers. |
+| **Disaster recovery** | Repeat the [ARM64 migration drill](docs/recovery.md#arm64-migration) on the target infrastructure. | Record downtime and [verify private Git, retained downloads and a new named-worker build](infra/arm64/DEPLOY.md#verify-a-planned-cutover). |
 | **v1.0 target · Internal pilot** | Run the [internal pilot](docs/internal-pilot.md) with a trusted project and a disposable deployment target. | Have separate operators reproduce a deployment, a rollback and a backup restore from the published instructions. |
 
 Korean documentation is planned as a separate translation once the English guides stabilize.

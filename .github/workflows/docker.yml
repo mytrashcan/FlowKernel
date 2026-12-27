@@ -1,11 +1,16 @@
 name: Docker builds
+run-name: ${{ inputs.arm64_endurance && 'ARM64 transfer endurance' || github.event.head_commit.message || 'Docker builds' }}
 on:
   push:
     tags: ['v*']
     branches: [main, dev, 'feature/**', 'fix/**']
-    paths: ['infra/remote/**', 'scripts/verify-remote-deploy.sh', 'infra/arm64/**', 'scripts/test-backup.py', 'scripts/recovery.mjs', 'worker/**', 'server/**', 'frontend/**', 'scripts/verify-sources.mjs', 'scripts/verify-managed.mjs', 'scripts/verify-mtls.mjs', 'scripts/verify-github.mjs', 'scripts/*transfers*.mjs', 'scripts/transfer-load.mjs', 'scripts/fixtures/transfer.yml', 'examples/ci/**', '.github/workflows/docker.yml']
+    paths: ['scripts/arm64-endurance.mjs', 'infra/remote/**', 'scripts/verify-remote-deploy.sh', 'infra/arm64/**', 'scripts/test-backup.py', 'scripts/recovery.mjs', 'worker/**', 'server/**', 'frontend/**', 'scripts/verify-sources.mjs', 'scripts/verify-managed.mjs', 'scripts/verify-mtls.mjs', 'scripts/verify-github.mjs', 'scripts/*transfers*.mjs', 'scripts/transfer-load.mjs', 'scripts/fixtures/transfer.yml', 'examples/ci/**', '.github/workflows/docker.yml']
   workflow_dispatch:
     inputs:
+      arm64_endurance:
+        description: Run 1000 consecutive verified builds on a single disposable ARM64 runner
+        type: boolean
+        default: false
       compare_uploads:
         description: Compare the previous and current worker on the same controller
         type: boolean
@@ -14,6 +19,7 @@ permissions:
   contents: read
 jobs:
   offline-packages:
+    if: ${{ !inputs.arm64_endurance }}
     runs-on: ubuntu-24.04
     timeout-minutes: 16
     steps:
@@ -37,8 +43,8 @@ jobs:
           done
           go test -timeout 12m -count=1 -v -run '^TestDockerPreparedDependencies$' .
   isolated-builds:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ${{ inputs.arm64_endurance && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: ${{ inputs.arm64_endurance && 55 || 20 }}
     services:
       postgres:
         image: postgres:17-bookworm
@@ -88,9 +94,10 @@ jobs:
       - name: Exercise the API, PostgreSQL, workers, downloads and recovery drill
         env:
           FLOWKERNEL_TEST_DOCKER: '1'
-          FLOWKERNEL_TEST_BROWSER: '1'
+          FLOWKERNEL_ARM64_ENDURANCE: ${{ inputs.arm64_endurance && '1' || '0' }}
+          FLOWKERNEL_TEST_BROWSER: ${{ inputs.arm64_endurance && '0' || '1' }}
           FLOWKERNEL_EXTENDED_TRANSFERS: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
-          FLOWKERNEL_TEST_RECOVERY: '1'
+          FLOWKERNEL_TEST_RECOVERY: ${{ inputs.arm64_endurance && '0' || '1' }}
           FLOWKERNEL_PG_CONTAINER: ${{ job.services.postgres.id }}
           CI_DB_PASSWORD: local-ci-${{ github.run_id }}
         run: |
@@ -113,4 +120,11 @@ jobs:
             (cd .tools/previous/worker && go build -o ../../previous-worker .)
             export FLOWKERNEL_PREVIOUS_WORKER="$PWD/.tools/previous-worker"
           fi
-          bash scripts/verify-remote-deploy.sh
+          if [[ "$FLOWKERNEL_ARM64_ENDURANCE" == 1 ]]; then
+            test "$(uname -m)" = aarch64
+            test "${{ inputs.compare_uploads }}" != true
+            df -h .
+            node scripts/verify-sources.mjs
+          else
+            bash scripts/verify-remote-deploy.sh
+          fi

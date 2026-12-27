@@ -17,6 +17,8 @@ def evidence(rows, revision):
         eligible = [row for row in rows if
                     row.get('head_sha') == revision and row.get('head_branch') == 'main'
                     and row.get('event') in ('push', 'workflow_dispatch')
+                    and not (name == 'docker.yml' and row.get('event') == 'workflow_dispatch'
+                             and row.get('display_title') == 'ARM64 transfer endurance')
                     and row.get('path') == '.github/workflows/' + name]
         latest = max(eligible, key=lambda row: row['id'], default=None)
         if not latest:

@@ -34,15 +34,40 @@ Deployment 1 installed run 1. Deployment 2 installed run 3, triggered the delibe
 3. Run a trusted commit twice with the approved image available offline. Record queue time, duration, run IDs and downloaded SHA-256 values. Check the revision and file bytes against the expected output for each run. Use `sha256sum FILE` on Linux.
 4. Agree on the maximum acceptable outage and data loss before the recovery exercise. Record the last completed run that must survive.
 
-The target host has 2 OCPUs and 12 GB of memory. Start with a single Docker build. Each job has one CPU, 1.5 GiB of RAM, 128 processes, a 1 GiB temporary workspace and 180 seconds. Keep snapshots within 32 MiB and the single artifact within 64 MiB. These limits do not predict throughput. Only admit trusted code to the pilot.
+The target host has 2 OCPUs and 12 GB of memory. Start with a single Docker build. Each job has one CPU, 1.5 GiB of RAM, 128 processes, a 1 GiB temporary workspace and a default project timeout of 180 seconds. Record the configured timeout for the selected project. Keep snapshots within 32 MiB and the single artifact within 64 MiB. These limits do not predict throughput. Only admit trusted code to the pilot.
 
 ## Rehearse a failed release
 
-Use a health endpoint that returns success for a known good file A and fails for a distinct test file B. Confirm that the endpoint reads the file from the test destination. Never point it at a shared service.
+Use the environment named `production` on the isolated pilot installation to enforce separate approval. Use a health endpoint that returns success for a known good file A and fails for a distinct test file B. Confirm that the endpoint reads the file from the test destination. Never point it at a shared service.
 
 1. Configure a [local file target](../README.md#deploy-an-artifact). Have the operator request A and the admin compare its commit and digest before approving. Verify the installed hash and health response.
 2. Publish B through the same approval path. Wait for the failed health check and automatic rollback. Verify A's bytes and healthy response again. Record both deployment IDs and the result in **Deployment history**.
 3. If recovery fails, stop further requests. Preserve the target, rollback copy and deployment records. Repair the endpoint or recover A using the verified copy, then retry rollback. A healthy endpoint with unexpected bytes fails the exercise.
+
+## Capture and replay the pilot evidence
+
+Use Python 3.11 or later and the same [cutover tool](../infra/arm64/check-cutover.py) on both hosts. The tool reads the local console and hashes a regular file accessible to the operator. For a container deployment, take a fresh copy from the **active mount** immediately before each command. Never reuse an earlier copy for the destination check.
+
+Use the first successful build of A for deployment. The repeat build of A must have a higher ID and identical bytes. Build B after the repeat, with a different commit and digest. Confirm that the rollback identifies the successful deployment of A as its predecessor. Keep all three runs and both deployments within the latest 50 entries for the project. Freeze other publications and keep the pilot Git branch available.
+
+After rollback, capture evidence before taking the backup. Replace the example identifiers with values from Builds and Deployment history. The four arguments to `--pilot` are the project, **successful deployment ID**, **repeat build ID** and **rolled-back deployment ID**, in that order. The build project used for the named-worker proof and the authenticated Git project can differ from the deployment project.
+
+```sh
+python3 check-cutover.py capture /secure/pilot.json --source reports --private internal \
+  --pilot reports 7 101 8 --installed /srv/pilot/release
+```
+
+After restoring the database, retained artifacts and deployment directory, check the evidence on the destination before starting new work. Use the current destination file in both commands. The second command requires a new named-worker build at the captured head. Run it through Builds first and replace 103 with the resulting run ID.
+
+```sh
+python3 check-cutover.py check /secure/pilot.json --installed /srv/pilot/release
+python3 check-cutover.py prove /secure/pilot.json --installed /srv/pilot/release \
+  --worker edge --run 103
+```
+
+The tool checks the recorded decision outcomes and account separation, downloads and hashes all three builds, and compares the installed file with A. It rejects an intervening successful production release. Keep the receipt private. It includes project identifiers and commit and artifact digests. Pilot receipts use version 2 so an older verifier rejects them. Existing version 1 receipts cover the original cutover checks only.
+
+The commands neither submit a build nor contact the service health endpoint. Inspect the live health response separately. Use a fresh installation and a new receipt per operator. Two different account names alone cannot establish that two people completed the procedure independently.
 
 ## Upgrade and recover
 

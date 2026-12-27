@@ -97,6 +97,39 @@ The delayed batches consistently benefited from fewer acknowledgement waits. Dir
 
 All 256 paired builds passed size and digest checks (4 GiB total). Each run also recovered from a separate interrupted upload and verified 148 stored artifacts after restore. [Phase data, batch times and resource samples](benchmarks/upload-comparison.json)
 
+## Consecutive 1,000-job ARM64 trial
+
+Use the manual **Docker builds** workflow on a trusted branch with `arm64_endurance` enabled. Leave `compare_uploads` off. This uses a disposable GitHub-hosted Ubuntu 24.04 ARM64 runner with PostgreSQL, one controller and two worker processes. It does not contact an external FlowKernel installation. It requires at least 16,000 MiB of payload storage plus 3 GiB of free space after the fixture starts. The client checks this reserve against the remaining payloads before every batch and stops if space runs low.
+
+```sh
+gh workflow run docker.yml --ref "$(git branch --show-current)" -f arm64_endurance=true
+# Use the run ID returned by the dispatch.
+gh run view RUN_ID --log | grep -E 'ARM64_(BATCH|ENDURANCE) '
+```
+
+The workflow exercises an interrupted upload before measurement. The same two workers then complete 125 consecutive batches of eight builds. One uses mTLS and the other uses the local listener. Each build runs [the fixture](../scripts/fixtures/transfer.yml) in an offline Python container. Each batch must include both workers. The client checks the revision, run ID, build status and digest, then independently streams and verifies every 16 MiB download.
+
+`ARM64_BATCH` records the IDs, worker split, build and download times, process memory and free bytes. `ARM64_ENDURANCE` reports the median build and download intervals independently, the nearest-rank p95 and maximum combined batch times, and total elapsed time. Memory values are Linux RSS in KiB for the controller, satellite and wing, sampled at the start and after each batch. These samples miss short peaks and exclude databases and build containers. Free space is measured across the filesystem.
+
+This single-host trial measures consecutive batches. It does not cover a full day or establish cross-host latency. Its manual run is excluded from [release evidence](quickstart.md#release-automation) because it substitutes this workload for the standard Docker verification path.
+
+### Single-runner result
+
+[Run 51939795386](https://github.com/mytrashcan/FlowKernel/actions/runs/51939795386) used commit [0f0934b](https://github.com/mytrashcan/FlowKernel/commit/0f0934b3b6f171c3e08444b9db325226e3f48905) on one GitHub-hosted Ubuntu 24.04 ARM64 runner with PostgreSQL 17. The [125 batch records](benchmarks/arm64-transfers-51939795386.json) cover 1,000 distinct build IDs, 32 through 1031. Each worker completed four builds in every batch. The initial interruption drill and runner setup are outside the measurement.
+
+| Measurement | Result |
+| --- | ---: |
+| Successful builds and verified downloads | 1,000 / 1,000 |
+| Downloaded payload | 16,000 MiB |
+| Total elapsed | 876.855 s |
+| Median build interval per eight jobs | 6.545 s |
+| Median download interval per eight jobs | 0.389 s |
+| Median combined batch | 6.938 s |
+| p95 combined batch | 7.253 s |
+| Maximum combined batch | 9.142 s |
+
+The combined median is computed from paired observations. It can differ from the sum of the individual medians. The result covers a single compressible payload and a single runner. Repeat the manual command above for a new sample.
+
 ## Scheduled 1,000-job soak
 
 Use an isolated installation with the same fixture, revision, operator, loopback port and two-worker grants described above. Schedule **125 batches of eight jobs** per topology over 24 to 72 whole hours. Reserve at least 16,000 MiB for retained payloads per trial plus headroom for logs, snapshots, images, database growth and temporary files. Each trial also downloads 16,000 MiB. Check retention and any host quotas before starting. Keep the client running for the entire trial.

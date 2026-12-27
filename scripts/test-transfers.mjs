@@ -1,3 +1,4 @@
+import { report, checkSpace } from './arm64-endurance.mjs'
 import { soak, summarizeSoak, compareSoaks } from './soak-transfers.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -161,4 +162,26 @@ test('a simulated 24-hour transfer run requires 1000 distinct verified jobs', as
     ),
     /Missed/,
   )
+})
+
+test('ARM64 endurance requires space, exact worker identities and 1000 unique IDs', () => {
+  const required = 16000 * 2 ** 20 + 3 * 2 ** 30
+  checkSpace(required, 125)
+  assert.throws(() => checkSpace(required - 1, 125), /Insufficient/)
+  let id = 0
+  const batches = Array.from({ length: 125 }, (_, i) => ({
+    ids: Array.from({ length: 8 }, () => ++id),
+    split: { east: 4, west: 4 },
+    buildMs: i + 1,
+    downloadMs: 10,
+  }))
+  const result = report(batches, options.workers)
+  assert.equal(result.jobs, 1000)
+  assert.equal(result.p95BatchMs, 129)
+  assert.equal(result.verifiedMiB, 16000)
+  assert.deepEqual(result.split, { east: 500, west: 500 })
+  assert.throws(() => report(batches, ['east', 'other']))
+  assert.throws(() => report(batches.slice(1), options.workers))
+  batches[124].ids[0] = 1
+  assert.throws(() => report(batches, options.workers), /Invalid run ID/)
 })

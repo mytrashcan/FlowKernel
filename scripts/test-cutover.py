@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import runpy
 import unittest
+from tempfile import TemporaryDirectory
 
 tool = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'infra/arm64/check-cutover.py'))
 
@@ -61,6 +62,68 @@ class Cutover(unittest.TestCase):
             self.api.data = data
             with self.assertRaises(ValueError):
                 tool['verify'](self.api, self.receipt)
+
+
+class Pilot(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name) / 'installed'
+        self.path.write_bytes(b'output')
+        self.api = Fixture()
+        self.receipt = tool['capture'](self.api, 'web', 'git')
+        self.receipt['version'] = 2
+        read = self.api.read
+        baseline = dict(self.api.row, source_id='pilot', run_id=10)
+        candidate = dict(baseline, run_id=12, revision='b'*40,
+                         sha256=hashlib.sha256(b'broken').hexdigest())
+        self.rows = [baseline, dict(baseline, run_id=11), candidate]
+        good = dict(id=7, environment='production', run_id=10, revision='a'*40,
+                    status='SUCCEEDED', detail='HEALTHY', requested_by='operator',
+                    decided_by='reviewer', sha256=baseline['sha256'])
+        self.history = [good, dict(good, id=8, previous_id=7, run_id=12,
+                                  revision='b'*40, sha256=candidate['sha256'],
+                                  status='ROLLED_BACK', detail='PREVIOUS_HEALTHY')]
+
+        def lookup(path, body=None):
+            if path == 'deployments?source=pilot':
+                return {'items': self.history}
+            if path == 'builds?source=pilot':
+                return self.rows
+            return read(path, body)
+        self.api.read = lookup
+        self.api.open = lambda path: io.BytesIO(b'broken' if path == 'builds/12/artifact' else b'output')
+        self.receipt['pilot'] = tool['pilot_observation'](self.api, 'pilot', 7, 11, 8, self.path)
+
+    def test_fresh_installed_file_and_account_privacy(self):
+        tool['verify'](self.api, self.receipt, installed=self.path)
+        self.assertNotIn('operator', json.dumps(self.receipt))
+        with self.assertRaises(ValueError):
+            tool['verify'](self.api, self.receipt)
+        self.path.write_bytes(b'broken')
+        with self.assertRaisesRegex(ValueError, 'Installed file'):
+            tool['verify'](self.api, self.receipt, installed=self.path)
+
+    def test_reject_unrelated_or_incomplete_evidence(self):
+        for record, key, changed in [
+            (self.history[1], 'decided_by', 'operator'),
+            (self.history[1], 'previous_id', 6),
+            (self.history[1], 'status', 'ROLLBACK_FAILED'),
+            (self.history[0], 'environment', 'development'),
+            (self.history[0], 'sha256', '0'*64),
+            (self.rows[1], 'revision', 'c'*40),
+            (self.rows[1], 'artifact_expired_at', 'expired'),
+            (self.rows[2], 'source_id', 'other'),
+        ]:
+            with self.subTest(key=key):
+                original = record[key]
+                record[key] = changed
+                with self.assertRaises(ValueError):
+                    tool['verify'](self.api, self.receipt, installed=self.path)
+                record[key] = original
+        self.history.append(dict(self.history[0], id=9))
+        with self.assertRaisesRegex(ValueError, 'superseded'):
+            tool['verify'](self.api, self.receipt, installed=self.path)
 
 
 if __name__ == '__main__':
