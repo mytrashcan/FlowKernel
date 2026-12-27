@@ -7,7 +7,7 @@ Run this drill on an isolated installation with two authorized Docker workers. I
 1. Use the same controller, worker versions, Linux architecture, Docker image digest and transport in both trials. Record CPU, RAM, network, storage, image ID and process placement. Keep other jobs away from the pool.
 2. Create a disposable Git repository containing only [the transfer fixture](../scripts/fixtures/transfer.yml) as `.flowkernel.yml` at its root. Commit it once. Record the full commit ID. Use that same repository and commit for both trials.
 3. [Register the project](../README.md#add-a-repository) as `transfer-test` using `python:3.13-slim`. Preload this image on both workers. Use a dedicated operator with build and download access to this project. Disable unrelated hooks, schedules and notifications for the test.
-4. Grant exactly two [workers](remote-workers.md) on the selected platform access to the project. Use separate tokens and [mTLS identities](worker-mtls.md). For the baseline run both processes on the controller host. Confirm both are online and accepting work. The client checks the configured pool before each batch. It cannot verify physical placement.
+4. Grant exactly two [workers](remote-workers.md) on the selected platform access to the project. Use separate tokens and [mTLS identities](worker-mtls.md). For the baseline run both processes on the controller host. Confirm both are online and accepting work. The client checks the configured pool before each batch. Use the [monitored trial](#monitor-two-linux-workers) to check Linux boot identities as well.
 
 ## Measure both topologies
 
@@ -145,3 +145,59 @@ node scripts/soak-transfers.mjs compare local.jsonl remote.jsonl
 Each batch uses a fresh session. The client verifies the pool and revision, waits for success and streams each download through length and checksum checks. It syncs one JSON line after each complete batch. It refuses to overwrite a journal. A missed window, failed build or uncertain response stops the trial. Inspect the remaining queue before starting a new trial with a new file. Incomplete journals cannot establish a passing result.
 
 Compare the job count, worker split and median, p95 and maximum elapsed time for each eight-job batch including downloads. Record host placement, CPU and memory observations separately. The schedule includes idle time between batches. The client cannot independently verify physical placement. The unit test simulates elapsed time and does not count as an infrastructure run.
+
+## Monitor two Linux workers
+
+The v0.43 development CLI adds host observations to the scheduled trial. Use `check` for a read-only preflight, `observe` for real builds and `report` for offline validation. A successful preflight alone gives no endurance result. The legacy `run` command still accepts operator-declared placement and produces a different journal format.
+
+### Prepare the observers
+
+Use an isolated Linux controller and the dedicated fixture above. Keep the controller awake and its clock synchronized. Run Node.js 22+ on the controller and Python 3.11+ on each Linux worker host. Run the workers as native processes with the [documented serve command](remote-workers.md). Use the host PID of each process. The probe reads only the expected command arguments, start time, resident memory and Linux boot ID. It does not read the worker token or environment.
+
+On each host install [soak-probe.py](../scripts/soak-probe.py) outside the checkout at an operator-controlled path. Test it as an account allowed to read the worker's process information. Replace the example PID and name.
+
+```bash
+python3 /opt/flowkernel/soak-probe.py 4123 west
+```
+
+Give the controller a different restricted SSH identity for each observer. Bind each public key to a fixed PID and worker name on the corresponding host. For example, the entry in the observer account's `authorized_keys` for west would look like this.
+
+```text
+restrict,command="/usr/bin/python3 /opt/flowkernel/soak-probe.py 4123 west" ssh-ed25519 PUBLIC_KEY_HERE
+```
+
+Configure SSH aliases on the controller with explicit identity files, verified host keys and no connection sharing. The client requests the fixed command `flowkernel-soak-probe` in batch mode with forwarding disabled and a 15-second timeout. A forced command overrides that request. No SSH agent or console credentials are passed to the SSH process. Use separate aliases and keys even for the two local probes. Recheck the PID and restriction before each new trial.
+
+### Collect and validate
+
+Set `FLOWKERNEL_BUILDS` to the actual controller build directory on the host, including the host path for a mounted volume. The guard requires space for all remaining payloads plus 3 GiB at every sample. The initial minimum is 19,072 MiB. Allow additional space for images, the database and logs. Keep journals outside the repository.
+
+```bash
+export FLOWKERNEL_BUILDS=/srv/flowkernel/builds
+export FK_PROBES=probe-west,probe-east
+read -rp 'Fixture commit: ' REVISION
+read -rp 'Test operator: ' FK_USER
+export FK_USER
+(
+  set -e
+  read -rsp 'Test password: ' FK_PASSWORD
+  export FK_PASSWORD
+  node scripts/soak-transfers.mjs check separate linux/arm64 west east
+  node scripts/soak-transfers.mjs observe /var/tmp/remote.jsonl separate 24 transfer-test "$REVISION" linux/arm64 west east
+)
+node scripts/soak-transfers.mjs report /var/tmp/remote.jsonl
+```
+
+For a baseline, place both workers on the controller host, configure their aliases in worker order and repeat with `local` and a fresh path such as `/var/tmp/local.jsonl`. Keep the same source, revision, platform and duration. Comparing both 24-hour runs takes at least 48 hours sequentially.
+
+```bash
+node scripts/soak-transfers.mjs compare /var/tmp/local.jsonl /var/tmp/remote.jsonl
+```
+
+### Acceptance and limits
+
+- The monitored session polls the controller and both processes before and after each batch and approximately once a minute while idle. A worker must be online, accepting jobs and on the requested platform. A failed request stops the trial. Inspect accepted jobs before starting over with a new journal.
+- Local workers must share the controller's Linux boot ID. Separate workers must have distinct boot IDs. One can share the controller host. A changed boot or process fingerprint fails the trial. This distinguishes Linux boots on trusted systems. It cannot establish physical hardware isolation or detect dishonest observers.
+- A gap over 120 seconds, including a long build batch, fails the trial. Wall time and monotonic elapsed time must agree within five seconds. Short outages between samples can escape detection. Idle periods are intentional. This measures scheduled work and sampled availability.
+- The journal is created exclusively with mode 0600. Each observation and verified batch is synced. Replay requires the complete sequence, 1,000 distinct successful job IDs, both workers in every batch and the final observation. Preserve the original journal privately. It contains project identifiers and hashed process and boot identities. It is unsigned and assumes a trusted operator.
+- Record UTC start and end times, maximum observation gap, minimum available space, sampled peak RSS per worker, verified volume and batch percentiles. The sampled RSS excludes build containers. An accelerated test, the ARM64 restoration drill or a single-runner benchmark cannot substitute for a day of observations on separate hosts.

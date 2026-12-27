@@ -1,4 +1,5 @@
 import { report, checkSpace, residentKiB, measureEndurance } from './arm64-endurance.mjs'
+import { attachStatus } from './soak-monitor.mjs'
 import { soak, summarizeSoak, compareSoaks } from './soak-transfers.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -244,4 +245,133 @@ test('endurance rechecks remaining space before submitting each batch', async ()
   assert.equal(completed, 125)
   assert.equal(summary.jobs, 1000)
   assert.deepEqual(summary.peakKiB, [10, 20, 30])
+})
+
+function snapshot(local = false) {
+  const controller = 'a'.repeat(64)
+  return {
+    controller,
+    freeBytes: 21 * 2 ** 30,
+    hosts: options.workers.map((worker, i) => ({
+      worker,
+      boot: local || i === 0 ? controller : 'b'.repeat(64),
+      process: String(i).repeat(64),
+      online: true,
+      draining: false,
+      rssKiB: 1024 + i,
+      arch: 'aarch64',
+    })),
+  }
+}
+
+async function observed(topology = 'separate', probe = () => snapshot(topology === 'local')) {
+  let clock = 0,
+    id = 0
+  const rows = []
+  const run = async ({ source, revision, platform }) => {
+    clock += 1000
+    return {
+      source,
+      revision,
+      platform,
+      bytes: payload.length,
+      digest: sha256,
+      batches: [
+        {
+          ids: Array.from({ length: 8 }, () => ++id),
+          split: { east: 4, west: 4 },
+          buildMs: 800,
+          downloadMs: 200,
+        },
+      ],
+    }
+  }
+  await soak(
+    { ...options, hours: 24, topology, password: 'private' },
+    (row) => rows.push(row),
+    run,
+    () => clock,
+    (ms) => {
+      clock += ms
+    },
+    () => {
+      clock += 10
+      return { ...probe(), unixMs: 1700000000000 + clock }
+    },
+  )
+  return rows
+}
+
+test('monitored journal covers a full simulated day and both host layouts', async () => {
+  const local = await observed('local')
+  const separate = await observed()
+  const result = compareSoaks(local, separate)
+  assert.equal(result.separate.jobs, 1000)
+  assert.ok(result.separate.lastBatchOffsetMs >= 86400000)
+  assert.ok(result.local.monitoring.samples > 1440)
+  assert.ok(result.separate.monitoring.peakGapMs <= 60010)
+  assert.deepEqual(result.separate.monitoring.peakRssKiB, { east: 1024, west: 1025 })
+  assert.ok(!JSON.stringify(separate).includes('private'))
+  assert.throws(() => summarizeSoak(separate.slice(0, -1)), /Missing observation/)
+  assert.throws(() => summarizeSoak([...separate, separate.at(-1)]), /trailing/)
+  const gap = separate.slice()
+  gap.splice(4, 3)
+  assert.throws(() => summarizeSoak(gap), /gap/)
+  const paused = structuredClone(separate)
+  paused.at(-1).sample.unixMs += 180000
+  assert.throws(() => summarizeSoak(paused), /Wall clock/)
+  separate.at(-1).sample.hosts[0].process = 'c'.repeat(64)
+  assert.throws(() => summarizeSoak(separate), /restarted/)
+})
+
+test('monitor rejects incorrect placement, worker drift, lost samples and low space', async () => {
+  await assert.rejects(
+    observed('separate', () => snapshot(true)),
+    /share a Linux boot/,
+  )
+  await assert.rejects(
+    observed('local', () => snapshot()),
+    /outside controller/,
+  )
+  await assert.rejects(
+    observed('separate', () => ({ ...snapshot(), freeBytes: 1 })),
+    /Insufficient/,
+  )
+  await assert.rejects(
+    observed('separate', () => {
+      throw Error('SSH unavailable')
+    }),
+    /SSH unavailable/,
+  )
+  let count = 0
+  await assert.rejects(
+    observed('separate', () => {
+      const row = snapshot()
+      if (++count === 3) row.hosts[1].worker = 'other'
+      return row
+    }),
+    /Unexpected worker/,
+  )
+})
+
+test('host samples require matching online workers accepting jobs', async () => {
+  const { hosts } = snapshot()
+  const nodes = hosts.map(({ worker }) => ({
+    name: worker,
+    platform: options.platform,
+    online: true,
+    draining: false,
+  }))
+  assert.deepEqual(attachStatus(hosts, nodes.toReversed(), options.platform), hosts)
+  assert.throws(() => attachStatus(hosts, nodes.slice(1), options.platform), /controller record/)
+  for (const state of [{ online: false }, { draining: true }]) {
+    const updated = [{ ...nodes[0], ...state }, nodes[1]]
+    await assert.rejects(
+      observed('separate', () => ({
+        ...snapshot(),
+        hosts: attachStatus(hosts, updated, options.platform),
+      })),
+      /offline|draining/,
+    )
+  }
 })
