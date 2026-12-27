@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import runpy
 import unittest
 
@@ -25,10 +26,19 @@ class EvidenceTest(unittest.TestCase):
                 gate['evidence']([dict(self.runs[0], **change), *self.runs[1:]], revision)
 
     def test_supplementary_arm_run_does_not_replace_docker_evidence(self):
-        runs = [dict(row, event='workflow_dispatch', display_title='ARM64 transfer endurance')
-                if row['path'].endswith('/docker.yml') else row for row in self.runs]
+        workflow = Path(__file__).resolve().parents[1] / '.github/workflows/docker.yml'
+        title = re.search(r"inputs\.arm64_endurance && '([^']+)'", workflow.read_text())
+        self.assertIsNotNone(title)
+        self.assertEqual(title[1], 'ARM64 transfer endurance')
+        docker = next(row for row in self.runs if row['path'].endswith('/docker.yml'))
+        other = [row for row in self.runs if row is not docker]
+        special = dict(docker, id=12, event='workflow_dispatch', display_title=title[1])
         with self.assertRaisesRegex(ValueError, 'docker.yml'):
-            gate['evidence'](runs, revision)
+            gate['evidence']([*other, special], revision)
+        for normal in (dict(docker, event='workflow_dispatch', display_title='Docker builds'),
+                       dict(docker, event='push', display_title=title[1])):
+            result = gate['evidence']([*other, normal, special], revision)
+            self.assertEqual(result['docker.yml'], docker['id'])
 
     def test_new_failure_overrides_old_pass_until_manual_recheck(self):
         failed = dict(self.runs[0], id=30, conclusion='failure')

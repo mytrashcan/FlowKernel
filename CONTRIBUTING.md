@@ -24,12 +24,15 @@ The script builds the React console, tests and builds the Go worker, and runs Ma
 
 ## Code quality
 
-The [quality workflow](.github/workflows/quality.yml) runs on pull requests and pushes to `dev`, `main`, `feature/**` and `fix/**`. Use Node.js 22.13+ on the 22.x line or Node.js 24+, Python 3.10+, JDK 25 and Go 1.27.5. Run from the repository root. On Windows, open PowerShell 7 and run `. ./scripts/env.ps1` to load the local Java and Go toolchains.
+The [quality workflow](.github/workflows/quality.yml) runs on pull requests and pushes to `dev`, `main`, `feature/**` and `fix/**`. Use Node.js 22.13+ on the 22.x line or Node.js 24+, Python 3.11+, JDK 25 and Go 1.27.5. Run from the repository root. On Windows, open PowerShell 7 and run `. ./scripts/env.ps1` to load the local Java and Go toolchains.
 
 ```sh
 npm ci --prefix frontend --ignore-scripts
 npm run check --prefix frontend
 python scripts/format-java.py
+python scripts/test-cutover.py
+python scripts/test-release-evidence.py
+python scripts/check-version.py
 cd worker
 go vet ./...
 ```

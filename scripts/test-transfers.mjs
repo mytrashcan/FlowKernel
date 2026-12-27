@@ -1,4 +1,4 @@
-import { report, checkSpace } from './arm64-endurance.mjs'
+import { report, checkSpace, residentKiB, measureEndurance } from './arm64-endurance.mjs'
 import { soak, summarizeSoak, compareSoaks } from './soak-transfers.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -184,4 +184,64 @@ test('ARM64 endurance requires space, exact worker identities and 1000 unique ID
   assert.throws(() => report(batches.slice(1), options.workers))
   batches[124].ids[0] = 1
   assert.throws(() => report(batches, options.workers), /Invalid run ID/)
+})
+
+test('memory sampling identifies unavailable and exited workers', () => {
+  const worker = { pid: 47 }
+  assert.equal(
+    residentKiB('wing', worker, () => 'State:\tS\nVmRSS:\t 128 kB\n'),
+    128,
+  )
+  assert.throws(
+    () => residentKiB('wing', worker, () => 'State:\tZ\n'),
+    /Missing VmRSS for wing \(pid 47\)/,
+  )
+  assert.throws(
+    () =>
+      residentKiB('satellite', worker, () => {
+        throw Object.assign(Error(), { code: 'ENOENT' })
+      }),
+    /satellite \(pid 47\): ENOENT/,
+  )
+  assert.throws(
+    () => residentKiB('controller', { ...worker, exitCode: 1 }, () => ''),
+    /controller \(pid 47\) exited/,
+  )
+})
+
+test('endurance rechecks remaining space before submitting each batch', async () => {
+  let completed = 0
+  let id = 0
+  const run = async () => {
+    completed++
+    return {
+      digest: sha256,
+      batches: [
+        {
+          ids: Array.from({ length: 8 }, () => ++id),
+          split: { east: 4, west: 4 },
+          buildMs: 100,
+          downloadMs: 10,
+        },
+      ],
+    }
+  }
+  const free = () =>
+    (125 - completed) * 8 * payload.length + 3 * 2 ** 30 - (completed === 2 ? 1 : 0)
+  await assert.rejects(
+    measureEndurance({ options, free, rss: () => [10, 20, 30], run, record: () => {} }),
+    /Insufficient/,
+  )
+  assert.equal(completed, 2)
+  completed = 0
+  const summary = await measureEndurance({
+    options,
+    free: () => 20 * 2 ** 30,
+    rss: () => [10, 20, 30],
+    run,
+    record: () => {},
+  })
+  assert.equal(completed, 125)
+  assert.equal(summary.jobs, 1000)
+  assert.deepEqual(summary.peakKiB, [10, 20, 30])
 })

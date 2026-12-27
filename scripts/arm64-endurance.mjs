@@ -30,18 +30,24 @@ export function report(batches, names) {
   }
 }
 
-export async function endurance({ options, request, directory, processes }) {
-  assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted')
-  assert.equal(process.env.GITHUB_EVENT_NAME, 'workflow_dispatch')
-  assert.equal(options.platform, 'linux/arm64')
-  const free = () => {
-    const { bavail, bsize } = statfsSync(directory)
-    return bavail * bsize
+export function residentKiB(name, child, read = readFileSync) {
+  const label = name + ' (pid ' + child.pid + ')'
+  if (child.exitCode != null || child.signalCode != null)
+    throw Error(label + ' exited before memory sampling')
+  let status
+  try {
+    status = read('/proc/' + child.pid + '/status', 'utf8')
+  } catch (error) {
+    throw Error('Cannot read memory for ' + label + ': ' + (error.code ?? error.message), {
+      cause: error,
+    })
   }
-  const rss = () =>
-    processes.map(({ pid }) =>
-      Number(readFileSync('/proc/' + pid + '/status', 'utf8').match(/^VmRSS:\s+(\d+) kB/m)[1]),
-    )
+  const match = status.match(/^VmRSS:\s+(\d+)\s+kB$/m)
+  if (!match) throw Error('Missing VmRSS for ' + label + '. Check whether the process stopped.')
+  return Number(match[1])
+}
+
+export async function measureEndurance({ options, free, rss, run, record }) {
   const initial = free()
   const startKiB = rss()
   const peakKiB = [...startKiB]
@@ -50,7 +56,7 @@ export async function endurance({ options, request, directory, processes }) {
   const start = performance.now()
   for (let i = 0; i < count; i++) {
     checkSpace(free(), count - i)
-    const result = await exercise({ ...options, request, rounds: 1 })
+    const result = await run()
     assert.equal(result.digest, fixtureDigest)
     const [batch] = result.batches
     for (const id of batch.ids) {
@@ -62,11 +68,7 @@ export async function endurance({ options, request, directory, processes }) {
     memory.forEach((value, j) => {
       peakKiB[j] = Math.max(peakKiB[j], value)
     })
-    console.log(
-      'ARM64_BATCH',
-      i + 1,
-      JSON.stringify({ ...batch, rssKiB: memory, freeBytes: free() }),
-    )
+    record('ARM64_BATCH', i + 1, JSON.stringify({ ...batch, rssKiB: memory, freeBytes: free() }))
   }
   const summary = {
     ...report(batches, options.workers),
@@ -78,6 +80,25 @@ export async function endurance({ options, request, directory, processes }) {
     peakKiB,
     endKiB: rss(),
   }
+  return summary
+}
+
+export async function endurance({ options, request, directory, processes }) {
+  assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted')
+  assert.equal(process.env.GITHUB_EVENT_NAME, 'workflow_dispatch')
+  assert.equal(options.platform, 'linux/arm64')
+  const free = () => {
+    const { bavail, bsize } = statfsSync(directory)
+    return bavail * bsize
+  }
+  const names = ['controller', ...options.workers]
+  const summary = await measureEndurance({
+    options,
+    free,
+    rss: () => processes.map((child, i) => residentKiB(names[i], child)),
+    run: () => exercise({ ...options, request, rounds: 1 }),
+    record: console.log,
+  })
   console.log('ARM64_ENDURANCE', JSON.stringify(summary))
   appendFileSync(
     process.env.GITHUB_STEP_SUMMARY,
