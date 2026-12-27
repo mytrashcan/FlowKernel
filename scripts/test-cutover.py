@@ -149,6 +149,26 @@ class Pilot(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'regular installed file'):
             tool['verify'](self.api, self.receipt, installed=self.path.parent)
 
+    def test_reject_path_replaced_after_open(self):
+        replacement = self.path.with_name('replacement')
+        replacement.write_bytes(self.path.read_bytes())
+        # Simulate a path swap even on systems that lock open files.
+        with patch.object(Path, 'lstat', return_value=replacement.stat()), patch.object(hashlib, 'file_digest') as digest:
+            with self.assertRaisesRegex(ValueError, 'regular installed file'):
+                tool['verify'](self.api, self.receipt, installed=self.path)
+            digest.assert_not_called()
+
+    def test_hash_uses_checked_descriptor(self):
+        file_digest = hashlib.file_digest
+
+        def hash_checked(stream, algorithm):
+            self.assertEqual(stream.fileno(), checked.call_args.args[0])
+            return file_digest(stream, algorithm)
+
+        with patch.object(os, 'fstat', wraps=os.fstat) as checked, patch.object(hashlib, 'file_digest', side_effect=hash_checked) as digest:
+            tool['verify'](self.api, self.receipt, installed=self.path)
+            digest.assert_called_once()
+
     def test_fresh_installed_file_and_account_privacy(self):
         tool['verify'](self.api, self.receipt, installed=self.path)
         self.assertNotIn('operator', json.dumps(self.receipt))
