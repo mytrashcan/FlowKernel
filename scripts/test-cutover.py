@@ -1,4 +1,9 @@
+import contextlib
 import hashlib
+import http.client
+import os
+import sys
+from unittest.mock import patch
 import io
 import json
 from pathlib import Path
@@ -92,8 +97,57 @@ class Pilot(unittest.TestCase):
                 return self.rows
             return read(path, body)
         self.api.read = lookup
-        self.api.open = lambda path: io.BytesIO(b'broken' if path == 'builds/12/artifact' else b'output')
+        self.api.open = lambda path, body=None: io.BytesIO(b'broken' if path == 'builds/12/artifact' else b'output')
         self.receipt['pilot'] = tool['pilot_observation'](self.api, 'pilot', 7, 11, 8, self.path)
+
+    def cli(self, action, *args):
+        argv = ['check-cutover.py', action, str(self.path.parent / 'receipt.json'), *args]
+        self.api.login = lambda user, password: None
+        output = io.StringIO()
+        with patch.object(sys, 'argv', argv), patch.dict(os.environ, FK_PASSWORD='test'), \
+                patch.dict(tool['main'].__globals__, Console=lambda port: self.api), \
+                contextlib.redirect_stdout(output):
+            tool['cli']()
+        return output.getvalue()
+
+    def test_cli_round_trip(self):
+        installed = ['--installed', str(self.path)]
+        options = ['--source', 'web', '--private', 'git']
+        with self.assertRaisesRegex(SystemExit, '--installed requires --pilot'):
+            self.cli('capture', *options, *installed)
+        self.cli('capture', *options, '--pilot', 'pilot', '7', '11', '8', *installed)
+        file = self.path.parent / 'receipt.json'
+        self.assertEqual(json.loads(file.read_text()), self.receipt)
+        self.assertIn('Pilot verified', self.cli('check', *installed))
+        self.api.row['run_id'] = 4
+        self.assertIn('build 4 verified', self.cli('prove', '--worker', 'edge', '--run', '4', *installed))
+        file.unlink()
+        self.cli('capture', *options)
+        self.assertEqual(json.loads(file.read_text())['version'], 1)
+        with self.assertRaisesRegex(SystemExit, 'No pilot evidence'):
+            self.cli('check', *installed)
+        self.assertIn('retained downloads verified', self.cli('check'))
+
+    def test_cli_malformed_receipt_and_incomplete_response(self):
+        file = self.path.parent / 'receipt.json'
+        for runs in (None, [], [{}], [None] * 3, self.receipt['pilot']['runs'][:2]):
+            bad = dict(self.receipt, pilot=dict(self.receipt['pilot'], runs=runs))
+            file.write_text(json.dumps(bad))
+            with self.assertRaisesRegex(SystemExit, '^Cutover verification failed: Expected three'):
+                self.cli('check')
+        file.write_text(json.dumps(self.receipt))
+        with patch.object(self.api, 'read', side_effect=http.client.IncompleteRead(b'partial')):
+            with self.assertRaisesRegex(SystemExit, '^Cutover verification failed: incomplete'):
+                self.cli('check', '--installed', str(self.path))
+
+    @unittest.skipUnless(hasattr(os, 'O_NOFOLLOW'), 'Requires POSIX descriptor flags')
+    def test_reject_link_and_non_regular_descriptor(self):
+        link = self.path.with_name('link')
+        link.symlink_to(self.path)
+        with self.assertRaises(OSError):
+            tool['verify'](self.api, self.receipt, installed=link)
+        with self.assertRaisesRegex(ValueError, 'regular installed file'):
+            tool['verify'](self.api, self.receipt, installed=self.path.parent)
 
     def test_fresh_installed_file_and_account_privacy(self):
         tool['verify'](self.api, self.receipt, installed=self.path)

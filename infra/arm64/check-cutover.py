@@ -2,11 +2,13 @@
 import argparse
 import getpass
 import hashlib
+import http.client
 import http.cookiejar
 import json
 import os
 from pathlib import Path
 import re
+import stat
 import sys
 import urllib.parse
 import urllib.request
@@ -130,12 +132,20 @@ def pilot_observation(api, source, good_id, repeat_id, rollback_id, installed):
             'Repeat build differs from baseline')
     require(baseline['revision'] != candidate['revision']
             and baseline['sha256'] != candidate['sha256'], 'Expected a distinct candidate')
-    require(installed and not installed.is_symlink() and installed.is_file(),
-            'Provide the current installed file with --installed')
-    with installed.open('rb') as stream:
-        require(os.fstat(stream.fileno()).st_size == baseline['artifact_size']
-                and hashlib.file_digest(stream, 'sha256').hexdigest() == baseline['sha256'],
-                'Installed file differs from the approved baseline')
+    require(installed is not None, 'Provide the current installed file with --installed')
+    # O_NONBLOCK avoids waiting on a FIFO before we can inspect its descriptor.
+    flags = os.O_RDONLY | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_BINARY', 0)
+    fd = os.open(installed, flags | getattr(os, 'O_NOFOLLOW', 0))
+    try:
+        info = os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and os.path.samestat(info, installed.lstat()),
+                'Expected a regular installed file without a symlink')
+        with os.fdopen(fd, 'rb', closefd=False) as stream:
+            require(info.st_size == baseline['artifact_size']
+                    and hashlib.file_digest(stream, 'sha256').hexdigest() == baseline['sha256'],
+                    'Installed file differs from the approved baseline')
+    finally:
+        os.close(fd)
     for item in (baseline, repeat, candidate):
         download(api, item)
     return dict(source=source, good=good_id, rollback=rollback_id,
@@ -156,7 +166,17 @@ def capture(api, source, private):
 
 
 def verify(api, receipt, new_run=None, worker=None, installed=None):
-    require(receipt['version'] == (2 if 'pilot' in receipt else 1) and receipt['retained'], 'Invalid receipt')
+    require(isinstance(receipt, dict) and type(receipt.get('version')) is int
+            and receipt['version'] == (2 if 'pilot' in receipt else 1)
+            and isinstance(receipt.get('retained'), list) and receipt['retained'], 'Invalid receipt')
+    if 'pilot' in receipt:
+        pilot = receipt['pilot']
+        require(isinstance(pilot, dict) and isinstance(pilot.get('runs'), list)
+                and len(pilot['runs']) == 3
+                and all(isinstance(row, dict) and type(row.get('run_id')) is int
+                        for row in pilot['runs']), 'Expected three pilot run records')
+    elif installed is not None:
+        raise ValueError('No pilot evidence in this receipt')
     expected = receipt['snapshot']
     source = expected['source']
     require(observation(api, source, expected['private']) == expected,
@@ -168,12 +188,9 @@ def verify(api, receipt, new_run=None, worker=None, installed=None):
         download(api, item)
         seen.add(item['run_id'])
     if 'pilot' in receipt:
-        pilot = receipt['pilot']
         actual = pilot_observation(api, pilot['source'], pilot['good'], pilot['runs'][1]['run_id'],
                                    pilot['rollback'], installed)
         require(actual == pilot, 'Pilot history changed across restore')
-    elif installed is not None:
-        raise ValueError('No pilot evidence in this receipt')
     if new_run is None:
         return
     require(new_run > receipt['latest'], 'Expected a new run after capture')
@@ -231,8 +248,14 @@ def main():
         print(f'New named-worker build {args.run} verified')
 
 
-if __name__ == '__main__':
+def cli():
     try:
         main()
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+    except http.client.HTTPException:
+        sys.exit('Cutover verification failed: incomplete or invalid console response')
+    except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
         sys.exit(f'Cutover verification failed: {exc}')
+
+
+if __name__ == '__main__':
+    cli()
