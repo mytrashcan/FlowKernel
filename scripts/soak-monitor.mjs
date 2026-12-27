@@ -53,7 +53,7 @@ export async function hostMonitor(request, platform) {
     const observations = await Promise.all(aliases.map(probe))
     const hosts = attachStatus(observations, await (await request('workers')).json(), platform)
     const { bavail, bsize } = await statfs(directory)
-    return { controller, hosts, freeBytes: bavail * bsize }
+    return { unixMs: Date.now(), controller, hosts, freeBytes: bavail * bsize }
   }
 }
 
@@ -67,6 +67,8 @@ export function evidence(plan) {
   assert.match(platform, /^linux\/(arm64|amd64)$/)
   let first,
     previous,
+    started,
+    latest,
     peakGapMs = 0,
     samples = 0,
     minFreeBytes = Infinity
@@ -76,6 +78,15 @@ export function evidence(plan) {
     assert.match(controller, fingerprint)
     assert.equal(hosts.length, 2)
     assert.ok(Number.isSafeInteger(atMs) && atMs >= 0)
+    const { unixMs } = row
+    assert.ok(Number.isSafeInteger(unixMs) && unixMs > 0 && unixMs <= 8.64e15)
+    started ??= unixMs
+    const wallGap = unixMs - (latest ?? started)
+    assert.ok(
+      wallGap >= 0 && wallGap <= maxGap && Math.abs(unixMs - started - atMs) <= 5000,
+      'Wall clock gap or drift',
+    )
+    latest = unixMs
     const gap = atMs - (previous ?? 0)
     assert.ok(gap >= 0 && gap <= maxGap, 'Observation gap exceeds limit or clock moved backwards')
     assert.ok(Number.isSafeInteger(freeBytes))
@@ -101,12 +112,14 @@ export function evidence(plan) {
     previous = atMs
     samples++
     minFreeBytes = Math.min(minFreeBytes, freeBytes)
-    peakGapMs = Math.max(peakGapMs, gap)
+    peakGapMs = Math.max(peakGapMs, gap, wallGap)
   }
   return {
     accept,
     report: () => ({
       samples,
+      startedAt: new Date(started).toISOString(),
+      lastObservedAt: new Date(latest).toISOString(),
       peakGapMs,
       minFreeBytes,
       peakRssKiB: Object.fromEntries(workers.map((name, i) => [name, peak[i]])),

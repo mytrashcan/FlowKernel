@@ -296,7 +296,7 @@ async function observed(topology = 'separate', probe = () => snapshot(topology =
     },
     () => {
       clock += 10
-      return probe()
+      return { ...probe(), unixMs: 1700000000000 + clock }
     },
   )
   return rows
@@ -317,6 +317,9 @@ test('monitored journal covers a full simulated day and both host layouts', asyn
   const gap = separate.slice()
   gap.splice(4, 3)
   assert.throws(() => summarizeSoak(gap), /gap/)
+  const paused = structuredClone(separate)
+  paused.at(-1).sample.unixMs += 180000
+  assert.throws(() => summarizeSoak(paused), /Wall clock/)
   separate.at(-1).sample.hosts[0].process = 'c'.repeat(64)
   assert.throws(() => summarizeSoak(separate), /restarted/)
 })

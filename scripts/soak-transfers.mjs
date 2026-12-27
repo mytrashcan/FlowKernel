@@ -105,6 +105,7 @@ function replay(plan, rows) {
 
 export function summarizeSoak([{ plan }, ...rows]) {
   const interval = schedule(plan.hours)
+  assert.match(plan.source, /^[a-zA-Z0-9_-]+$/)
   assert.match(plan.revision, /^[a-f0-9]{40}$/)
   assert.match(plan.platform, /^linux\/(amd64|arm64)$/)
   let monitoring
