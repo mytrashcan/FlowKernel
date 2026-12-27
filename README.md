@@ -73,6 +73,10 @@ Run `sh quickstart.sh stop` to stop the demo and keep your data. See [installati
 | Test a project in your own toolchain | [Choose an example](#inside-a-build) and run sequential or [parallel steps](#parallel-builds) in a preloaded Linux image. |
 | Operate a shared instance | [Grant project access](#operations), [manage secrets](#project-secrets) and [preview file cleanup](#build-retention). |
 
+## v0.42.0 stabilization · Unreleased
+
+The development build validates pilot records before replay, checks the installed file through the same descriptor used to hash it, and reports interrupted console responses without a traceback. The ARM64 transfer trial identifies missing worker samples by process and checks free space before each batch. See the [upgrade checklist](docs/releases/v0.42.0.md).
+
 ## In development · Remote deployments
 
 [Publish an approved file to a remote Docker container or Compose service](docs/remote-deployment.md). A restricted SSH key selects a preconfigured service. FlowKernel checks the digest reported by the restarted service and restores the previous file on failure.

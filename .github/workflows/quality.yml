@@ -43,6 +43,8 @@ jobs:
             exit 1
           fi
           go vet ./...
+      - name: Check cutover CLI and installed file verification
+        run: python3 scripts/test-cutover.py
       - name: Check release evidence rules
         run: python3 scripts/test-release-evidence.py
       - name: Check worker concurrency with the race detector
