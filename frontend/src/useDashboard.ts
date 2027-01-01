@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
 import { apiFetch, type Identity } from './api'
+import { pollAfterCompletion } from './polling'
 export interface Worker {
   name: string
   platform: string
@@ -78,11 +79,7 @@ export function useDashboard(identity: Identity) {
       if (key === seq.current) connect(false)
     }
   }, [identity.role, identity.environment])
-  useEffect(() => {
-    refresh()
-    const timer = setInterval(refresh, 1500)
-    return () => clearInterval(timer)
-  }, [refresh])
+  useEffect(() => pollAfterCompletion(refresh, 1500), [refresh])
 
   return { workers, runs, schedules, connected, setup, setSetup, refresh }
 }

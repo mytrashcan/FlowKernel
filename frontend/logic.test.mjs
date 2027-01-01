@@ -7,6 +7,7 @@ import {
   buildAdvice,
 } from './src/readiness.ts'
 import { poolSummary } from './src/pool.ts'
+import { pollAfterCompletion } from './src/polling.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { layout, column } from './src/stepLayout.ts'
@@ -166,4 +167,34 @@ test('worker evidence requires an active grant and matching platform', () => {
   assert.equal(check({ ...node, online: false }).count, 0)
   assert.match(buildAdvice('FAILED', '', 'npm ERR! code ENOTCACHED'), /doctor deps/)
   assert.equal(buildAdvice('SUCCESS', '', 'npm ERR! code ENOTCACHED'), '')
+})
+
+test('slow dashboard requests do not overlap and cleanup stops polling', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let calls = 0
+  let complete
+  const refresh = () => {
+    calls++
+    return new Promise((resolve) => {
+      complete = resolve
+    })
+  }
+  const stop = pollAfterCompletion(refresh, 1500)
+  try {
+    t.mock.timers.tick(6000)
+    assert.equal(calls, 1)
+    complete()
+    await Promise.resolve()
+    t.mock.timers.tick(1499)
+    assert.equal(calls, 1)
+    t.mock.timers.tick(1)
+    assert.equal(calls, 2)
+    stop()
+    complete()
+    await Promise.resolve()
+    t.mock.timers.tick(6000)
+    assert.equal(calls, 2)
+  } finally {
+    stop()
+  }
 })
